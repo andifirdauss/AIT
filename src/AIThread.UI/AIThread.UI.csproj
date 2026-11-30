@@ -37,6 +37,14 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="KeepSearchNativeAssetsBesideExe" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('BuildHost-')) Or $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').StartsWith('tree-sitter'))">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

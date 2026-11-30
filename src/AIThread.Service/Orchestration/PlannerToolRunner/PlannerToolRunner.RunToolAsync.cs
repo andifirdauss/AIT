@@ -32,13 +32,23 @@ public sealed partial class PlannerToolRunner
                     return Looked(tool, args, recorder, tools.FindFiles(Str(args, "pattern") ?? string.Empty, Str(args, "path")));
 
                 case PlannerTools.SearchText:
-                    return Looked(tool, args, recorder, tools.SearchText(Str(args, "query") ?? string.Empty, Str(args, "glob"), Bool(args, "regex"), path: Str(args, "path")));
+                {
+                    var query = Str(args, "query") ?? string.Empty;
+                    var glob = Str(args, "glob");
+                    var path = Str(args, "path");
+                    var regex = Bool(args, "regex");
+                    var result = !regex && Bool(args, "wide")
+                        ? await tools.SearchWideAsync(query, glob, path, options.Value.WorkspaceSearch.RipgrepPath, cancellationToken)
+                        : tools.SearchText(query, glob, regex, path: path);
+                    return Looked(tool, args, recorder, result);
+                }
 
                 case PlannerTools.FindSymbol:
-                    return Looked(tool, args, recorder, new SymbolSearch(tools.Scope).FindSymbol(Str(args, "name") ?? string.Empty, Str(args, "kind"), Str(args, "path")));
+                    return Looked(tool, args, recorder, new SymbolSearch(tools.Scope, options.Value.WorkspaceSearch.TypeScriptTreeSitter)
+                        .FindSymbol(Str(args, "name") ?? string.Empty, Str(args, "kind"), Str(args, "path")));
 
                 case PlannerTools.FindReferences:
-                    return Looked(tool, args, recorder, new SymbolSearch(tools.Scope).FindReferences(Str(args, "name") ?? string.Empty, Str(args, "path")));
+                    return Looked(tool, args, recorder, await FindReferencesAsync(tools.Scope, args, cancellationToken));
 
                 case PlannerTools.ReadFile:
                 {

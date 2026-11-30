@@ -1,4 +1,7 @@
+using AIThread.Common.Options;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Workspace;
+using Microsoft.Extensions.Options;
 
 namespace AIThread.Service.Orchestration;
 
@@ -19,8 +22,13 @@ public sealed partial class PlannerToolRunner(
     IBackgroundProcesses processes,
     IWebFetcher webFetcher,
     IDatabaseQueryService databases,
-    IDatabaseBackupStore databaseBackups) : IPlannerToolRunner
+    IDatabaseBackupStore databaseBackups,
+    IOptions<AIThreadOptions> options) : IPlannerToolRunner, IDisposable
 {
+    private readonly SemanticReferences _references = new();
+
+    public void Dispose() => _references.Dispose();
+
     // Prod changes rehearsed in this process (thread + database + statement): the next card for the same change offers
     // no second rehearsal.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _rehearsed = new(StringComparer.Ordinal);

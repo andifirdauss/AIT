@@ -166,13 +166,14 @@ public static partial class PlannerTools
                 "query": { "type": "string", "description": "Text to search for, or a regular expression when regex is true." },
                 "glob": { "type": "string", "description": "Optional glob limiting which files are searched, e.g. \"**/*.js\"." },
                 "regex": { "type": "boolean", "description": "Treat query as a .NET regular expression." },
+                "wide": { "type": "boolean", "description": "Opt into the machine's wide literal search engine when looking for sparse matches across many files. Ignored for .NET regex searches." },
                 "path": { "type": "string", "description": "Optional directory to search in (default: the project root). May be an absolute path outside the project (read-only)." }
               },
               "required": ["query"]
             }
             """)),
         FindSymbol => ChatMessages.Function(FindSymbol,
-            "Find where a symbol is declared (class, interface, method, property, field, enum, function, ...). C# is parsed with Roslyn; JS/TS, Python and Java use declaration patterns. Returns path:line: kind signature (in Type). Faster and more precise than search_text for locating definitions.",
+            "Find where a symbol is declared (class, interface, method, property, field, enum, function, ...). Uses syntax parsers for C# and JavaScript and supports TypeScript signatures when enabled. Returns path:line: kind signature (in Type).",
             Schema("""
             {
               "type": "object",
@@ -185,12 +186,15 @@ public static partial class PlannerTools
             }
             """)),
         FindReferences => ChatMessages.Function(FindReferences,
-            "Find every use of an identifier, ignoring comments and (for C#) string literals; declaration lines are marked [declaration]. Use it to find all places a contract name, method or property must change. Matches by name only, so same-named members of other types appear too.",
+            "Find references to a C# symbol by its declaration file and exact identifier position when a trusted solution is configured. Otherwise finds occurrences by name, including same-named symbols. Use the name as a fallback; declaration lines in name matches are marked [declaration].",
             Schema("""
             {
               "type": "object",
               "properties": {
                 "name": { "type": "string", "description": "Identifier to find (for Type.Member only the member name is used)." },
+                "declarationPath": { "type": "string", "description": "Path to the C# file that declares the intended symbol." },
+                "line": { "type": "integer", "description": "1-based declaration line." },
+                "column": { "type": "integer", "description": "1-based UTF-16 column inside the declared identifier (the first character is safest)." },
                 "path": { "type": "string", "description": "Optional directory to search in (default: the project root). May be an absolute path outside the project (read-only)." }
               },
               "required": ["name"]

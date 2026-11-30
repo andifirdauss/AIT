@@ -1,12 +1,13 @@
 // Planner tools find_symbol / find_references.
-// C# is parsed with Roslyn syntax only (CSharpSymbols); JS/TS/Python/Java use regex patterns (SymbolPatterns).
+// C# is parsed with Roslyn syntax only (CSharpSymbols). find_symbol parses JavaScript with Tree-sitter (TypeScript/TSX too
+// with typescriptPilot) and falls back to regex patterns (SymbolPatterns) for the rest of JS/TS, Python and Java.
 // Read-only. Paths are resolved through WorkspaceScope, like WorkspaceTools.
 
 using System.Text.RegularExpressions;
 
 namespace AIThread.Service.Workspace;
 
-public sealed class SymbolSearch(WorkspaceScope scope)
+public sealed class SymbolSearch(WorkspaceScope scope, bool typescriptPilot = false)
 {
     private const int MaxOutputChars = 24_000;
     private const long MaxFileBytes = 1_000_000;
@@ -42,6 +43,7 @@ public sealed class SymbolSearch(WorkspaceScope scope)
         {
             var ext = Path.GetExtension(file);
             if (!string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase) && !SymbolPatterns.Supports(ext)) continue;
+            if (scope.IsProtected(file)) continue;
 
             try
             {
@@ -52,7 +54,8 @@ public sealed class SymbolSearch(WorkspaceScope scope)
 
                 var declarations = string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase)
                     ? CSharpSymbols.FindDeclarations(content, member)
-                    : SymbolPatterns.FindDeclarations(ext, WorkspaceTools.SplitLines(content), member);
+                    : TreeSitterSymbols.FindDeclarations(ext, content, member, typescriptPilot)
+                      ?? SymbolPatterns.FindDeclarations(ext, WorkspaceTools.SplitLines(content), member);
 
                 var display = scope.ToDisplay(file);
                 foreach (var d in declarations)

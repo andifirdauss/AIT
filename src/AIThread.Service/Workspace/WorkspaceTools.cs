@@ -10,7 +10,7 @@ namespace AIThread.Service.Workspace;
 // relative to the project root; absolute paths may point outside it, for checking another folder or project.
 // With secrets, the secrets in what is read come back as placeholders (SecretGuard); credential files are listed with a
 // mark but never read (WorkspaceScope).
-public sealed class WorkspaceTools(WorkspaceScope scope, ISecretGuard? secrets = null)
+public sealed partial class WorkspaceTools(WorkspaceScope scope, ISecretGuard? secrets = null)
 {
     private const string ProtectedMark = "  (protected: credential file)";
 
@@ -127,16 +127,28 @@ public sealed class WorkspaceTools(WorkspaceScope scope, ISecretGuard? secrets =
             }
         }
 
+        return SearchCandidates(query, regex, maxMatches, SearchFiles(baseDirectory, fileGlob));
+    }
+
+    private IEnumerable<string> SearchFiles(string baseDirectory, string? fileGlob)
+    {
         var matcher = string.IsNullOrWhiteSpace(fileGlob) ? null : CreateMatcher(fileGlob);
+        foreach (var file in scope.EnumerateFiles(baseDirectory))
+        {
+            if (matcher is not null ? !matcher.Match(MatchPath(file, baseDirectory)).HasMatches : !TextExtensions.Contains(Path.GetExtension(file))) continue;
+            if (!scope.IsProtected(file)) yield return file;
+        }
+    }
+
+    private string SearchCandidates(string query, Regex? regex, int maxMatches, IEnumerable<string> files)
+    {
         var builder = new StringBuilder();
         var matches = 0;
         var filesWithMatches = 0;
 
-        foreach (var file in scope.EnumerateFiles(baseDirectory))
+        foreach (var file in files)
         {
             var display = scope.ToDisplay(file);
-            if (matcher is not null ? !matcher.Match(MatchPath(file, baseDirectory)).HasMatches : !TextExtensions.Contains(Path.GetExtension(file))) continue;
-            if (scope.IsProtected(file)) continue;
 
             try
             {

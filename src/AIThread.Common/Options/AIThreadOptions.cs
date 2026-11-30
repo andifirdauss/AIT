@@ -58,6 +58,19 @@ public class AIThreadOptions
     public AntigravityCliOptions AntigravityCli { get; set; } = new();
 
     public ProjectDatabaseOptions Databases { get; set; } = new();
+
+    public WorkspaceSearchOptions WorkspaceSearch { get; set; } = new();
+}
+
+public class WorkspaceSearchOptions
+{
+    public bool TypeScriptTreeSitter { get; set; }
+
+    // Exact absolute paths. Loading an MSBuild solution evaluates project configuration; opt in only trusted solutions.
+    public string[] TrustedReferenceSolutions { get; set; } = [];
+
+    // Absolute path to a trusted ripgrep executable. Empty keeps literal searches entirely managed.
+    public string? RipgrepPath { get; set; }
 }
 
 // Project databases (Project > Detail → Database): limits of query_database and change_database.
