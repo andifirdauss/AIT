@@ -97,6 +97,7 @@ public class ApprovalOrchestrationTests
     public async Task A_verified_change_is_committed_after_the_developer_allows_it()
     {
         await using var harness = await CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Reviewer, "reviewer-model");
         var root = harness.Project.Root;
         Git(root, "init", "-b", "feature");
         Git(root, "config", "user.name", "AIT Test");
@@ -113,6 +114,7 @@ public class ApprovalOrchestrationTests
                 Publish = new PlanPublish { Commit = true, Message = "Ganti sapaan jadi Halo" }
             }))
             .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."))
+            .On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""{"approved":true,"issues":[]}"""))
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan jadi Halo."));
 
         var (first, firstObserver) = await harness.RunAsync("Ganti sapaan jadi Halo lalu commit", ThreadSource.ClaudeCode, "session-pub");
@@ -126,6 +128,87 @@ public class ApprovalOrchestrationTests
         Assert.Equal(first.ThreadId, second.ThreadId);
         Assert.Contains("Commit", secondObserver.Final);
         Assert.Equal("Ganti sapaan jadi Halo", Git(root, "log", "-1", "--format=%s"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_verification_blocks_publish_now_and_in_a_later_chat_turn(bool crashes)
+    {
+        const string session = "session-publish-block";
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.MaxFixRounds = 0);
+        await harness.AddStandardNodesAsync();
+        await harness.AddNodeAsync(NodeRole.Reviewer, "reviewer-model");
+        harness.Project.Write(GreeterFile, Greeter);
+        InitPublishRepo(harness.Project.Root);
+        var publish = new PlanPublish { Commit = true, Message = "Do not commit" };
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Ubah sapaan.", Tasks = [Step("T1", GreeterFile, "Return Halo.")], Publish = publish
+        }));
+        router.On(ScriptedAgent.Reviewer, _ => crashes ? throw new InvalidOperationException("Simulated verification crash")
+            : ScriptedRouter.Text("""{"approved":false,"issues":[{"file":"src/Greeter.cs","problem":"Wrong greeting","fix":"Fix the greeting"}]}"""));
+        router.OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diubah."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan diubah."));
+
+        var (edited, _) = await harness.RunAsync("Ubah sapaan jadi Halo lalu commit", ThreadSource.ClaudeCode, session);
+        var thread = await harness.LoadThreadAsync(edited.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, thread.Status);
+        Assert.Equal(VerificationReport.Failed, JsonNode.Parse(thread.VerificationJson!)!["outcome"]!.GetValue<string>());
+        if (crashes) Assert.NotNull(JsonNode.Parse(thread.VerificationJson!)!["reason"]);
+        var approvals = harness.Service<IPendingApprovalStore>();
+        Assert.Null(approvals.Find(edited.ThreadId));
+
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Commit perubahan ini.", Publish = publish }));
+        var (followUp, observer) = await harness.RunAsync("Commit perubahan ini", ThreadSource.ClaudeCode, session);
+        Assert.Contains("Commit/push tidak dijalankan: verifikasi thread", observer.Final);
+        Assert.Null(approvals.Find(followUp.ThreadId));
+        Assert.Equal("init", Git(harness.Project.Root, "log", "-1", "--format=%s"));
+        Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
+    }
+
+    [Fact]
+    public async Task A_stale_approval_cannot_publish_a_thread_that_no_longer_passes()
+    {
+        const string session = "session-publish-stale";
+        await using var harness = await CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Reviewer, "reviewer-model");
+        InitPublishRepo(harness.Project.Root);
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Ubah sapaan.", Tasks = [Step("T1", GreeterFile, "Return Halo.")]
+        })).On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""{"approved":true,"issues":[]}"""))
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diubah."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan diubah."));
+        var (edited, _) = await harness.RunAsync("Ubah sapaan jadi Halo", ThreadSource.ClaudeCode, session);
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Commit perubahan ini.", Publish = new PlanPublish { Commit = true, Message = "Do not commit" }
+        }));
+        var (followUp, _) = await harness.RunAsync("Commit perubahan ini", ThreadSource.ClaudeCode, session);
+        Assert.NotNull(harness.Service<IPendingApprovalStore>().Find(followUp.ThreadId));
+
+        await using (var db = await harness.CreateDbAsync())
+        {
+            var thread = await db.Threads.FindAsync(edited.ThreadId);
+            thread!.VerificationJson = new VerificationReport { Outcome = VerificationReport.Failed }.ToJson();
+            await db.SaveChangesAsync();
+        }
+        var (_, observer) = await harness.RunAsync("1", ThreadSource.ClaudeCode, session);
+        Assert.Contains("Commit/push tidak dijalankan: verifikasi thread", observer.Final);
+        Assert.Equal("init", Git(harness.Project.Root, "log", "-1", "--format=%s"));
+    }
+
+    private static void InitPublishRepo(string root)
+    {
+        Git(root, "init", "-b", "feature");
+        Git(root, "config", "user.name", "AIT Test");
+        Git(root, "config", "user.email", "ait@test.local");
+        Git(root, "config", "commit.gpgsign", "false");
+        Git(root, "add", "-A");
+        Git(root, "commit", "-m", "init");
     }
 
     private static string Git(string directory, params string[] arguments)

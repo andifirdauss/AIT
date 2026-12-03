@@ -64,20 +64,27 @@ public sealed partial class VerificationStage
                 .SelectMany(r => byId.TryGetValue(r.TaskKey, out var t) && t.To is not null ? [r.File, t.To] : new[] { r.File })
                 .ToList();
 
-            // Unit tests run on a build that passes (a project without a build step AIT can run counts as passing).
+            // A locked build output can be stale; only a successful build (or no build command) permits tests.
             UnitTestCheck? unit = null;
-            if (input.UnitTests is { } session && (build is null || build.Passed))
+            if (input.UnitTests is { } session && (build?.Succeeded == true || input.Build is null))
             {
                 // Tests still failing after a fix round of their own: the tester's diagnosis did not hold, so the reviewer
                 // node (usually the stronger model) triages them instead of the same cheap guess again.
                 var triager = testFixRounds > 0 && input.Tester is not null && input.Reviewer is { } stronger ? stronger : input.Tester;
                 unit = await unitTestStage.CheckAsync(session,
-                    // Not after a build that only failed to overwrite locked binaries: the bin folder may hold the old code.
                     new UnitTestCheckInput(input.Request, input.Plan, tasks, results, changedFiles, round, triager, recorder.Thread.Id, build is { Succeeded: true } ? buildCommand!.Projects : null),
                     recorder, progress, cancellationToken);
                 current.UnitTests = unit.Round;
                 testerTokens += unit.TesterTokens;
                 forModels.Append(unit.ForModels);
+            }
+            else if (input.UnitTests is not null)
+            {
+                current.UnitTests = new UnitTestRoundReport
+                {
+                    Round = round,
+                    NotRunReason = Lang.T("Unit test dilewati karena build belum berhasil.", "Unit tests skipped because the build did not succeed.")
+                };
             }
 
             // A build that timed out or cannot start would do the same in the next round.
@@ -87,9 +94,14 @@ public sealed partial class VerificationStage
             if (!buildReviewProblems && !testProblems)
             {
                 current.Unfixable = unit?.Unfixable.ToList() ?? [];
+                var incomplete = input.Build is not null && build?.Succeeded != true || review?.Error is not null;
+                var hasPassingCheck = build?.Succeeded == true || review is { Error: null, Approved: true } || unit is { Round.Passed: > 0 };
                 report.Outcome = unit is { Problems: > 0 } ? VerificationReport.Failed
-                    : buildUsable || reviewUsable || unit is not null ? VerificationReport.Passed
-                    : VerificationReport.Unverified;
+                    : !incomplete && hasPassingCheck ? VerificationReport.Passed : VerificationReport.Unverified;
+                if (report.Outcome == VerificationReport.Unverified)
+                    report.Reason = incomplete
+                        ? Lang.T("Build atau review tidak tuntas.", "The build or review did not complete successfully.")
+                        : Lang.T("Tidak ada pemeriksaan yang lulus.", "No check passed.");
                 if (current.Unfixable.Count > 0)
                     forModels.Append("Not fixable automatically:\n").Append(string.Concat(current.Unfixable.Select(u => $"- {u}\n")));
                 break;
@@ -150,11 +162,12 @@ public sealed partial class VerificationStage
         }
 
         forModels.Insert(0, $"Outcome: {report.Outcome}" +
-                            (input.Build is null ? " (no build command; reviewer only)" : $" — build command `{input.Build.Display}`") +
+                            (input.Build is null ? " (no build command)" : $" — build command `{input.Build.Display}`") +
                             (input.Reviewer is null ? ", no reviewer node" : string.Empty) +
                             (input.UnitTests is null ? string.Empty : ", with the project's unit tests") + "\n");
 
-        var plan = new ThreadPlan { Summary = input.Plan.Summary, Answer = input.Plan.Answer, Contract = input.Plan.Contract, Tasks = tasks, Test = input.Plan.Test, Tests = input.Plan.Tests };
+        var plan = new ThreadPlan { Summary = input.Plan.Summary, Answer = input.Plan.Answer, Contract = input.Plan.Contract, Tasks = tasks,
+            Test = input.Plan.Test, Tests = input.Plan.Tests, Publish = input.Plan.Publish, OutsideFolders = input.Plan.OutsideFolders };
         var summary = new ExecutionSummary(results, input.Execution.WallMs + fixWallMs, input.Execution.SumMs + fixSumMs, input.Execution.Tokens + executorTokens);
         return new VerificationResult(report, plan, summary, executorTokens, reviewerTokens, forModels.ToString(), testerTokens);
     }

@@ -13,19 +13,20 @@ public sealed partial class ThreadOrchestrator
 {
     // The developer asked to commit and/or push (plan.Publish): after a verified change it runs at once when every
     // action has a standing grant; otherwise the answer ends with the permission request, answered by 1/2/3 in the chat
-    // or on the thread page. blocker: why the change may not be published (a task failed, verification failed, ...).
+    // or on the thread page. Validate the verdict of the threads supplying the files before requesting permission.
     // A plan without tasks publishes what the earlier threads of the chat wrote.
-    private async Task PublishAsync(ThreadRequest request, ProjectContext project, ThreadRun thread, ThreadPlan plan, RuntimeSettings settings, string? blocker,
+    private async Task PublishAsync(ThreadRequest request, ProjectContext project, ThreadRun thread, ThreadPlan plan, RuntimeSettings settings,
         ClientProgress progress, CancellationToken cancellationToken)
     {
         if (plan.Publish is not { } publish || !settings.GitPublishEnabled) return;
+        var (files, sourceThreadIds) = await PublishFilesAsync(thread, project, sessionWide: plan.Tasks.Count == 0, cancellationToken);
+        var blocker = await PublishBlockerAsync(project.ProjectId, sourceThreadIds, cancellationToken);
         if (blocker is not null)
         {
             await progress.FinalAsync(Lang.T($"\n\n📤 Commit/push tidak dijalankan: {blocker}", $"\n\n📤 Commit/push was not done: {blocker}"), cancellationToken);
             return;
         }
 
-        var files = await PublishFilesAsync(thread, project, sessionWide: plan.Tasks.Count == 0, cancellationToken);
         var pullRequest = publish.PullRequest is { Title: { } title } asked ? new PublishPullRequest(title, asked.Body, asked.Base) : null;
         var (job, error) = await gitPublisher.PrepareAsync(files, new PublishRequest(publish.Commit, publish.Push, publish.Message, publish.Branch, pullRequest), cancellationToken);
         if (job is null)
@@ -56,7 +57,7 @@ public sealed partial class ThreadOrchestrator
 
         var approval = new ApprovalRequest(items, Lang.T("Perubahan sudah terverifikasi; developer meminta commit/push.", "The change is verified; the developer asked for a commit/push."),
             AllowAlways: !job.PushesProtectedBranch);
-        publishApprovals.Ask(request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), project.ProjectId, thread.Id, approval, job);
+        publishApprovals.Ask(request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), project.ProjectId, thread.Id, approval, job, sourceThreadIds);
         eventBus.Publish(AppEvent.Create(AppEventTypes.ApprovalRequested, new { ThreadId = thread.Id, project.ProjectId }, thread.Id));
         activityLog.Info("thread", Lang.T($"Commit/push menunggu izin developer: {string.Join(", ", items.Select(i => i.Target))}", $"Commit/push waits for the developer's permission: {string.Join(", ", items.Select(i => i.Target))}"), thread.Id, project.ProjectId);
         await progress.FinalAsync("\n\n" + approval.ToText(), cancellationToken);

@@ -26,7 +26,12 @@ public sealed partial class ThreadOrchestrator
         // The solution that holds the changed files, which is not always the repository's main one.
         var changed = plan.Tasks.SelectMany(t => new[] { t.File, t.To }).OfType<string>();
         var build = settings.BuildEnabled ? BuildCommandResolver.ForChanges(project.RootPath, project.Modules, changed, out _) : null;
-        if (build is null && reviewer is null && pipeline.UnitTests is null) return null;
+        if (build is null && reviewer is null && pipeline.UnitTests is null)
+        {
+            if (recorder.Thread.VerificationJson is not null || recorder.Thread.VerificationMs is not null)
+                await recorder.UpdateThreadAsync(t => { t.VerificationMs = null; t.VerificationJson = null; });
+            return null;
+        }
 
         await recorder.UpdateThreadAsync(t =>
         {
@@ -63,8 +68,19 @@ public sealed partial class ThreadOrchestrator
             recorder.Log(ActivityLevel.Error, Lang.T($"Verifikasi gagal: {ex.Message}", $"Verification failed: {ex.Message}"));
             await progress.StepAsync(Lang.T($"🟡 Verifikasi gagal: {ex.Message}", $"🟡 Verification failed: {ex.Message}"), cancellationToken, hang: 3);
             await progress.StepAsync(Lang.T("verifikasi dihentikan", "verification stopped"), cancellationToken, last: true);
-            await recorder.UpdateThreadAsync(t => t.VerificationMs = clock.ElapsedMilliseconds);
-            return null;
+            var report = new VerificationReport
+            {
+                Outcome = VerificationReport.Failed,
+                Reason = Lang.T("Verifikasi terhenti karena kesalahan internal. Lihat log thread.", "Verification stopped because of an internal error. See the thread log."),
+                Command = build?.Display,
+                ReviewerModel = reviewer?.Model
+            };
+            await recorder.UpdateThreadAsync(t =>
+            {
+                t.VerificationMs = clock.ElapsedMilliseconds;
+                t.VerificationJson = report.ToJson();
+            });
+            return new VerificationResult(report, plan, execution, 0, 0, "Verification failed with an internal error. No passing verdict was recorded.");
         }
     }
 }

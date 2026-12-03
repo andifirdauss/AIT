@@ -43,11 +43,19 @@ public sealed class VerificationReport
     public const string Unverified = "unverified";
 
     public string Outcome { get; set; } = Unverified;
+    public string? Reason { get; set; }
     public string? Command { get; set; }
     public string? ReviewerModel { get; set; }
     public List<VerificationRound> Rounds { get; set; } = [];
 
     public string ToJson() => JsonSerializer.Serialize(this, ThreadPlan.JsonOptions);
+
+    internal static VerificationReport? FromJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<VerificationReport>(json, ThreadPlan.JsonOptions); }
+        catch (JsonException) { return null; }
+    }
 }
 
 public sealed class VerificationRound

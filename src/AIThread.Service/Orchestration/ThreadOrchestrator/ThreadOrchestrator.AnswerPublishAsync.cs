@@ -17,6 +17,9 @@ public sealed partial class ThreadOrchestrator
             return Lang.T("📤 Commit/push dibatalkan; perubahan tetap di working tree.", "📤 Commit/push cancelled; the change stays in the working tree.");
         }
 
+        if (await PublishBlockerAsync(pending.ProjectId, pending.SourceThreadIds, cancellationToken) is { } blocker)
+            return Lang.T($"📤 Commit/push tidak dijalankan: {blocker}", $"📤 Commit/push was not done: {blocker}");
+
         var note = string.Empty;
         // A commit/push has no pattern nor command: "always allow the pattern" and "allow all commands" count as "always".
         if (decision is ApprovalDecision.Always or ApprovalDecision.AlwaysPattern or ApprovalDecision.AlwaysAll)

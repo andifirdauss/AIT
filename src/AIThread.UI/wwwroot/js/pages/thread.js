@@ -175,6 +175,7 @@
       const regressions = u.regressions?.length ? (isEn ? ` · <span class="text-danger">still failing: ${u.regressions.map(escapeHtml).join(', ')}</span>` : ` · <span class="text-danger">masih gagal: ${u.regressions.map(escapeHtml).join(', ')}</span>`) : '';
       parts.push((isEn ? `<div class="small">${u.regressions?.length ? '🔴' : '🧪'} Unit tests: ${u.ran} run · ${u.passed} passed, ${u.failed} failed, ${u.skipped} skipped${regressions}` : `<div class="small">${u.regressions?.length ? '🔴' : '🧪'} Unit test: ${u.ran} dijalankan · ${u.passed} lolos, ${u.failed} gagal, ${u.skipped} dilewati${regressions}`)
         + `${u.triage ? `<div class="text-secondary">Triase Tester${u.testerModel ? ` (${escapeHtml(u.testerModel)})` : ''}: ${escapeHtml(u.triage)}</div>` : ''}</div>`);
+      if (u.notRunReason) parts.push(`<div class="small text-secondary">${escapeHtml(u.notRunReason)}</div>`);
     }
     if (r.unfixable?.length) {
       parts.push(t('<div class="small text-secondary">Tidak bisa diperbaiki otomatis:</div>', '<div class="small text-secondary">Cannot be fixed automatically:</div>') + list(r.unfixable.map(u => `<li>${escapeHtml(u)}</li>`)));
@@ -207,7 +208,8 @@
       report.command ? `Build: <span class="mono">${escapeHtml(report.command)}</span>` : t('Tanpa build', 'No build'),
       report.reviewerModel ? `Reviewer: <span class="mono">${escapeHtml(report.reviewerModel)}</span>` : t('Tanpa reviewer', 'No reviewer')
     ].join(' · ');
-    el('verificationBody').innerHTML = `<div class="small text-secondary">${head}</div>${(report.rounds || []).map(roundHtml).join('')}`;
+    const reason = report.reason ? `<div class="small text-warning mt-1">${escapeHtml(report.reason)}</div>` : '';
+    el('verificationBody').innerHTML = `<div class="small text-secondary">${head}</div>${reason}${(report.rounds || []).map(roundHtml).join('')}`;
   }
 
   const gitStates = {

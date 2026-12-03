@@ -48,6 +48,7 @@ public static partial class FinalReport
         if (lastBuild is not null) parts.Add(BuildLabel(lastBuild));
         var lastReview = verification?.Rounds.LastOrDefault(r => r.Review is not null)?.Review;
         if (lastReview is not null) parts.Add(ReviewLabel(lastReview));
+        if (verification?.Reason is { } reason) parts.Add(reason);
         if (unitTests is { Tests.Count: > 0 }) parts.Add(UnitTestLabel(unitTests));
         if (testing is not null) parts.Add(TestingLabel(testing));
 

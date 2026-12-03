@@ -163,6 +163,7 @@ public sealed class UnitTestRoundReport
     public int Passed { get; set; }
     public int Failed { get; set; }
     public int Skipped { get; set; }
+    public string? NotRunReason { get; set; }
     public long DurationMs { get; set; }
     public List<string> Commands { get; set; } = [];
     public List<string> Regressions { get; set; } = [];

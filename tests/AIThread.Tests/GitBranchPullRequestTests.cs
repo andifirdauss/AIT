@@ -166,6 +166,7 @@ public class GitBranchPullRequestTests : IDisposable
     public async Task A_plan_with_a_new_branch_asks_for_it_and_commits_there_once_allowed()
     {
         await using var harness = await CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Reviewer, "reviewer-model");
         var root = harness.Project.Root;
         using var remote = new TempWorkspace();
         Git(remote.Root, "init", "--bare", "-b", "main");
@@ -186,6 +187,7 @@ public class GitBranchPullRequestTests : IDisposable
                 Publish = new PlanPublish { Commit = true, Push = true, Message = "Ganti sapaan jadi Halo", Branch = "feature/halo" }
             }))
             .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."))
+            .On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""{"approved":true,"issues":[]}"""))
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan jadi Halo."));
 
         var (first, firstObserver) = await harness.RunAsync("Ganti sapaan jadi Halo, buat branch feature/halo lalu push", ThreadSource.ClaudeCode, "session-branch");

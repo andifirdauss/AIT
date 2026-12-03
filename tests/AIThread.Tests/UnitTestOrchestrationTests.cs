@@ -22,6 +22,31 @@ public class UnitTestOrchestrationTests
     private const string BrokenLine = "public static class User { public static bool IsValid(string name) => true; }";
 
     [Fact]
+    public async Task Unit_test_session_without_matching_tests_does_not_pass_verification()
+    {
+        var runner = new FakeTestRunner();
+        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: s => s.AddSingleton<ITestRunner>(runner));
+        await harness.AddStandardNodesAsync();
+        await PrepareAsync(harness);
+        harness.Project.Write(GreeterFile, Greeter);
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Ubah sapaan.", Tasks = [Step("T1", GreeterFile, "Return Halo.")]
+        })).OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diubah."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan diubah."));
+
+        var (result, _) = await harness.RunAsync("Tolong ubah sapaan menjadi Halo.");
+
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, thread.Status);
+        Assert.Empty(runner.Calls);
+        var report = JsonNode.Parse(thread.VerificationJson!)!;
+        Assert.Equal(VerificationReport.Unverified, report["outcome"]!.GetValue<string>());
+        Assert.Equal("Tidak ada pemeriksaan yang lulus.", report["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_regression_is_fixed_in_the_code_and_the_catalog_learns_the_results()
     {
         var runner = new FakeTestRunner()

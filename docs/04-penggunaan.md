@@ -415,9 +415,9 @@ untuk disimpan sebagai izin *selalu* (lebih dari 800 karakter). Cabut di Project
 menyebut file kredensial selalu ditolak, dan outputnya disamarkan seperti isi file.
 
 **Commit & push** hanya bila Anda memintanya (mis. *"ganti sapaannya lalu commit dan push"*, atau *"commit dan push
-perubahan ini"* setelah beberapa thread). AIT meng-commit hanya file yang ditulis thread setelah verifikasi lolos
-(build, unit test, testing), dengan pesan gaya repository, lalu push ke upstream branch (atau `origin`) tanpa
-`--force`. Bila verifikasi gagal, commit/push tidak ditawarkan.
+perubahan ini"* setelah beberapa thread). AIT meng-commit hanya file yang ditulis thread setelah verifikasi lulus
+(setidaknya satu pemeriksaan membuktikan kelulusan), dengan pesan gaya repository, lalu push ke upstream branch (atau `origin`) tanpa
+`--force`. Bila verifikasi gagal atau crash, commit/push tidak ditawarkan, termasuk saat diminta lagi lewat giliran chat.
 
 **Branch & pull request.** Minta *"buat branch `feature/x`"* atau *"buka PR"* bersama commit/push. AIT membuat branch
 baru dari branch aktif (`git switch -c`; branch yang sudah ada tidak dipakai ulang dan perubahan yang belum di-commit ikut

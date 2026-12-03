@@ -178,7 +178,7 @@ public sealed partial class ThreadOrchestrator
                 var memory = await ExtractMemoryAsync(wrapper ?? planner, thread, plan, null, answer, cancellationToken);
                 await FooterAsync(progress, request, settings, thread, ThreadStatus.Completed, total, planning.MemoriesUsed, memory, cancellationToken);
                 // "commit and push this change": the plan has no tasks, only a publish section.
-                await PublishAsync(request, project, thread, plan, settings, null, progress, cancellationToken);
+                await PublishAsync(request, project, thread, plan, settings, progress, cancellationToken);
                 ScheduleContextKeeping(thread, request);
                 return new ThreadResult(thread.Id, ThreadStatus.Completed, progress.Transcript, TotalTokens(thread));
             }

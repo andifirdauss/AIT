@@ -1,5 +1,6 @@
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Common.Localization;
 using AIThread.Service.UnitTests;
 
 namespace AIThread.Service.Orchestration;
@@ -24,14 +25,22 @@ public sealed partial class UnitTestStage
             if (!retired.Contains(test.DisplayNumber)) session.Relevant.Add(test.Id);
         var tests = session.Tests.Where(t => session.Relevant.Contains(t.Id) && t.State == UnitTestState.Active).Concat(session.NewTests).ToList();
         if (session.Suites.Count == 0)
-            return new UnitTestCheck(round, [], [], 0, 0,
-                "Unit tests: not run — the project still has no test project AIT recognizes (the plan's test project was not created, or its manifest is deeper than three folders).\n");
+        {
+            round.NotRunReason = Lang.T("Tidak ada proyek test yang dikenali.", "No recognized test project.");
+            return new UnitTestCheck(round, [], [], 0, 0, "Unit tests: not run — no recognized test project.\n");
+        }
         if (!session.CanRun)
+        {
+            round.NotRunReason = Lang.T("Tidak ada runner test yang bisa dijalankan.", "No test runner could run.");
             return new UnitTestCheck(round, [], [], 0, 0,
-                $"Unit tests: not run — no test runner of this project can run on this machine: {string.Join("; ", session.Report.Problems)}\n");
+                $"Unit tests: not run — no test runner can run on this machine: {string.Join("; ", session.Report.Problems)}\n");
+        }
         if (tests.Count == 0)
+        {
+            round.NotRunReason = Lang.T("Tidak ada test yang terkait dengan file yang berubah.", "No tests match the changed files.");
             return new UnitTestCheck(round, [], [], 0, 0,
-                $"Unit tests: AIT checked the project's catalog ({session.Active.Count()} active tests); none is related to the changed files, so none had to run.\n");
+                $"Unit tests: AIT checked the project's catalog ({session.Active.Count()} active tests); none were related to the changed files.\n");
+        }
 
         var verdicts = new Dictionary<Guid, TestVerdict>();
         var toRun = new List<UnitTestCase>();
@@ -48,6 +57,7 @@ public sealed partial class UnitTestStage
             round.Commands = execution.Suites.Select(s => s.Display).ToList();
         }
         round.Ran = toRun.Count;
+        if (round.Ran == 0) round.NotRunReason = Lang.T("Semua test terkait dilewati karena lingkungan.", "All related tests were skipped because of the environment.");
 
         // A test written in this change is a dry-run test. One that fails on a missing database, network or config is not
         // isolated: it is a failure to fix, not a skip for "the environment" (the thread would pass with no test that ran).

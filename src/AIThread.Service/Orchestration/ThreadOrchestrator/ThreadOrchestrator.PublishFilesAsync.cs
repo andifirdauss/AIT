@@ -8,9 +8,9 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    // Full paths of the files to commit: those the thread wrote, or (sessionWide, a plan without tasks: "commit this
-    // change") those the recent threads of the chat wrote and that were not undone.
-    private async Task<IReadOnlyList<string>> PublishFilesAsync(ThreadRun thread, ProjectContext project, bool sessionWide, CancellationToken cancellationToken)
+    // Plan-less publish uses the latest owner of each path written by recent threads in this chat.
+    private async Task<(IReadOnlyList<string> Files, IReadOnlyList<Guid> SourceThreadIds)> PublishFilesAsync(
+        ThreadRun thread, ProjectContext project, bool sessionWide, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         List<Guid> ids = [thread.Id];
@@ -25,12 +25,16 @@ public sealed partial class ThreadOrchestrator
                 .ToListAsync(cancellationToken);
         }
 
-        var paths = await db.ThreadFileSnapshots.AsNoTracking()
-            .Where(s => ids.Contains(s.ThreadRunId))
-            .Select(s => s.FilePath)
-            .Distinct()
+        var snapshots = await db.ThreadFileSnapshots.AsNoTracking()
+            .Where(s => ids.Contains(s.ThreadRunId) && (s.AfterHash != null || s.Removed))
+            .OrderByDescending(s => s.UpdatedAt ?? s.CreatedAt).ThenByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
+            .Select(s => new { s.FilePath, s.ThreadRunId })
             .ToListAsync(cancellationToken);
         var scope = new WorkspaceScope(project.RootPath);
-        return paths.Select(scope.FromStored).ToList();
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sources = new HashSet<Guid>();
+        foreach (var snapshot in snapshots)
+            if (paths.Add(scope.FromStored(snapshot.FilePath))) sources.Add(snapshot.ThreadRunId);
+        return (paths.ToList(), sources.ToList());
     }
 }

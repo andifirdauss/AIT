@@ -90,7 +90,7 @@ public sealed partial class ThreadOrchestrator
         var status = succeeded == 0 ? ThreadStatus.Failed : ThreadStatus.Completed;
         var notes = new List<string>();
         if (succeeded < execution.Results.Count) notes.Add(Lang.T($"{execution.Results.Count - succeeded} tugas tidak berhasil.", $"{execution.Results.Count - succeeded} task(s) did not succeed."));
-        if (verification?.Report.Outcome == VerificationReport.Failed) notes.Add(VerificationNote(verification.Report));
+        if (verification?.Report is { Outcome: not VerificationReport.Passed } report) notes.Add(report.Reason ?? VerificationNote(report));
         if (testing?.Report.Outcome == TestingReport.Failed) notes.Add(TestingNote(testing.Report));
         if (unitReport?.Outcome == UnitTestReport.Failed) notes.Add(UnitTestNote(unitReport));
         await FinishAsync(recorder, status, finalText, pipeline.Total, wrapTokens, wrapClock.ElapsedMilliseconds, notes.Count > 0 ? string.Join(" ", notes) : null);
@@ -105,12 +105,7 @@ public sealed partial class ThreadOrchestrator
         await FooterAsync(progress, request, pipeline.Settings, thread, status, pipeline.Total, pipeline.MemoriesUsed, memory, cancellationToken);
 
         // Last, so the permission request is what the developer reads at the end.
-        var blocker = succeeded < execution.Results.Count ? Lang.T("tidak semua tugas berhasil.", "not every task succeeded.")
-            : verification?.Report.Outcome == VerificationReport.Failed ? Lang.T("verifikasi gagal.", "the verification failed.")
-            : unitReport?.Outcome == UnitTestReport.Failed ? Lang.T("unit test gagal.", "unit tests failed.")
-            : testing?.Report.Outcome == TestingReport.Failed ? Lang.T("testing gagal.", "testing failed.")
-            : null;
-        await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, blocker, progress, cancellationToken);
+        await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, progress, cancellationToken);
 
         if (pipeline.KeepContext) ScheduleContextKeeping(thread, request);
         return new ThreadResult(thread.Id, status, progress.Transcript, TotalTokens(thread));
