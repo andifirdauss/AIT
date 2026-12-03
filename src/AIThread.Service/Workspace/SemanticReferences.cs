@@ -1,5 +1,6 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.FindSymbols;
 using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.Text;
@@ -32,7 +33,7 @@ internal sealed class SemanticReferences : IDisposable
     }
 
     public async Task<string?> FindAsync(WorkspaceScope scope, IReadOnlyList<string> trustedSolutions, string declarationPath, int line, int column,
-        string? path, CancellationToken cancellationToken)
+        string? path, CancellationToken cancellationToken, bool callsOnly = false)
     {
         if (line < 1 || column < 1 || trustedSolutions.Count == 0) return null;
         if (!scope.TryResolveForRead(declarationPath, out var declaration, out _) || !File.Exists(declaration)) return null;
@@ -64,7 +65,7 @@ internal sealed class SemanticReferences : IDisposable
                 var document = loaded.Solution.Projects.SelectMany(p => p.Documents)
                     .FirstOrDefault(d => d.FilePath is { } p && string.Equals(Path.GetFullPath(p), declaration, StringComparison.OrdinalIgnoreCase));
                 if (document is null) continue;
-                return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken);
+                return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken, callsOnly);
             }
             return null;
         }
@@ -75,7 +76,7 @@ internal sealed class SemanticReferences : IDisposable
     }
 
     private static async Task<string?> FindInAsync(WorkspaceScope scope, Loaded loaded, Document document, int line, int column, string? filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool callsOnly)
     {
         var text = await document.GetTextAsync(cancellationToken);
         if (line > text.Lines.Count) return null;
@@ -87,6 +88,10 @@ internal sealed class SemanticReferences : IDisposable
         if (symbol is null || !symbol.Locations.Any(location => location.IsInSource
             && string.Equals(location.SourceTree?.FilePath, document.FilePath, StringComparison.OrdinalIgnoreCase)
             && location.SourceSpan.Contains(position))) return null;
+        if (callsOnly)
+            return symbol is IMethodSymbol method
+                ? await CallSitesAsync(scope, loaded, method, filter, cancellationToken)
+                : null;
 
         var references = await SymbolFinder.FindReferencesAsync(symbol, loaded.Solution, cancellationToken);
         var lines = new SortedSet<(string Path, int Line)>(Comparer<(string Path, int Line)>.Create((a, b) =>
@@ -125,6 +130,78 @@ internal sealed class SemanticReferences : IDisposable
         }
         var output = builder.ToString();
         return output.Length <= MaxOutputChars ? output : output[..MaxOutputChars] + "\n... (output truncated)";
+    }
+
+    private static async Task<string> CallSitesAsync(WorkspaceScope scope, Loaded loaded, IMethodSymbol method, string? filter,
+        CancellationToken cancellationToken)
+    {
+        var references = await SymbolFinder.FindReferencesAsync(method, loaded.Solution, cancellationToken);
+        var sites = new SortedSet<(string Path, int Line)>(Comparer<(string Path, int Line)>.Create((a, b) =>
+        {
+            var byPath = StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path);
+            return byPath != 0 ? byPath : a.Line.CompareTo(b.Line);
+        }));
+        var expected = OriginalMethod(method);
+        foreach (var group in references.SelectMany(r => r.Locations).Where(r => !r.IsImplicit && !r.IsCandidateLocation).GroupBy(r => r.Document.Id))
+        {
+            var doc = group.First().Document;
+            if (doc.FilePath is not { } file) continue;
+            var full = Path.GetFullPath(file);
+            if (!CallSiteSearch.IsReadable(scope, full) || (filter is not null && !Inside(full, filter))) continue;
+            var model = await doc.GetSemanticModelAsync(cancellationToken);
+            if (model is null) continue;
+            var root = await model.SyntaxTree.GetRootAsync(cancellationToken);
+            foreach (var location in group)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var token = root.FindToken(location.Location.SourceSpan.Start);
+                if (token.Parent is not SimpleNameSyntax name || name.Identifier != token) continue;
+                ExpressionSyntax callee = name.Parent switch
+                {
+                    MemberAccessExpressionSyntax access when access.Name == name => access,
+                    MemberBindingExpressionSyntax binding when binding.Name == name => binding,
+                    _ => name
+                };
+                while (callee.Parent is ParenthesizedExpressionSyntax parent) callee = parent;
+                if (callee.Parent is not InvocationExpressionSyntax invocation || invocation.Expression != callee
+                    || model.GetSymbolInfo(invocation, cancellationToken).Symbol is not IMethodSymbol target) continue;
+
+                var actual = OriginalMethod(target);
+                if (!SymbolEqualityComparer.Default.Equals(expected, actual))
+                {
+                    if (!Equals(expected.ContainingAssembly?.Identity, actual.ContainingAssembly?.Identity)) continue;
+                    var source = await SymbolFinder.FindSourceDefinitionAsync(actual, loaded.Solution, cancellationToken);
+                    if (source is not IMethodSymbol sourceMethod || !SymbolEqualityComparer.Default.Equals(expected, OriginalMethod(sourceMethod))) continue;
+                }
+
+                sites.Add((full, model.SyntaxTree.GetLineSpan(token.Span, cancellationToken).StartLinePosition.Line + 1));
+            }
+        }
+
+        var display = method.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
+        var result = new StringBuilder($"Semantic call sites for {display} ({Math.Min(sites.Count, MaxResults)} line(s); direct invocations bound to this declaration only):\n");
+        if (loaded.Failures > 0)
+            result.Append($"Search incomplete: {loaded.Failures} MSBuild load problem(s); projects that did not load may be missing.\n");
+        result.Append("Indirect calls (delegates, dynamic dispatch, reflection) and non-call references are not listed.\n");
+        if (sites.Count == 0) return result.Append("  (none found)\n").ToString();
+        var shown = 0;
+        foreach (var (file, number) in sites)
+        {
+            var relative = scope.ToRelative(file);
+            if (shown++ == MaxResults || result.Length + relative.Length + 16 > MaxOutputChars)
+            {
+                result.Append("... (output limited; narrow with path)\n");
+                break;
+            }
+            result.Append("  ").Append(relative).Append(':').Append(number).Append('\n');
+        }
+        return result.ToString();
+    }
+
+    private static IMethodSymbol OriginalMethod(IMethodSymbol method)
+    {
+        var original = (method.ReducedFrom ?? method).OriginalDefinition;
+        return original.PartialDefinitionPart ?? original;
     }
 
     // The loaded solution, brought up to date with the disk; null when it cannot be loaded.

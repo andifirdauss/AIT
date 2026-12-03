@@ -118,9 +118,10 @@ public class CodeSkeletonTests
             .Select(t => t!["function"]!["name"]!.GetValue<string>()).ToList();
         Assert.Contains(PlannerTools.CodeOutline, planner);
         Assert.Contains(PlannerTools.FunctionCalls, planner);
+        Assert.Contains(PlannerTools.FindCalls, planner);
         Assert.DoesNotContain(PlannerTools.ReadFile, planner);
 
-        Assert.Equal([PlannerTools.ReadFile, PlannerTools.CodeOutline, PlannerTools.FunctionCalls], PlannerTools.ToolsNodeTools([PlannerTools.ReadFile]));
+        Assert.Equal([PlannerTools.ReadFile, PlannerTools.CodeOutline, PlannerTools.FunctionCalls, PlannerTools.FindCalls], PlannerTools.ToolsNodeTools([PlannerTools.ReadFile]));
         Assert.Equal([PlannerTools.SearchMemory], PlannerTools.ToolsNodeTools([PlannerTools.SearchMemory]));
     }
 

@@ -16,6 +16,7 @@ public static partial class PlannerTools
     public const string ReadFile = "read_file";
     public const string CodeOutline = "code_outline";
     public const string FunctionCalls = "function_calls";
+    public const string FindCalls = "find_calls";
     public const string SearchMemory = "search_memory";
     public const string ReadMemory = "read_memory";
     public const string ReadThread = "read_thread";
@@ -50,7 +51,7 @@ public static partial class PlannerTools
 
     // The skeleton of the code (CodeSkeletonTools): small output, so the planner always keeps them, and a tools node
     // that reads files gets them too, to read only the lines it needs.
-    public static readonly ImmutableArray<string> Skeleton = [CodeOutline, FunctionCalls];
+    public static readonly ImmutableArray<string> Skeleton = [CodeOutline, FunctionCalls, FindCalls];
 
     // Background processes (BackgroundProcesses): offered with run_command, never delegated (start_process may pause).
     public static readonly ImmutableArray<string> Processes = [StartProcess, ProcessOutput, StopProcess];
@@ -225,7 +226,7 @@ public static partial class PlannerTools
             }
             """)),
         FunctionCalls => ChatMessages.Function(FunctionCalls,
-            "What a function or method calls and what calls it, as recorded by AIT for code read or changed earlier: each call with its line and where it is declared (functions, methods, HTTP endpoints → controller actions, views, SQL). Use it to follow a feature from the screen to the database, or to see the impact of a change, without reading every file on the way. Calls not recorded yet are queued; callers cover recorded functions only (find_references lists every use).",
+            "What a function or method calls and what calls it, as recorded by AIT for code read or changed earlier: each call with its line and where it is declared (functions, methods, HTTP endpoints → controller actions, views, SQL). Use it to follow a feature from the screen to the database without reading every file on the way. Unrecorded calls are queued. For live, deterministic caller locations in C#, JavaScript, or TypeScript use find_calls.",
             Schema("""
             {
               "type": "object",
@@ -234,6 +235,21 @@ public static partial class PlannerTools
                 "name": { "type": "string", "description": "Function or method name, or Type.Member, e.g. \"p_InitForm\" or \"UserService.Save\"." }
               },
               "required": ["path", "name"]
+            }
+            """)),
+        FindCalls => ChatMessages.Function(FindCalls,
+            "Find direct call sites in current C#, JavaScript and TypeScript code without a model scan. For exact C# binding, pass a method declaration file and the UTF-16 position of its identifier; this requires a trusted solution. Otherwise returns syntax candidates by callee name, which may target other symbols. Use find_references for non-call uses, and function_calls for previously recorded outgoing calls or cross-layer links.",
+            Schema("""
+            {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "description": "Callee identifier, e.g. SaveAsync. Type.Member is accepted; syntax matching uses the member name only." },
+                "path": { "type": "string", "description": "Optional file or folder to search within the project (defaults to project root)." },
+                "declarationPath": { "type": "string", "description": "Optional C# method declaration file within the project. Pass with line and column for semantic binding." },
+                "line": { "type": "integer", "description": "1-based declaration line." },
+                "column": { "type": "integer", "description": "1-based UTF-16 column within the declared method identifier." }
+              },
+              "required": ["name"]
             }
             """)),
         SearchMemory => ChatMessages.Function(SearchMemory,

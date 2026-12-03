@@ -129,6 +129,7 @@ root**, supaya planner bisa mengecek folder atau project lain ketika Anda memint
 | `search_text(query, glob?, regex?, path?, wide?)` | Tidak peka huruf besar/kecil; file ≤ 1 MB; maks 80 hasil. `wide: true` mencoba ripgrep untuk literal ASCII jika `AIThread:WorkspaceSearch:RipgrepPath` menunjuk ke executable absolut tepercaya. Regex tetap .NET. |
 | `find_symbol(name, kind?, path?)` | Lokasi deklarasi; `Tipe.Member` didukung. C# memakai sintaks Roslyn, JavaScript memakai Tree-sitter. Nyalakan `AIThread:WorkspaceSearch:TypeScriptTreeSitter` untuk pilot TypeScript/TSX. Maks 60 hasil. |
 | `find_references(name, path?, declarationPath?, line?, column?)` | Untuk C#, berikan posisi identifier (baris dan kolom UTF-16, mulai dari 1). Roslyn memakai ulang solution dari `AIThread:WorkspaceSearch:TrustedReferenceSolutions` (path absolut). MSBuild dapat menjalankan konfigurasi proyek: daftarkan hanya solution tepercaya. Jika simbol tidak bisa diikat, hasil diberi label pencocokan nama. Maks 120 hasil. |
+| `find_calls(name, path?, declarationPath?, line?, column?)` | Lokasi panggilan langsung dari source saat ini, tanpa model. Posisi deklarasi C# dalam solusi tepercaya (setelan yang sama dengan `find_references`) memberi hasil **semantik** untuk metode itu. Tanpa binding, hasil C#/JS/TS diberi label **kandidat sintaks**, bukan bukti targetnya sama. `path` membatasi ke file/folder dalam project. Maks 120 baris; jalur sintaks memeriksa hingga 20.000 file dan source ≤ 1 MB. |
 | `code_outline(path?, name?)` | kerangka kode tanpa isi, dari [Struktur kode](05-menu.md#proyek): **file** → setiap class/member/function dengan `baris-awal-baris-akhir` dan signature, dibaca dari disk saat itu; function yang panggilannya sudah tercatat diberi `[calls: N]` (`, changed since` bila isinya berubah sejak dibaca). **Folder** (`.` = seluruh project) → satu baris per file: class (jumlah member) dan function. **`name` saja** → class itu di seluruh project, termasuk semua file class `partial` (lebih dari 6 file → daftar lokasinya saja). C#, PHP, JS/TS, Python, Java, Kotlin; file ≤ 2 MB; maks 24.000 karakter, folder maks 300 file |
 | `function_calls(path, name)` | panggilan satu function/method (`name` atau `Tipe.Member`) yang sudah dicatat [Panggilan function](#panggilan-function): baris, jenis, target, dan lokasi deklarasinya, plus **pemanggilnya** yang tercatat (maks 40). Belum tercatat atau isinya berubah → dimasukkan antrean Tools Node. Hanya file di dalam project; maks 5 overload |
 | `read_file(path, startLine?, endLine?)` | bernomor baris; maks 600 baris per panggilan; file ≤ 2 MB |
@@ -1402,6 +1403,9 @@ AIT mencatat apa saja yang dipanggil tiap function, sedikit demi sedikit, hanya 
   `code_outline` menandai function yang sudah punya catatan dengan `[calls: N]`. Planner bisa mengikuti alur
   (layar → endpoint → action → logic) tanpa membaca setiap file di jalurnya, lalu memastikan dengan kode. Makin sering
   project dikerjakan lewat AIT, makin lengkap catatannya.
+- **Panggilan terbaru tanpa antrean model**: gunakan `find_calls` untuk pemanggil langsung di C#/JS/TS. Hasilnya
+  tidak mencakup pemanggilan tidak langsung melalui delegate, reflection, atau target yang ditentukan saat runtime.
+  Gunakan `find_references` untuk penggunaan yang bukan panggilan, dan `function_calls` untuk catatan alur lintas lapisan.
 
 ## Konteks sesi (Context Keeper)
 
@@ -1430,7 +1434,7 @@ lama memulihkan ringkasannya. Pencarian dibatasi ke project yang sama dan thread
   ringkasan berisi penunjuk file, bukan isi file, sehingga planner membaca versi terbaru.
 - **Hasil analisa ikut disimpan** (`ThreadRun.InvestigationJson`): selama merencanakan, AIT mencatat file yang dibaca
   planner beserta rentang barisnya (digabung, maks 40 file), lookup (`find_symbol`, `find_references`,
-  `search_text`, `find_files`, `function_calls` dengan awal hasilnya; `code_outline` tanpa hasil, maks 30), dan
+  `search_text`, `find_files`, `function_calls`, `find_calls` dengan awal hasilnya; `code_outline` tanpa hasil, maks 30), dan
   temuan sub agent `investigate` (maks 8). Catatan ini masuk ke brief prompt berikutnya di chat yang sama, file yang
   dibaca ikut di-outline, Context Keeper menjadikannya *Key facts*, dan `read_thread` menampilkannya. Pertanyaan
   lanjutan ("button A itu type apa?") jadi dijawab dari analisa sebelumnya; planner hanya membaca ulang rentang baris

@@ -47,8 +47,8 @@ public sealed partial class CodeSkeletonTools
 
             var callers = await store.CallersAsync(project.ProjectId, relative, CallTarget(span.Symbol), MaxCallers, cancellationToken);
             builder.Append(callers.Count == 0
-                ? "Called by: none recorded (only functions read so far are known; find_references lists every use).\n"
-                : "Called by (recorded so far; find_references lists every use):\n");
+                ? "Called by: none recorded (only functions read so far are known; try find_calls for live direct calls).\n"
+                : "Called by (recorded so far; try find_calls for live direct calls):\n");
             foreach (var caller in callers) builder.Append($"  {caller.Path}:{caller.Line} {caller.Symbol}\n");
             builder.Append('\n');
         }

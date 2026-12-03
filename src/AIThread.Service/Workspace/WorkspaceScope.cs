@@ -220,7 +220,7 @@ public sealed class WorkspaceScope
 
     // Depth-first walk that never descends into ignored folders (nor, outside the root, into junctions and symlinks,
     // which could loop).
-    public IEnumerable<string> EnumerateFiles(string? startDirectory = null, int maxFiles = 20_000)
+    public IEnumerable<string> EnumerateFiles(string? startDirectory = null, int maxFiles = 20_000, bool skipLinks = false)
     {
         var pending = new Stack<string>();
         pending.Push(startDirectory ?? Root);
@@ -249,7 +249,7 @@ public sealed class WorkspaceScope
             foreach (var child in directories.OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase))
             {
                 if (IsIgnoredDirectoryPath(child)) continue;
-                if (!IsInside(child) && IsLink(child)) continue;
+                if ((skipLinks || !IsInside(child)) && IsLink(child)) continue;
                 pending.Push(child);
             }
         }

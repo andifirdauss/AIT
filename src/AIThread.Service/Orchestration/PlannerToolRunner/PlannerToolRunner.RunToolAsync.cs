@@ -73,6 +73,9 @@ public sealed partial class PlannerToolRunner
                 case PlannerTools.FunctionCalls:
                     return Looked(tool, args, recorder, await skeleton.CallsAsync(input.Project, tools.Scope, Str(args, "path"), Str(args, "name"), cancellationToken));
 
+                case PlannerTools.FindCalls:
+                    return Looked(tool, shown, recorder, await FindCallsAsync(tools.Scope, args, cancellationToken));
+
                 case PlannerTools.SearchMemory:
                     var entries = await memoryService.SearchAsync(new MemorySearch(
                         input.Project.ProjectId,

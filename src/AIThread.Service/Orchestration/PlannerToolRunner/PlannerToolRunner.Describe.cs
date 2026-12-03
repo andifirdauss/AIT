@@ -18,7 +18,7 @@ public sealed partial class PlannerToolRunner
             PlannerTools.FindFiles => $"`{Path("pattern")}`" + (Path("path") is { } findIn ? $" in `{findIn}`" : string.Empty),
             PlannerTools.SearchText => $"\"{Query("query")}\"" + (Path("glob") is { } g ? $" in `{g}`" : string.Empty) + (Path("path") is { } searchIn ? $" under `{searchIn}`" : string.Empty),
             PlannerTools.FindSymbol => $"`{Str(args, "name")}`" + (Str(args, "kind") is { } kind ? $" ({kind})" : string.Empty) + (Path("path") is { } symbolIn ? $" under `{symbolIn}`" : string.Empty),
-            PlannerTools.FindReferences => (Path("declarationPath") is { } declaration
+            PlannerTools.FindReferences or PlannerTools.FindCalls => (Path("declarationPath") is { } declaration
                 ? $"`{declaration}:{Int(args, "line")}:{Int(args, "column")}`"
                 : $"`{Str(args, "name")}`") + (Path("path") is { } refsIn ? $" under `{refsIn}`" : string.Empty),
             PlannerTools.CodeOutline => string.Join(" ", new[] { Path("path") is { } outlined ? $"`{outlined}`" : null, Str(args, "name") is { } type ? $"`{type}`" : null }.Where(s => s is not null)),

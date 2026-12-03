@@ -48,6 +48,98 @@ internal static class TreeSitterSymbols
         return result;
     }
 
+    internal static IReadOnlyList<int>? FindCallLines(string extension, string content, string name, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (GrammarOf(extension, typescript: true) is not { } grammar || LanguageFor(grammar) is not { } language) return null;
+
+        try
+        {
+            using var parser = new Parser(language);
+            using var tree = parser.Parse(content);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (tree is null) return null;
+
+            var call = language.GetSymbolIdFromName("call_expression", isNamed: true);
+            var typeQuery = language.GetSymbolIdFromName("type_query", isNamed: true);
+            HashSet<int>? lines = null;
+            using var cursor = tree.Walk();
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var node = cursor.CurrentNode;
+                // Do not count calls fabricated during recovery or TypeScript typeof type queries.
+                if (!node.IsError && node.TypeId != typeQuery)
+                {
+                    if (node.TypeId == call && !node.HasError && CallName(node, content, name) is { } callee)
+                        (lines ??= []).Add(callee.StartPosition.Row + 1);
+
+                    if (cursor.GotoFirstChild()) continue;
+                }
+                if (!MoveToNextBranch(cursor)) break;
+            }
+
+            if (lines is null) return [];
+            var result = lines.ToArray();
+            Array.Sort(result);
+            return result;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException
+                                       or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private static bool MoveToNextBranch(TreeCursor cursor)
+    {
+        do
+        {
+            if (cursor.GotoNextSibling()) return true;
+        } while (cursor.GotoParent());
+        return false;
+    }
+
+    private static Node? CallName(Node call, string content, string name)
+    {
+        if (call.GrammarName == "_type_query_call_expression_in_type_annotation") return null;
+
+        // The grammar also uses call_expression for tagged templates; this search is for calls with parentheses.
+        if (call.GetChildForField("arguments") is not { Type: "arguments" }) return null;
+
+        var callee = call.GetChildForField("function");
+        while (callee is { Type: "parenthesized_expression" or "non_null_expression" or "instantiation_expression" })
+        {
+            callee = callee.FirstNamedChild;
+            while (callee is { IsExtra: true }) callee = callee.NextNamedSibling;
+        }
+
+        switch (callee)
+        {
+            case { Type: "member_expression" }:
+                callee = callee.GetChildForField("property");
+                if (callee is not { Type: "property_identifier" or "private_property_identifier" }) return null;
+                break;
+            case { Type: "subscript_expression" }:
+                if (callee.GetChildForField("index") is not { Type: "string" } key) return null;
+                // Only directly written string keys, not computed keys or escaped spellings.
+                var literal = Spelling(content, key);
+                return literal.Length >= 2 && literal.IndexOf('\\') < 0 && literal[1..^1].SequenceEqual(name) ? key : null;
+            case { Type: "identifier" }:
+                break;
+            default:
+                return null;
+        }
+
+        return Spelling(content, callee).SequenceEqual(name) ? callee : null;
+    }
+
+    private static ReadOnlySpan<char> Spelling(string content, Node node)
+    {
+        var start = node.StartIndex;
+        return content.AsSpan(start, node.EndIndex - start);
+    }
+
     private static string? GrammarOf(string extension, bool typescript) => extension.ToLowerInvariant() switch
     {
         ".js" or ".mjs" or ".cjs" or ".jsx" => "JavaScript",

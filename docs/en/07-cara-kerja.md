@@ -137,6 +137,7 @@ root, results are shown with absolute paths:
 | `search_text(query, glob?, regex?, path?, wide?)` | Case-insensitive; files ≤ 1 MB; at most 80 results. `wide: true` tries ripgrep for ASCII literals if `AIThread:WorkspaceSearch:RipgrepPath` names an absolute trusted executable. Regex stays on .NET. |
 | `find_symbol(name, kind?, path?)` | Declaration locations; supports `Type.Member`. C# uses Roslyn syntax; JavaScript uses Tree-sitter. Enable `AIThread:WorkspaceSearch:TypeScriptTreeSitter` for the TypeScript/TSX pilot. At most 60 results. |
 | `find_references(name, path?, declarationPath?, line?, column?)` | For C#, pass the identifier position (1-based line and UTF-16 column). Roslyn reuses a solution from `AIThread:WorkspaceSearch:TrustedReferenceSolutions` (absolute paths). MSBuild can execute project configuration: list only trusted solutions. If the symbol cannot be bound, results are labeled as name matches. At most 120 results. |
+| `find_calls(name, path?, declarationPath?, line?, column?)` | Direct call sites from current source, without a model. A C# declaration position in a trusted solution (same setting as `find_references`) returns **semantic** results for that method. Without binding, C#/JS/TS results are labeled **syntax candidates**, not proof that they call the same target. `path` narrows the search to a project file/folder. Up to 120 lines; syntax search scans up to 20,000 files with source ≤ 1 MB. |
 | `code_outline(path?, name?)` | the code skeleton without bodies, from [Code structure](05-menu.md#project): a **file** → every class/member/function with `start-line-end-line` and signature, read from disk at that moment; a function whose calls are already recorded gets `[calls: N]` (`, changed since` when its body changed since it was read). A **folder** (`.` = the whole project) → one line per file: classes (member count) and functions. **`name` only** → that class across the whole project, including every file of a `partial` class (more than 6 files → only their locations). C#, PHP, JS/TS, Python, Java, Kotlin; files ≤ 2 MB; at most 24,000 characters, a folder at most 300 files |
 | `function_calls(path, name)` | the calls of one function/method (`name` or `Type.Member`) already recorded by [Function calls](#function-calls): line, kind, target and the location of its declaration, plus its recorded **callers** (at most 40). Not recorded yet or its body changed → queued for the Tools Node. Only files inside the project; at most 5 overloads |
 | `read_file(path, startLine?, endLine?)` | numbered lines; at most 600 lines per call; files ≤ 2 MB |
@@ -1444,6 +1445,9 @@ AIT records what each function calls, bit by bit, only in code that is really to
   marks functions that already have records with `[calls: N]`. The planner can follow a flow (screen → endpoint → action
   → logic) without reading every file on its path, then confirm it with the code. The more a project is worked on through
   AIT, the more complete its records get.
+- **Live calls without a model queue**: use `find_calls` for direct C#/JS/TS call sites. It does not list indirect
+  calls via delegates, reflection, or runtime-resolved targets. Use `find_references` for non-call uses and
+  `function_calls` for recorded cross-layer flows.
 
 ## Session context (Context Keeper)
 
@@ -1472,7 +1476,7 @@ an old session restores its summary. The search is limited to the same project a
   file pointers, not file content, so the planner reads the latest version.
 - **Analysis results are stored too** (`ThreadRun.InvestigationJson`): while planning, AIT records the files the planner
   read with their line ranges (merged, at most 40 files), lookups (`find_symbol`, `find_references`, `search_text`,
-  `find_files`, `function_calls` with the start of their results; `code_outline` without results, at most 30), and the
+  `find_files`, `function_calls`, `find_calls` with the start of their results; `code_outline` without results, at most 30), and the
   findings of `investigate` sub agents (at most 8). These notes go into the brief of the next prompt in the same chat, the
   files read are outlined too, the Context Keeper turns them into *Key facts*, and `read_thread` shows them. A follow-up
   question ("what type is button A?") is then answered from the earlier analysis; the planner only reads again the line
