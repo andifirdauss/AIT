@@ -18,11 +18,10 @@ public sealed partial class OhMyPiProviderIntegration
             throw new AppValidationException(Lang.T($"Ada {legacy} versi lama. Jalankan omp sekali agar dipindah ke models.yml, lalu nyalakan lagi.", $"{legacy} from an old version exists. Run omp once so it is moved to models.yml, then turn it on again."));
 
         var content = await ReadAsync(cancellationToken);
-        if (YamlProviderBlock.Conflict(content, ProviderId) is { } conflict) throw new AppValidationException(conflict);
-
         var lines = await ProviderLinesAsync(proxyBaseUrl, cancellationToken);
+        var updated = YamlProviderBlock.Apply(content, ProviderId, lines);
         await BackupOnceAsync(cancellationToken);
-        await WriteAsync(YamlProviderBlock.Apply(content, ProviderId, lines), cancellationToken);
+        await WriteAsync(updated, cancellationToken);
         return await GetStatusAsync(scope, projectId, proxyBaseUrl, cancellationToken);
     }
 }

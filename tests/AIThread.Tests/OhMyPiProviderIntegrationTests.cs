@@ -21,7 +21,7 @@ public class YamlProviderBlockTests
         Assert.Equal("  aithread:", lines[2]);
         Assert.Equal("      - id: aithread", lines[5]);
         Assert.Equal(YamlProviderBlock.End, lines[^1]);
-        Assert.Equal(string.Empty, YamlProviderBlock.Remove(text));
+        Assert.Equal(string.Empty, YamlProviderBlock.Remove(text, "aithread"));
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public class YamlProviderBlockTests
 
         Assert.Contains("providers:\n" + YamlProviderBlock.Begin + "\n    aithread:\n      baseUrl:", text);
         Assert.Contains("    ollama:\n        baseUrl: http://127.0.0.1:11434", text);
-        Assert.Equal(original, YamlProviderBlock.Remove(text));
+        Assert.Equal(original, YamlProviderBlock.Remove(text, "aithread"));
     }
 
     [Theory]
@@ -42,7 +42,7 @@ public class YamlProviderBlockTests
     [InlineData("providers:\n  ollama:\n    api: openai-completions\n")]
     public void Remove_restores_the_original_content(string original)
     {
-        Assert.Equal(original, YamlProviderBlock.Remove(YamlProviderBlock.Apply(original, "aithread", Provider)));
+        Assert.Equal(original, YamlProviderBlock.Remove(YamlProviderBlock.Apply(original, "aithread", Provider), "aithread"));
     }
 
     [Fact]
@@ -56,15 +56,20 @@ public class YamlProviderBlockTests
     [Theory]
     [InlineData("providers: {}\n", "satu baris")]
     [InlineData("providers:\n  aithread:\n    baseUrl: http://elsewhere\n", "buatan Anda")]
+    [InlineData("\"providers\": {other: {}}\n", "satu baris")]
+    [InlineData("providers:\n  'aithread': {}\n", "buatan Anda")]
     public void Unsafe_files_are_refused(string content, string expected)
     {
-        Assert.Contains(expected, YamlProviderBlock.Conflict(content, "aithread"));
+        var error = Assert.Throws<AppValidationException>(() => YamlProviderBlock.Apply(content, "aithread", Provider));
+        Assert.Contains(expected, error.Message);
     }
 
     [Fact]
     public void Nested_keys_with_the_same_name_are_not_a_conflict()
     {
-        Assert.Null(YamlProviderBlock.Conflict("providers:\n  other:\n    aithread: true\n", "aithread"));
+        const string original = "providers:\n  other:\n    aithread: true\n";
+        var updated = YamlProviderBlock.Apply(original, "aithread", Provider);
+        Assert.Equal(original, YamlProviderBlock.Remove(updated, "aithread"));
     }
 
     [Fact]
@@ -117,6 +122,47 @@ public class OhMyPiProviderIntegrationTests : IDisposable
 
         Assert.True(status.Enabled);
         Assert.DoesNotContain("aithread:", await File.ReadAllTextAsync(_models));
+    }
+
+    [Theory]
+    [InlineData("aithread", true)]
+    [InlineData("AIT", false)]
+    public async Task Apply_and_revert_keep_other_providers_inside_an_old_managed_block(string oldId, bool ownsProvidersKey)
+    {
+        const string router = "  9router:\n    baseUrl: http://localhost:20128/v1\n    api: openai-completions\n";
+        const string second = "  # Local models\n  local:\n    baseUrl: http://localhost:11434/v1\n";
+        const string expected = "providers:\n" + router + second;
+        var initial = (ownsProvidersKey ? YamlProviderBlock.Begin + "\nproviders:\n" : "providers:\n" + YamlProviderBlock.Begin + "\n")
+            + router + $"  {oldId}:\n    baseUrl: \"{Proxy}\"\n    models:\n      - id: AIThread\n" + second + YamlProviderBlock.End + "\n";
+        _workspace.Write("agent/models.yml", initial);
+
+        var before = await _integration.GetStatusAsync(CliScope.Global, null, Proxy);
+        Assert.Equal(!ownsProvidersKey, before.Enabled);
+        Assert.Equal(Proxy, before.CurrentBaseUrl);
+
+        var applied = await _integration.ApplyAsync(CliScope.Global, null, Proxy);
+        Assert.True(applied.Enabled);
+        var updated = await File.ReadAllTextAsync(_models);
+        Assert.Contains(router + second, updated);
+        Assert.Equal(expected, YamlProviderBlock.Remove(updated, "AIT"));
+        Assert.Equal(initial, await File.ReadAllTextAsync(_models + ".aithread-backup"));
+
+        var reverted = await _integration.RevertAsync(CliScope.Global, null, Proxy);
+        Assert.False(reverted.Enabled);
+        Assert.Equal(expected, await File.ReadAllTextAsync(_models));
+    }
+
+    [Fact]
+    public async Task Incomplete_managed_block_is_left_untouched_by_apply_and_revert()
+    {
+        var initial = YamlProviderBlock.Begin + "\nproviders:\n  AIT:\n    baseUrl: http://localhost:5225\n"
+            + "  9router:\n    baseUrl: http://localhost:20128/v1\n";
+        _workspace.Write("agent/models.yml", initial);
+
+        await Assert.ThrowsAsync<AppValidationException>(() => _integration.ApplyAsync(CliScope.Global, null, Proxy));
+        await Assert.ThrowsAsync<AppValidationException>(() => _integration.RevertAsync(CliScope.Global, null, Proxy));
+        Assert.Equal(initial, await File.ReadAllTextAsync(_models));
+        Assert.False(File.Exists(_models + ".aithread-backup"));
     }
 
     [Fact]

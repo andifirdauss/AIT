@@ -10,10 +10,14 @@ public sealed partial class OhMyPiProviderIntegration
         EnsureGlobal(scope);
         if (File.Exists(_modelsPath))
         {
-            var remaining = YamlProviderBlock.Remove(await ReadAsync(cancellationToken));
-            // A models.yml that only held our provider goes away with it.
-            if (string.IsNullOrWhiteSpace(remaining) && !File.Exists(_modelsPath + BackupSuffix)) File.Delete(_modelsPath);
-            else await WriteAsync(remaining, cancellationToken);
+            var content = await ReadAsync(cancellationToken);
+            var remaining = YamlProviderBlock.Remove(content, ProviderId);
+            if (remaining != content)
+            {
+                // A models.yml that only held our provider goes away with it.
+                if (string.IsNullOrWhiteSpace(remaining) && !File.Exists(_modelsPath + BackupSuffix)) File.Delete(_modelsPath);
+                else await WriteAsync(remaining, cancellationToken);
+            }
         }
         return await GetStatusAsync(scope, projectId, proxyBaseUrl, cancellationToken);
     }

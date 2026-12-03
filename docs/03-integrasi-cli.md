@@ -273,6 +273,9 @@ providers:
 - Bila `models.yml` sudah punya `providers:`, entri `AIT` disisipkan di bawahnya dengan indentasi yang sama.
   AIT menolak menulis bila `providers` berbentuk satu baris (`providers: { ... }`), bila sudah ada provider
   `AIT` buatan Anda, atau bila masih ada `models.json` lama yang belum dimigrasi omp.
+- Apply ulang dan Revert hanya mengganti atau menghapus entri yang dikelola AIT. Provider lain, termasuk 9router,
+  tetap dipertahankan meski berada di antara penanda blok lama. Jika penanda blok tidak lengkap atau entri AIT
+  ambigu, konfigurasi dibiarkan utuh.
 - Project tetap dikenali dari working directory yang dikirim omp di setiap request.
 - Diuji dengan omp 18.4.4: omp mengirim `POST <baseUrl>/v1/messages?beta=true` dengan `Authorization: Bearer <apiKey>`.
   Nilai `apiKey` yang sama dengan nama environment variable diganti isi variabel itu.

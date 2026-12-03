@@ -273,6 +273,9 @@ providers:
 - When `models.yml` already has `providers:`, the `AIT` entry is inserted below it with the same indentation. AIT refuses
   to write when `providers` is on one line (`providers: { ... }`), when there already is an `AIT` provider made by you,
   or when an old `models.json` that omp has not migrated yet still exists.
+- Reapplying or reverting only replaces or removes the AIT-managed entry. Other providers, including 9router,
+  are preserved even within the old block markers. If the markers are incomplete or the AIT entry is ambiguous,
+  the configuration is left untouched.
 - The project is still recognized from the working directory omp sends in every request.
 - Tested with omp 18.4.4: omp sends `POST <baseUrl>/v1/messages?beta=true` with `Authorization: Bearer <apiKey>`. An
   `apiKey` value equal to the name of an environment variable is replaced with that variable's content.
