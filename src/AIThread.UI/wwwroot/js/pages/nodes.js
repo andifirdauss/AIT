@@ -206,117 +206,119 @@
     }
   }
 
-  // Searchable model combobox. Free text is always accepted, so an id missing from 9router can still be saved.
-  const modelInput = el('nodeModel');
-  const modelList = el('nodeModelList');
-  let visibleModels = [];
-  let activeIndex = -1;
-
   function groupOf(m) {
-    return m.isCombo ? 'Combo' : (m.ownedBy || 'lainnya');
+    return m.isCombo ? 'Combo' : (m.ownedBy || t('Lainnya', 'Other'));
   }
 
-  // Every whitespace-separated term must appear in the id or group; combos first, then one group per provider.
-  function filterModels(query) {
+  // Every term must match the model id, its label, or its provider. Keep automatic before combos and providers.
+  function filterModels(choices, query) {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = models.filter(m => {
-      const haystack = `${m.id} ${groupOf(m)}`.toLowerCase();
-      return terms.every(t => haystack.includes(t));
-    });
-    return matches.sort((a, b) => (b.isCombo - a.isCombo) || groupOf(a).localeCompare(groupOf(b)));
+    return choices.filter(m => {
+      const haystack = `${m.id} ${m.label || groupOf(m)}`.toLowerCase();
+      return terms.every(term => haystack.includes(term));
+    }).sort((a, b) => Number(!b.id) - Number(!a.id)
+      || Number(Boolean(b.isCombo)) - Number(Boolean(a.isCombo))
+      || groupOf(a).localeCompare(groupOf(b)));
   }
 
-  function renderModelList() {
-    const query = modelInput.value.trim();
-    // Show the full list when the input still holds an exact, already-chosen id.
-    visibleModels = models.some(m => m.id === query) ? filterModels('') : filterModels(query);
-    activeIndex = visibleModels.findIndex(m => m.id === query);
+  function modelCombo(input, choices, noMatches) {
+    const list = el(input.getAttribute('aria-controls'));
+    let visible = [];
+    let active = -1;
 
-    if (visibleModels.length === 0) {
-      modelList.innerHTML = (isEn ? `<div class="dropdown-item-text small text-secondary">No matching model — id "${escapeHtml(query)}" will be used as it is.</div>` : `<div class="dropdown-item-text small text-secondary">Tidak ada model cocok — id "${escapeHtml(query)}" akan dipakai apa adanya.</div>`);
-      return;
+    function setActive(index) {
+      active = index;
+      const items = list.querySelectorAll('[role="option"]');
+      items.forEach((item, i) => {
+        item.classList.toggle('active', i === active);
+        item.setAttribute('aria-selected', String(i === active));
+      });
+      if (items[active]) {
+        input.setAttribute('aria-activedescendant', items[active].id);
+        items[active].scrollIntoView({ block: 'nearest' });
+      } else input.removeAttribute('aria-activedescendant');
     }
-    let html = '';
-    let lastGroup = null;
-    visibleModels.forEach((m, i) => {
-      const group = groupOf(m);
-      if (group !== lastGroup) {
-        html += `<h6 class="dropdown-header">${escapeHtml(group)}</h6>`;
+
+    function open(searching = false) {
+      const options = choices();
+      if (!options.length) return;
+      const query = input.value.trim();
+      visible = filterModels(options, !searching && options.some(m => m.id === query) ? '' : query);
+      let lastGroup = null;
+      list.innerHTML = visible.length ? visible.map((m, i) => {
+        const group = m.id ? groupOf(m) : null;
+        const heading = group && group !== lastGroup ? `<h6 class="dropdown-header">${escapeHtml(group)}</h6>` : '';
         lastGroup = group;
-      }
-      const detail = m.note || (m.contextLength ? `${Math.round(m.contextLength / 1000)}k ctx` : '');
-      const extra = detail ? `<span class="text-secondary small ms-2">${escapeHtml(detail)}</span>` : '';
-      html += `<button type="button" class="dropdown-item mono small ${i === activeIndex ? 'active' : ''}" role="option" data-index="${i}">${escapeHtml(m.id)}${extra}</button>`;
-    });
-    modelList.innerHTML = html;
-    scrollActiveIntoView();
-  }
-
-  function scrollActiveIntoView() {
-    modelList.querySelector('.dropdown-item.active')?.scrollIntoView({ block: 'nearest' });
-  }
-
-  function setActive(index) {
-    if (visibleModels.length === 0) return;
-    activeIndex = (index + visibleModels.length) % visibleModels.length;
-    modelList.querySelectorAll('.dropdown-item').forEach(item =>
-      item.classList.toggle('active', Number(item.dataset.index) === activeIndex));
-    scrollActiveIntoView();
-  }
-
-  function openModelList() {
-    if (!modelsLoaded || models.length === 0) return;
-    renderModelList();
-    modelList.classList.add('show');
-    modelInput.setAttribute('aria-expanded', 'true');
-  }
-
-  function closeModelList() {
-    modelList.classList.remove('show');
-    modelInput.setAttribute('aria-expanded', 'false');
-  }
-
-  function chooseModel(index) {
-    const m = visibleModels[index];
-    if (!m) return;
-    modelInput.value = m.id;
-    closeModelList();
-  }
-
-  modelInput.addEventListener('focus', openModelList);
-  modelInput.addEventListener('click', openModelList);
-  modelInput.addEventListener('input', () => {
-    openModelList();
-    // While typing, pre-select the first match so Enter picks it.
-    if (visibleModels.length && activeIndex < 0) setActive(0);
-  });
-  modelInput.addEventListener('blur', closeModelList);
-  modelInput.addEventListener('keydown', event => {
-    const isOpen = modelList.classList.contains('show');
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!isOpen) return openModelList();
-      setActive(activeIndex + (event.key === 'ArrowDown' ? 1 : -1));
-    } else if (event.key === 'Enter' && isOpen && activeIndex >= 0) {
-      event.preventDefault();
-      chooseModel(activeIndex);
-    } else if (event.key === 'Escape' && isOpen) {
-      // Keep the modal open; only close the list.
-      event.preventDefault();
-      event.stopPropagation();
-      closeModelList();
+        const detail = m.note || (m.contextLength ? `${Math.round(m.contextLength / 1000)}k ctx` : '');
+        const extra = detail ? `<span class="text-secondary small ms-2">${escapeHtml(detail)}</span>` : '';
+        return `${heading}<button type="button" class="dropdown-item mono small" role="option" id="${list.id}-${i}" data-index="${i}">${escapeHtml(m.label || m.id)}${extra}</button>`;
+      }).join('') : `<div class="dropdown-item-text small text-secondary">${escapeHtml(noMatches(query))}</div>`;
+      list.classList.add('show');
+      input.setAttribute('aria-expanded', 'true');
+      const exact = visible.findIndex(m => m.id === query);
+      setActive(searching && exact < 0 && visible.length ? 0 : exact);
     }
-  });
-  // mousedown (not click) so the choice lands before the input's blur closes the list.
-  modelList.addEventListener('mousedown', event => {
-    event.preventDefault();
-    const item = event.target.closest('[data-index]');
-    if (item) chooseModel(Number(item.dataset.index));
-  });
+
+    function close() {
+      list.classList.remove('show');
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    }
+
+    function choose(index) {
+      const model = visible[index];
+      if (!model) return;
+      input.value = model.id;
+      input.setCustomValidity('');
+      close();
+    }
+
+    input.addEventListener('focus', () => open());
+    input.addEventListener('click', () => open());
+    input.addEventListener('input', () => {
+      input.setCustomValidity('');
+      open(true);
+    });
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', event => {
+      const isOpen = list.classList.contains('show');
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!isOpen) open();
+        if (!visible.length) return;
+        const next = event.key === 'ArrowDown' ? active + 1 : active < 0 ? visible.length - 1 : active - 1;
+        setActive((next + visible.length) % visible.length);
+      } else if (event.key === 'Enter' && isOpen && active >= 0) {
+        event.preventDefault();
+        choose(active);
+      } else if (event.key === 'Escape' && isOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    });
+    // Keep focus on the input until the list choice is made.
+    list.addEventListener('mousedown', event => event.preventDefault());
+    list.addEventListener('click', event => {
+      const item = event.target.closest('[data-index]');
+      if (item) choose(Number(item.dataset.index));
+    });
+
+    return selected => {
+      input.value = selected || '';
+      input.setCustomValidity('');
+      close();
+    };
+  }
+
+  // The pipeline editor accepts free text even when an id is missing from 9router.
+  const modelInput = el('nodeModel');
+  const resetModel = modelCombo(modelInput, () => models, query => isEn
+    ? `No matching model — id "${query}" will be used as it is.`
+    : `Tidak ada model cocok — id "${query}" akan dipakai apa adanya.`);
 
   function renderModelOptions(selected) {
-    modelInput.value = selected || '';
-    closeModelList();
+    resetModel(selected);
     if (!modelsLoaded || models.length === 0) {
       modelInput.placeholder = t('Model tidak termuat — ketik id model, mis. cc/claude-sonnet-5', 'Models not loaded — type a model id, e.g. cc/claude-sonnet-5');
       el('modelHint').textContent = t('9router tidak dapat dihubungi — isi id model manual.', '9router cannot be reached — fill in the model id by hand.');
@@ -857,6 +859,9 @@
   // Setting menu, so both places show one choice. ---
   const taskModal = bootstrap.Modal.getOrCreateInstance(el('taskModal'));
   const tasks = { wiki: null, skill: null };
+  const taskModel = el('taskModel');
+  let taskChoices = [];
+  const resetTaskModel = modelCombo(taskModel, () => taskChoices, () => t('Tidak ada model yang cocok.', 'No matching models.'));
 
   // The planner an empty task model falls back to (BusinessMemoryWriter/SkillAi.ResolveModelAsync).
   const activePlanner = () => [...nodes.values()].filter(n => n.role === 'Planner' && n.isActive)
@@ -930,14 +935,14 @@
     el('taskModalTitle').textContent = isWiki ? 'Wiki Writer' : 'Skill Orchestrator';
 
     const planner = activePlanner();
-    const option = id => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`;
-    let html = `<option value="">${escapeHtml(planner
+    const automatic = planner
       ? (isEn ? `Automatic — the Planner node model (${planner.model})` : `Otomatis — model node Planner (${planner.model})`)
-      : t('Otomatis — model node Planner', 'Automatic — the Planner node model'))}</option>`;
-    if (s.model && !models.some(m => m.id === s.model)) html += option(s.model);
-    html += models.map(m => `<option value="${escapeHtml(m.id)}">${m.isCombo ? '[combo] ' : ''}${escapeHtml(m.id)}</option>`).join('');
-    el('taskModel').innerHTML = html;
-    el('taskModel').value = s.model || '';
+      : t('Otomatis — model node Planner', 'Automatic — the Planner node model');
+    taskChoices = [{ id: '', label: automatic }];
+    if (s.model && !models.some(m => m.id === s.model)) taskChoices.push({ id: s.model });
+    taskChoices.push(...models);
+    taskModel.placeholder = automatic;
+    resetTaskModel(s.model);
     el('taskModelHint').textContent = !modelsLoaded
       ? t('9router tidak dapat dihubungi — hanya model tersimpan yang bisa dipilih.', '9router cannot be reached — only the saved model can be chosen.')
       : isWiki
@@ -970,18 +975,23 @@
 
   el('taskForm').addEventListener('submit', async event => {
     event.preventDefault();
-    const model = el('taskModel').value || null;
+    const model = taskModel.value.trim();
+    if (!taskChoices.some(m => m.id === model)) {
+      taskModel.setCustomValidity(t('Pilih model dari daftar, atau kosongkan untuk memakai Planner.', 'Choose a model from the list, or clear the field to use the Planner.'));
+      taskModel.reportValidity();
+      return;
+    }
     try {
       if (el('taskKind').value === 'wiki') {
         tasks.wiki = await api.put('/api/business/settings', {
           enabled: el('taskWikiEnabled').checked,
           intervalHours: Number(el('taskWikiInterval').value),
-          model,
+          model: model || null,
           developerName: el('taskWikiDeveloper').value.trim() || null
         });
         toast(t('Pengaturan business memory tersimpan.', 'Business memory settings saved.'));
       } else {
-        tasks.skill = await api.put('/api/skills/settings', { model, maxPromptChars: Number(el('taskSkillMaxChars').value) });
+        tasks.skill = await api.put('/api/skills/settings', { model: model || null, maxPromptChars: Number(el('taskSkillMaxChars').value) });
         toast(t('Pengaturan Skill tersimpan.', 'Skill settings saved.'));
       }
       taskModal.hide();

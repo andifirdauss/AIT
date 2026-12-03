@@ -450,6 +450,7 @@ per node). Their cards show the chosen model or *automatic → the active Planne
 same API as [Setting](#setting) / [Skill](#skill) (`/api/business/settings`, `/api/skills/settings`), so both menus
 always show the same
 choice. The *Store* button (Skill Orchestrator) opens the [Skill](#skill) menu.
+In the **Edit** dialog, type a model name, provider, or combo to filter the list. Clear the field to use the Planner model.
 
 ## Skill
 

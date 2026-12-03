@@ -286,9 +286,14 @@
             <div class="modal-body">
                 <input type="hidden" id="taskKind" />
                 <div class="mb-3">
-                    <label class="form-label small" for="taskModel">Model / combo 9router</label>
-                    <select class="form-select" id="taskModel"></select>
+                    <label class="form-label small" for="taskModel">@Lang.T("Model / combo 9router", "9router model / combo")</label>
+                    <div class="model-combo">
+                        <input type="text" class="form-control mono" id="taskModel" autocomplete="off" spellcheck="false"
+                               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="taskModelList" aria-describedby="taskModelHint" />
+                        <div class="dropdown-menu model-combo-list" id="taskModelList" role="listbox"></div>
+                    </div>
                     <div class="form-text" id="taskModelHint"></div>
+                    <div class="form-text">@Lang.T("Ketik untuk mencari model atau combo. Kosong = pakai model Planner.", "Type to search for a model or combo. Empty = use the Planner model.")</div>
                 </div>
                 <div id="taskWikiFields">
                     <div class="form-check form-switch mb-3">

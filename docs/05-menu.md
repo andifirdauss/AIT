@@ -435,6 +435,7 @@ bisnis: model, perbarui otomatis, interval, nama developer — hanya diatur di s
 menampilkan model terpilih atau *otomatis → model node Planner aktif*; **Edit** menyimpan lewat API yang sama dengan
 [Pengaturan](#pengaturan) / [Skill](#skill) (`/api/business/settings`, `/api/skills/settings`), jadi pilihan di kedua
 menu selalu sama.
+Di dialog **Edit**, ketik nama model, provider, atau combo untuk menyaring daftar. Kosongkan pilihan untuk memakai model Planner.
 Tombol *Gudang* (Skill Orchestrator) membuka menu [Skill](#skill).
 
 ## Skill
