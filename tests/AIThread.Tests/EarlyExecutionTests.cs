@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Service.Models;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Orchestration;
 using static AIThread.Tests.ThreadOrchestratorTests;
 
@@ -118,6 +119,78 @@ public class EarlyExecutionTests
         // The batch's summary stays the plan's when the final one leaves it out.
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal("Ganti sapaan dan tambah Farewell.", thread.PlanSummary);
+    }
+
+    [Theory]
+    [InlineData(true, "Hello", "Initial greeting")]
+    [InlineData(false, "Halo", "Changed meaning")]
+    public async Task Conflicting_contract_rejects_the_batch_or_final_plan_before_its_tasks_run(bool commitBatch, string value, string note)
+    {
+        await using var harness = await CreateAsync();
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.CommitTasks, new
+        {
+            summary = "Change greeting and add Farewell.",
+            contract = new[] { new { name = "Greeting", value = "Halo", note = "Initial greeting" } },
+            tasks = new[] { Step("T1", GreeterFile, "Return Halo.") }
+        }));
+        router.On(ScriptedAgent.Planner, router.Tool(commitBatch ? PlannerTools.CommitTasks : PlannerTools.SubmitPlan, new
+        {
+            contract = new[] { new { name = " greeting ", value, note } },
+            tasks = new[] { Step("T2", FarewellFile, "Create from conflicting contract.", "create") }
+        }));
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Contract = [new ContractItem { Name = "Greeting", Value = "Halo" }, new ContractItem { Name = "Farewell type", Value = "Farewell" }],
+            Tasks = [Step("T2", FarewellFile, "Create a Farewell class.", "create")]
+        }));
+        router
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Greeting changed."))
+            .OnExecutor(FarewellFile, ScriptedRouter.Create(Farewell, "Farewell created."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Done."));
+
+        var (result, _) = await harness.RunAsync("Change greeting and add Farewell.");
+
+        Assert.True(result.Status == ThreadStatus.Completed, result.FinalText);
+        Assert.Contains(router.CallsTo(ScriptedAgent.Planner)[2].Messages.OfType<JsonObject>(), m =>
+            m["role"]?.GetValue<string>() == "tool" && m["content"]?.GetValue<string>().Contains("Contract item 'Greeting' conflicts", StringComparison.Ordinal) == true);
+        Assert.Contains(FarewellLine, harness.ReadFile(FarewellFile));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        Assert.Equal(["T1", "T2"], thread.Tasks.OrderBy(t => t.Order).Select(t => t.TaskKey));
+        Assert.True(ThreadPlan.TryParse(thread.PlanJson!, out var plan, out _));
+        Assert.Equal([("Greeting", "Halo", "Initial greeting"), ("Farewell type", "Farewell", null)],
+            plan!.Contract.Select(c => (c.Name, c.Value, c.Note)));
+    }
+
+    [Fact]
+    public async Task First_task_metric_is_empty_before_start_and_preserved_after_retry()
+    {
+        await using var harness = await CreateAsync();
+        var router = harness.Router;
+        var threads = harness.Service<IThreadService>();
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Read only.", Answer = "No changes." }));
+        var (read, _) = await harness.RunAsync("Read only.");
+        Assert.Null((await threads.GetDetailAsync(read.ThreadId))!.TimeToFirstTaskMs);
+
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Change greeting.", Tasks = [Step("T1", GreeterFile, "Return Halo.")]
+        }));
+        router.OnExecutor(GreeterFile, ScriptedRouter.Text("Invalid edit."));
+        router.On(ScriptedAgent.Wrapper, ScriptedRouter.Text("The edit failed."));
+        var (failed, _) = await harness.RunAsync("Change greeting.");
+        Assert.Equal(ThreadStatus.Failed, failed.Status);
+        var before = (await threads.GetDetailAsync(failed.ThreadId))!;
+        var task = Assert.Single(before.Tasks);
+        Assert.Equal((long)(task.StartedAt!.Value - before.Summary.CreatedAt).TotalMilliseconds, before.TimeToFirstTaskMs);
+
+        router.OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Greeting changed."));
+        router.On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Done."));
+        var (retried, _) = await harness.RetryAsync(failed.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, retried.Status);
+        var after = (await threads.GetDetailAsync(retried.ThreadId))!;
+        Assert.Equal(before.TimeToFirstTaskMs, after.TimeToFirstTaskMs);
+        Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
     }
 
     [Fact]

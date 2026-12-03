@@ -173,9 +173,11 @@ mengirimnya dengan `commit_tasks`, lalu lanjut menyusun sisanya:
 - **Validasi per batch.** Batch diperiksa bersama batch sebelumnya seperti rencana biasa (path, aksi, `dependsOn`,
   batas 40 tugas). Keberadaan file dinilai seperti saat tugasnya di-commit, karena batch sebelumnya mungkin sudah membuat,
   memindahkan, atau menghapusnya. Batch pertama wajib punya `summary`. Id tugas tidak boleh dipakai ulang.
-- **Tugas dan kontrak yang sudah di-commit tetap.** Batch berikutnya hanya boleh menambah item kontrak. File yang sudah
-  ditangani batch sebelumnya boleh diubah lagi lewat tugas baru; AIT menjalankannya *setelah* tugas sebelumnya selesai
-  (berhasil atau gagal), tanpa perlu `dependsOn`.
+- **Tugas dan kontrak yang sudah di-commit tetap.** Batch berikutnya dan `submit_plan` hanya boleh menambah item
+  dengan nama baru. Nama dibandingkan tanpa membedakan kapitalisasi dan spasi di tepi. Mengirim ulang item yang sama
+  tidak menduplikasinya; nilai atau catatan yang bertentangan membuat batch atau rencana ditolak sebelum tugas baru dijalankan.
+  File yang ditangani batch sebelumnya boleh diubah lewat tugas baru; AIT menjalankannya *setelah* tugas sebelumnya
+  selesai (berhasil atau gagal), tanpa perlu `dependsOn`.
 - **Eksekusi langsung** (Pengaturan → *Eksekusi selama planning*, bawaan aktif): executor mengerjakan batch saat itu
   juga, sejajar dengan planner. Panggilan model planner mendapat slot CLI berikutnya lebih dulu daripada executor yang
   menunggu, jadi planner tidak tertahan oleh tugasnya sendiri. Executor tiap batch melihat ringkasan dan kontrak saat

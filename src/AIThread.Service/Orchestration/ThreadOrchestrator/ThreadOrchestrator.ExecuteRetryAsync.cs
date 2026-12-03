@@ -96,6 +96,7 @@ public sealed partial class ThreadOrchestrator
                     e.Error = null;
                     e.Tokens = 0;
                     e.Attempts = 0;
+                    e.FirstStartedAt ??= e.StartedAt;
                     e.StartedAt = null;
                     e.CompletedAt = null;
                     e.DurationMs = null;

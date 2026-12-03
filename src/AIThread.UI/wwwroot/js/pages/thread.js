@@ -115,6 +115,7 @@
       [t('Planning · model', 'Planning · model'), detail.planningModelMs == null ? '–' : fmt.ms(detail.planningModelMs)],
       [t('Planning · tool', 'Planning · tools'), detail.planningToolMs == null ? '–' : fmt.ms(detail.planningToolMs)],
       [t('Planning · antre', 'Planning · queued'), detail.planningQueueMs == null ? '–' : fmt.ms(detail.planningQueueMs)],
+      [t('Sampai task pertama berjalan', 'Time to first task start'), fmt.ms(detail.timeToFirstTaskMs)],
       [t('Eksekusi (nyata)', 'Execution (actual)'), fmt.ms(s.executionWallMs)],
       [t('Eksekusi (jika sekuensial)', 'Execution (if sequential)'), fmt.ms(s.executionSumMs)],
       [(isEn ? 'Parallel speedup' : 'Speedup paralel'), fmt.speedup(s.executionSumMs, s.executionWallMs)],
@@ -801,6 +802,7 @@
     'task.updated': payload => {
       tasks.set(payload.data.id, payload.data);
       renderTasks();
+      if (payload.data.startedAt && detail?.timeToFirstTaskMs == null) reloadDetail();
     },
     'task.output': payload => {
       const { taskId, text } = payload.data;

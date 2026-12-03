@@ -100,7 +100,7 @@ public sealed class PlanStream
 
     // The committed plan with the submitted tasks and contract items added, for the validator (with Existence and the
     // committed ids as earlier tasks). The submitted summary wins when it has one; the test, tests, publish and answer
-    // sections are the submitted ones. Errors: problems the planner can fix (ids already used).
+    // sections are the submitted ones. Errors: problems the planner can fix (reused ids or conflicting contracts).
     public ThreadPlan Merge(ThreadPlan submitted, out List<string> errors)
     {
         errors = [];
@@ -109,22 +109,39 @@ public sealed class PlanStream
         if (reused.Count > 0)
             errors.Add($"Task ids {string.Join(", ", reused)} were already committed with commit_tasks. Send only the tasks that are not committed yet, with new ids (the next free one is T{NextNumber()}). To change a committed file, add a new task for it.");
 
-        foreach (var task in submitted.Tasks)
-        {
-            task.After = null;
-            Record(task.File);
-            Record(task.To);
-        }
-
         var merged = Clone(Committed);
         merged.Summary = string.IsNullOrWhiteSpace(submitted.Summary) ? Committed.Summary : submitted.Summary;
         merged.Answer = submitted.Answer;
         merged.Test = submitted.Test;
         merged.Tests = submitted.Tests;
         merged.Publish = submitted.Publish;
-        foreach (var item in submitted.Contract.Where(c => !string.IsNullOrWhiteSpace(c.Name)))
-            if (!merged.Contract.Any(c => c.Name == item.Name && c.Value == item.Value))
-                merged.Contract.Add(item);
+        var contract = new Dictionary<string, ContractItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in merged.Contract)
+            contract.TryAdd(item.Name.Trim(), item);
+        foreach (var item in submitted.Contract)
+        {
+            if (string.IsNullOrWhiteSpace(item?.Name)) continue;
+            var name = item.Name.Trim();
+            if (contract.TryGetValue(name, out var existing))
+            {
+                if (item.Value != existing.Value || (!string.IsNullOrEmpty(item.Note) && item.Note != existing.Note))
+                    errors.Add($"Contract item '{existing.Name}' conflicts with its existing value or note. Keep that item unchanged; use a distinct name only for a different contract item.");
+                continue;
+            }
+
+            item.Name = name;
+            contract.Add(name, item);
+            merged.Contract.Add(item);
+        }
+        if (errors.Count == 0)
+        {
+            foreach (var task in submitted.Tasks)
+            {
+                task.After = null;
+                Record(task.File);
+                Record(task.To);
+            }
+        }
         merged.Tasks.AddRange(submitted.Tasks);
         return merged;
     }

@@ -111,6 +111,10 @@ memilih file, menampilkan pratinjau perubahan per bagian, meminta secret yang di
 | Waktu & token | Model planner/reviewer/tester/wrapper, jumlah langkah planner, waktu planning / eksekusi nyata / eksekusi jika sekuensial / verifikasi / unit test / testing / wrapping / total, speedup, token per peran (token tester termasuk triase unit test). |
 | Aktivitas | Log thread ini, termasuk setiap panggilan tool planner dan penolakan validator. |
 
+**Sampai task pertama berjalan** dihitung sejak thread dibuat sampai task pertama mulai, termasuk planning,
+antrean, atau waktu menunggu jawaban bila thread sempat dijeda. Retry tidak mengganti waktu mulai pertama.
+Tampil `–` bila belum ada task yang mulai.
+
 ## Proyek
 
 Daftar codebase yang dikenal AIT. Satu project = satu folder root, yaitu folder yang berisi `.git` atau file build

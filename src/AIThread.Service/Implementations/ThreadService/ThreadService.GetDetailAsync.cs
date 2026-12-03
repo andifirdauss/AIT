@@ -22,6 +22,9 @@ public sealed partial class ThreadService
             .Select(s => new ThreadGitFileDto(s.FilePath, s.GitState, s.GitCommit, s.GitEdited))
             .ToListAsync(cancellationToken);
 
+        var firstStarted = tasks.Min(t => t.FirstStartedAt ?? t.StartedAt);
+        var timeToFirstTaskMs = firstStarted is { } started ? (long?)Math.Max(0, (started - thread.CreatedAt).TotalMilliseconds) : null;
+
         return new ThreadDetailDto(
             summary,
             thread.PlanJson,
@@ -55,6 +58,7 @@ public sealed partial class ThreadService
             ToGitDto(thread, files),
             thread.PlanningModelMs,
             thread.PlanningToolMs,
-            thread.PlanningQueueMs);
+            thread.PlanningQueueMs,
+            timeToFirstTaskMs);
     }
 }

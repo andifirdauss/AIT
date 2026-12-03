@@ -21,6 +21,7 @@ public sealed partial class ExecutionEngine
         {
             e.Status = ThreadTaskStatus.Running;
             e.StartedAt = DateTime.UtcNow;
+            e.FirstStartedAt ??= e.StartedAt;
         });
 
         ExecutorOutcome outcome;

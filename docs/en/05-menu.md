@@ -113,6 +113,10 @@ profile*. See [Team setup profile](02-konfigurasi.md#team-setup-profile).
 | Time & tokens | The planner/reviewer/tester/wrapper models, the number of planner steps, the time of planning / real execution / execution if sequential / verification / unit tests / testing / wrapping / total, speedup, tokens per role (tester tokens include unit test triage). |
 | Activity | This thread's log, including every planner tool call and every validator rejection. |
 
+**Time to first task start** runs from thread creation to the first task start, including planning, queue time,
+or time spent waiting for an answer if the thread paused. Retrying does not replace the first start time.
+Shows `–` if no task has started.
+
 ## Project
 
 The list of codebases AIT knows. One project = one root folder, i.e. a folder holding `.git` or a build file (`.sln`,

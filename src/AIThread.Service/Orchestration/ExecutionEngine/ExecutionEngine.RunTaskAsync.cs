@@ -33,6 +33,7 @@ public sealed partial class ExecutionEngine
                 e.NodeName = node.Name;
                 e.Model = node.Model;
                 e.StartedAt = DateTime.UtcNow;
+                e.FirstStartedAt ??= e.StartedAt;
             });
 
             var outcome = await executor.ExecuteAsync(new ExecutorJob(

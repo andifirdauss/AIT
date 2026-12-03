@@ -77,7 +77,8 @@ public record ThreadDetailDto(
     ThreadGitDto? Git = null,
     long? PlanningModelMs = null,
     long? PlanningToolMs = null,
-    long? PlanningQueueMs = null);
+    long? PlanningQueueMs = null,
+    long? TimeToFirstTaskMs = null);
 
 // An image of a prompt started outside a coding CLI (aithread chat). Data: base64 without a "data:" prefix.
 public record ImageAttachmentDto(string MediaType, string Data);

@@ -32,6 +32,8 @@ public class ThreadTask : BaseEntity
     public string? Error { get; set; }
     public int Tokens { get; set; }
     public DateTime? StartedAt { get; set; }
+    // Unlike StartedAt, this survives a retry of the task.
+    public DateTime? FirstStartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public long? DurationMs { get; set; }
 }

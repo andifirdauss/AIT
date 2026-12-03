@@ -695,7 +695,7 @@ public static partial class PlannerTools
                   "items": {
                     "type": "object",
                     "properties": {
-                      "name": { "type": "string", "description": "What it is, e.g. \"UI input id\", \"DTO property\", \"DB column\"." },
+                      "name": { "type": "string", "description": "A distinct name for this shared item, e.g. User form description input id or User DTO description property. Keep committed names unchanged." },
                       "value": { "type": "string", "description": "The exact identifier/value, e.g. \"txtDescription\", \"Description\", \"Description NVARCHAR(500) NULL\"." },
                       "note": { "type": "string" }
                     },

@@ -2116,6 +2116,9 @@ namespace AIThread.Data.Migrations
                         .HasMaxLength(800)
                         .HasColumnType("nvarchar(800)");
 
+                    b.Property<DateTime?>("FirstStartedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Instruction")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

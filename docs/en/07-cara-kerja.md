@@ -182,9 +182,10 @@ is final (the code is read, the contract names are settled, and no open question
   `dependsOn`, the 40-task limit). Whether a file exists is judged as it was when its task was committed, since an
   earlier batch may already have created, moved or deleted it. The first batch needs a `summary`. Task ids cannot be
   reused.
-- **Committed tasks and contract items are fixed.** Later batches may only add contract items. A file an earlier batch
-  handles may change again through a new task; AIT runs it *after* the earlier task ends (succeeded or failed), without
-  `dependsOn`.
+- **Committed tasks and contract items are fixed.** Later batches and `submit_plan` may only add items with new names.
+  Names are compared ignoring case and surrounding whitespace. Repeating an identical item does not duplicate it;
+  a conflicting value or note rejects the batch or plan before its new tasks run. A file handled by an earlier batch
+  can change through a new task; AIT runs it *after* the earlier task ends (succeeded or failed), without `dependsOn`.
 - **Immediate execution** (Setting → *Execute while planning*, on by default): the executors start on a batch at once,
   next to the planner. The planner's model calls get the next CLI slot before the waiting executors, so the planner is
   not held up by its own tasks. Each batch's executors see the summary and the contract as committed with that batch.
