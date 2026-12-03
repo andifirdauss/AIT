@@ -57,6 +57,8 @@ AIT can be shown in **Bahasa Indonesia** or **English**: choose it in the langua
 | 11 | [Prompts from Telegram](11-telegram.md) | A private Telegram bot for remote prompts: setup, commands, live progress, security, troubleshooting |
 | 12 | [Security & privacy](12-keamanan.md) | Masking secrets before they reach a model, restoring them when files are written, blocked credential files, per-project rules, data stored & sent, limits |
 
+| — | [Planner to executor flow](alur-planner-eksekutor.md) ([PDF](alur-planner-eksekutor.pdf)) | One-page summary of the planner → executor flow: preparation, the planner loop, `commit_tasks`/`PlanStream`, `submit_plan` & the validator, hand-off to the `ExecutionEngine`, verification |
+
 ## Terms
 
 | Term | Meaning |
