@@ -87,6 +87,78 @@ public class UnitTestOrchestrationTests
         Assert.Contains("Unit tests after the change", router.CallsTo(ScriptedAgent.Wrapper).Single().LastUser);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Tests_discovered_after_an_early_write_cannot_be_reported_as_preexisting(bool runDuringPlanning)
+    {
+        const string testTarget = "src/Order.cs";
+        var runner = new FakeTestRunner().Then(_ => UnitTestResult.Failed);
+        await using var harness = await OrchestrationHarness.CreateAsync(s =>
+        {
+            s.EarlyExecution = true;
+            s.MaxFixRounds = 0;
+            s.PlannerMaxSteps = 30;
+        }, services => services.AddSingleton<ITestRunner>(runner));
+        await harness.AddStandardNodesAsync();
+        var project = await PrepareAsync(harness);
+        harness.Project.Write(testTarget, "public class Order { }");
+        var catalog = harness.Service<IUnitTestCatalog>();
+        var test = Assert.Single(await catalog.AddAsync(project.Key,
+        [
+            new UnitTestCase
+            {
+                Title = "Order rejects missing name", Framework = TestSuite.XUnit, TestProject = TestProject,
+                TestFile = TestFile, ClassName = "Shop.Tests.UserTests", MethodName = Rejected,
+                Selector = $"Shop.Tests.UserTests.{Rejected}", TargetFiles = testTarget, LastResult = UnitTestResult.Failed
+            }
+        ], CancellationToken.None));
+
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.CommitTasks, new
+        {
+            summary = "Change validation and update the order class.",
+            tasks = new[] { Step("T1", UserFile, "Remove user name validation.") }
+        }));
+        var submitted = false;
+        var ran = false;
+        for (var i = 0; i < 25; i++) router.On(ScriptedAgent.Planner, call =>
+        {
+            if (!call.Messages.OfType<JsonObject>().Any(m => m["role"]?.GetValue<string>() == "user"
+                && m["content"] is JsonValue value && value.GetValue<string>().StartsWith("# Committed task results", StringComparison.Ordinal)))
+            {
+                Thread.Sleep(40);
+                return router.Tool(PlannerTools.ListDirectory, new { path = "src" });
+            }
+            if (runDuringPlanning && !ran)
+            {
+                ran = true;
+                return router.Tool(PlannerTools.RunTests, new { tests = new[] { test.DisplayNumber } });
+            }
+            if (runDuringPlanning) Assert.Contains("not a before-change baseline", call.Messages.ToJsonString());
+            submitted = true;
+            return router.SubmitPlan(new ThreadPlan { Tasks = [Step("T2", testTarget, "Add the Id property.")] });
+        });
+        router.OnExecutor(UserFile, ScriptedRouter.Edit(UserLine, BrokenLine, "Validation removed."))
+            .OnExecutor(testTarget, ScriptedRouter.Edit("public class Order { }", "public class Order { public int Id { get; set; } }", "Order updated."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("The order test fails."));
+
+        var (result, _) = await harness.RunAsync("Please change the validation and update the related order behavior.");
+
+        Assert.True(submitted);
+        Assert.Equal(BrokenLine, harness.ReadFile(UserFile));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        var report = Assert.IsType<UnitTestReport>(UnitTestReport.FromJson(thread.UnitTestJson));
+        var item = Assert.Single(report.Tests);
+        Assert.Equal((test.DisplayNumber, "failed", UnitTestReportItem.FailedWithoutBaseline), (item.Number, item.After, item.Verdict));
+        Assert.True(item.BaselineUnavailable);
+        Assert.Null(item.Baseline);
+        Assert.Equal(0, report.BaselineRan);
+        Assert.Empty(Assert.Single(report.Rounds).Preexisting);
+        Assert.Equal(UnitTestReport.Failed, report.Outcome);
+        Assert.DoesNotContain(await catalog.HistoryAsync(test.Id, 10, CancellationToken.None), r => r.Phase == UnitTestRun.Baseline);
+    }
+
     [Fact]
     public async Task The_tester_triages_a_failing_new_test_which_then_joins_the_catalog()
     {

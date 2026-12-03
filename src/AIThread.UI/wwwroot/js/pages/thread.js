@@ -273,6 +273,7 @@
     ok: ['success', (isEn ? 'Passed' : 'Lolos')],
     fixed: ['success', t('Sekarang lolos', 'Passes now')],
     regression: ['danger', (isEn ? 'Regression' : 'Regresi')],
+    'failed-without-baseline': ['danger', t('Gagal · baseline tidak diketahui', 'Failed · baseline unknown')],
     'new-failing': ['danger', t('Test baru gagal', 'New test fails')],
     failing: ['danger', t('Gagal', 'Failed')],
     preexisting: ['warning', t('Sudah gagal sebelumnya', 'Already failing before')],
@@ -284,6 +285,8 @@
   };
   const unitDecisions = { keep: t('tetap', 'kept'), update: t('diperbarui', 'updated'), obsolete: 'obsolete', new: t('baru', 'new') };
   const unitResults = { passed: '✅ lolos', failed: t('❌ gagal', '❌ failed'), error: '❌ error', skipped: t('⏭️ dilewati', '⏭️ skipped'), notfound: t('❔ tidak dilaporkan', '❔ not reported'), unknown: '–' };
+  const unitBaseline = test => test.baselineUnavailable ? t('Tidak diketahui', 'Unknown')
+    : test.baseline ? `${unitResults[test.baseline] || escapeHtml(test.baseline)}${test.baselineCached ? ' <span class="text-secondary">(cache)</span>' : ''}` : '–';
   const restoreLabels = {
     moved: (isEn ? 'file moved' : 'pindah file'), snapshot: t('dipulihkan dari snapshot', 'restored from snapshot'), method: t('method dikembalikan dari snapshot', 'method put back from snapshot'),
     task: t('dikembalikan executor', 'restored by an executor'), regenerate: t('ditulis ulang dari skenario', 'rewritten from the scenario'), missing: t('tidak bisa dipulihkan', 'could not be restored')
@@ -322,7 +325,7 @@
             <td class="mono text-nowrap">${escapeHtml(t.number)}</td>
             <td>${escapeHtml(t.title)}${t.file ? `<div class="mono text-secondary text-break">${escapeHtml(t.file)}</div>` : ''}${note ? `<div class="text-secondary text-break">${escapeHtml(note.split(/\r?\n/)[0])}</div>` : ''}${triage}</td>
             <td>${escapeHtml(unitDecisions[t.decision] || t.decision || '–')}</td>
-            <td class="text-nowrap">${t.baseline ? `${unitResults[t.baseline] || escapeHtml(t.baseline)}${t.baselineCached ? ' <span class="text-secondary">(cache)</span>' : ''}` : '–'}</td>
+            <td class="text-nowrap">${unitBaseline(t)}</td>
             <td class="text-nowrap">${t.after ? unitResults[t.after] || escapeHtml(t.after) : '–'}</td>
             <td><span class="badge text-bg-${vc}">${vl}</span></td>
           </tr>`;
@@ -337,7 +340,7 @@
             <td class="mono text-nowrap">${escapeHtml(t.number)}</td>
             <td>${escapeHtml(t.title)}${t.file ? `<div class="mono text-secondary text-break">${escapeHtml(t.file)}</div>` : ''}${note ? `<div class="text-secondary text-break">${escapeHtml(note.split(/\r?\n/)[0])}</div>` : ''}${triage}</td>
             <td>${escapeHtml(unitDecisions[t.decision] || t.decision || '–')}</td>
-            <td class="text-nowrap">${t.baseline ? `${unitResults[t.baseline] || escapeHtml(t.baseline)}${t.baselineCached ? ' <span class="text-secondary">(cache)</span>' : ''}` : '–'}</td>
+            <td class="text-nowrap">${unitBaseline(t)}</td>
             <td class="text-nowrap">${t.after ? unitResults[t.after] || escapeHtml(t.after) : '–'}</td>
             <td><span class="badge text-bg-${vc}">${vl}</span></td>
           </tr>`;

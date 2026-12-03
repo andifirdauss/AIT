@@ -22,12 +22,15 @@ public sealed partial class UnitTestStage
                 Lang.T("🟡 tidak ada test katalog yang cocok", "🟡 no matching catalog test"));
 
         var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, selected, session.Timeout, retryFailures: false, cancellationToken);
-        // Nothing has changed yet: these results are the baseline too.
-        foreach (var (id, verdict) in execution.Verdicts) session.Baseline.TryAdd(id, verdict);
+        // run_tests also works during early execution, but only a run completed before writes can seed the baseline.
+        var baseline = !session.BaselineClosed;
+        if (baseline)
+            foreach (var (id, verdict) in execution.Verdicts) session.Baseline.TryAdd(id, verdict);
 
         var builder = new StringBuilder();
         var passed = selected.Count(t => execution.Verdicts[t.Id].Result == UnitTestResult.Passed);
         var failed = selected.Count(t => execution.Verdicts[t.Id].IsFailure);
+        if (!baseline) builder.Append("Changes already started; these results are not a before-change baseline.\n");
         builder.Append($"Ran {selected.Count} test(s) with {string.Join(", ", execution.Suites.Select(s => $"`{s.Display}`"))}: {passed} passed, {failed} failed, {selected.Count - passed - failed} skipped.\n");
         foreach (var test in selected)
         {

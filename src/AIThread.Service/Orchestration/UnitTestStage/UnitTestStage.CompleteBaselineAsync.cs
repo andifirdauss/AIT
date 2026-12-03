@@ -23,8 +23,15 @@ public sealed partial class UnitTestStage
         session.Relevant.RemoveWhere(id => session.Tests.FirstOrDefault(t => t.Id == id) is { } test && retired.Contains(test.DisplayNumber));
         if (session.Relevant.Count == 0 && (plan.Tests?.New.Count ?? 0) == 0) return;
 
-        await progress.PhaseAsync("🧪", Lang.T($"Unit test · baseline · {session.Relevant.Count} test terkait", $"Unit test · baseline · {session.Relevant.Count} related tests"), cancellationToken);
         var pending = session.Tests.Where(t => session.Relevant.Contains(t.Id) && !session.Baseline.ContainsKey(t.Id)).ToList();
+        if (pending.Count > 0 && session.BaselineClosed && (plan.Tests?.New.Count ?? 0) == 0)
+        {
+            await progress.StepAsync(Lang.T($"🧪 Baseline tidak diketahui untuk {pending.Count} test: perubahan sudah dimulai.",
+                $"🧪 Baseline unknown for {pending.Count} tests: changes have already started."), cancellationToken, hang: 3);
+            return;
+        }
+
+        await progress.PhaseAsync("🧪", Lang.T($"Unit test · baseline · {session.Relevant.Count} test terkait", $"Unit test · baseline · {session.Relevant.Count} related tests"), cancellationToken);
         if (pending.Count > 0) await BaselineAsync(session, pending, recorder, cancellationToken);
 
         session.Report.BaselineCached = session.Cached.Count;
@@ -39,6 +46,8 @@ public sealed partial class UnitTestStage
         if (verdicts.Count(v => v.IsFailure) is > 0 and var failing) parts.Add(Lang.T($"{failing} sudah gagal sebelum perubahan", $"{failing} already failing before the change"));
         if (verdicts.Count(v => v.Result is UnitTestResult.Skipped or UnitTestResult.NotFound) is > 0 and var skipped) parts.Add(Lang.T($"{skipped} dilewati", $"{skipped} skipped"));
         var seconds = session.Report.BaselineRan > 0 ? $" ({session.Report.BaselineMs / 1000.0:0.0}s)" : string.Empty;
+        if (session.BaselineClosed && pending.Count(t => !session.Baseline.ContainsKey(t.Id)) is > 0 and var unknown)
+            parts.Add(Lang.T($"{unknown} baseline tidak diketahui", $"{unknown} unknown baselines"));
         await progress.StepAsync(string.Join(" · ", parts) + seconds, cancellationToken, last: true);
     }
 }

@@ -17,11 +17,14 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
 {
     private readonly ConcurrentDictionary<string, Guid> _snapshots = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lazy<bool> _inRepository = new(() => GitTools.IsRepository(scope.Root));
+    private volatile bool _writeStarted;
 
     public Guid ThreadId => threadId;
+    internal bool WriteStarted => _writeStarted;
 
     public async Task BeforeWriteAsync(string fullPath)
     {
+        _writeStarted = true;
         // Relative inside the root; absolute for a file outside it the developer allowed.
         var path = scope.ToDisplay(fullPath);
         if (_snapshots.ContainsKey(path)) return;

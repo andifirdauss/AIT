@@ -16,6 +16,7 @@ public sealed partial class UnitTestStage
             var toRun = new List<UnitTestCase>();
             foreach (var test in tests)
             {
+                if (session.BaselineClosed) return;
                 if (session.Baseline.ContainsKey(test.Id)) continue;
                 if (EnvironmentSkip(session, test) is { } skip)
                 {
@@ -24,15 +25,18 @@ public sealed partial class UnitTestStage
                 }
                 if (Cached(session, test) is { } cached)
                 {
+                    if (session.BaselineClosed) return;
                     session.Baseline[test.Id] = cached;
                     session.Cached[test.Id] = true;
                     continue;
                 }
                 toRun.Add(test);
             }
-            if (toRun.Count == 0) return;
+            if (toRun.Count == 0 || session.BaselineClosed) return;
 
             var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, toRun, session.Timeout, retryFailures: false, cancellationToken);
+            // An earlier batch can start writing during this test run. Its results are not a baseline.
+            if (session.BaselineClosed) return;
             foreach (var (id, verdict) in execution.Verdicts) session.Baseline.TryAdd(id, verdict);
             lock (session.Report)
             {

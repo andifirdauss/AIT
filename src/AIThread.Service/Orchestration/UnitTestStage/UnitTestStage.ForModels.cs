@@ -14,6 +14,7 @@ public sealed partial class UnitTestStage
             var what = item.Verdict switch
             {
                 UnitTestReportItem.Regression => "REGRESSION (passed before, fails now)",
+                UnitTestReportItem.FailedWithoutBaseline => "fails after the change; before-change result unknown",
                 UnitTestReportItem.NewFailing => "new test of this change fails",
                 UnitTestReportItem.Preexisting => "already failed before the change (not caused by it)",
                 UnitTestReportItem.Missing => "new test not found in its file",

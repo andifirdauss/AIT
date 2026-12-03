@@ -34,6 +34,16 @@ public sealed class UnitTestSession
     public ConcurrentDictionary<Guid, bool> Cached { get; } = new();
     public Task? BaselineRun { get; set; }
 
+    private FileJournal? _journal;
+    private bool _closedInEarlierRun;
+    internal bool BaselineClosed => _closedInEarlierRun || _journal?.WriteStarted == true;
+
+    internal void AttachJournal(FileJournal journal, bool earlierWritesPossible)
+    {
+        _closedInEarlierRun = BaselineClosed || earlierWritesPossible;
+        _journal = journal;
+    }
+
     // The tests the change concerns: run before and after it.
     public HashSet<Guid> Relevant { get; } = [];
 
@@ -114,6 +124,7 @@ public sealed class UnitTestReportItem
     public const string Fixed = "fixed";
     public const string Regression = "regression";
     public const string Preexisting = "preexisting";
+    public const string FailedWithoutBaseline = "failed-without-baseline";
     public const string NewFailing = "new-failing";
     public const string Failing = "failing";
     public const string SkippedVerdict = "skipped";
@@ -130,6 +141,7 @@ public sealed class UnitTestReportItem
     public string? File { get; set; }
     public string? Decision { get; set; }
     public string? Baseline { get; set; }
+    public bool BaselineUnavailable { get; set; }
     public bool BaselineCached { get; set; }
     public string? After { get; set; }
     public string Verdict { get; set; } = string.Empty;
@@ -139,8 +151,8 @@ public sealed class UnitTestReportItem
     public string? TriageReason { get; set; }
     public long? DurationMs { get; set; }
 
-    // Still a problem when the thread ends: the change broke it, or a test it added fails.
-    public bool IsProblem => Verdict is Regression or NewFailing;
+    // These failures still need attention, including when the result before the change is unknown.
+    public bool IsProblem => Verdict is Regression or NewFailing or FailedWithoutBaseline;
 }
 
 // One run of the unit tests in a verification round.

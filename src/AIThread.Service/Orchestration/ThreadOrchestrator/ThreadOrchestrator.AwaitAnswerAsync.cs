@@ -17,6 +17,7 @@ public sealed partial class ThreadOrchestrator
         ThreadRequest request,
         PlanningResult planning,
         PlannerPause pause,
+        UnitTestSession? unitTests,
         Stopwatch planClock,
         Stopwatch total,
         CancellationToken cancellationToken)
@@ -39,7 +40,8 @@ public sealed partial class ThreadOrchestrator
             t.TotalMs = (t.TotalMs ?? 0) + total.ElapsedMilliseconds;
         });
         // A dashboard thread has no session: its permission requests are answered on the thread page, under its own key.
-        questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), pause.Question, pause.Conversation);
+        questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), pause.Question,
+            pause.Conversation with { UnitTests = unitTests });
         if (pause.Question.Approval is not null)
             eventBus.Publish(AppEvent.Create(AppEventTypes.ApprovalRequested, new { ThreadId = thread.Id, project.ProjectId }, thread.Id));
         recorder.Log(ActivityLevel.Info, Lang.T($"Planner bertanya ke developer; thread menunggu jawaban: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}", $"The planner asked the developer; the thread waits for the answer: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}"));

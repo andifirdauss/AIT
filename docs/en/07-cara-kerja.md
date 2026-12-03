@@ -213,8 +213,9 @@ is final (the code is read, the contract names are settled, and no open question
   `submit_plan`, which asks for permission.
 - **When the planner fails** (timeout, step limit), the running tasks finish first; the thread fails and can be rolled
   back as usual.
-- **Unit tests.** The baseline of the related tests is taken per batch, before that batch's files change. A later batch's
-  baseline may be taken after an earlier batch changed shared code.
+- **Unit tests.** AIT only records a baseline before the first write starts. A valid baseline remains available after
+  a pause. Tests first discovered after the first write still run after the change; failures are *failed, baseline unknown*,
+  not *already failed before the change*.
 - **Turned off.** With *Execute while planning* off, `commit_tasks` stays: a batch is validated at once and runs with the
   final plan. It keeps every planner answer short, so no single giant turn runs out of *Timeout*.
 
@@ -1291,6 +1292,7 @@ in their file after the executors finish; ones not found are reported as *new te
 | ✅ passed | | |
 | ✅ fixed | Failed before the change, passes now | reported |
 | ❌ regression | Passed before the change (the baseline, or the catalog's last result), fails now; or an `update` test that fails | fixed |
+| ❌ failed, baseline unknown | Fails after the change, but no valid result was captured before early writes | investigated and still prevents verification from passing |
 | ❌ new test failed | A `new` test fails | fixed |
 | 🟠 already failed before | Fails before and after the change | only reported, not this change's fault |
 | 〰️ flaky | Failed then passed when repeated, or according to the Tester | quarantined when the thread finishes |

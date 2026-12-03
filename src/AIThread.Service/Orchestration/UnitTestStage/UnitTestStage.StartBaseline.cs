@@ -8,7 +8,7 @@ public sealed partial class UnitTestStage
     public void StartBaseline(UnitTestSession session, IReadOnlyCollection<string> files, IReadOnlyCollection<string> modules, ThreadRecorder recorder,
         CancellationToken cancellationToken)
     {
-        if (!session.CanRun) return;
+        if (!session.CanRun || session.BaselineClosed) return;
         var relevant = UnitTestSelection.Relevant(session.Present,session.Settings.Mode, files, modules);
         foreach (var test in relevant) session.Relevant.Add(test.Id);
         if (relevant.Count == 0) return;

@@ -71,13 +71,14 @@ public sealed partial class UnitTestStage
             var item = Item(session, test, isNew, decision);
             item.Baseline = baseline is null ? null : Lower(baseline.Result);
             item.BaselineCached = session.Cached.ContainsKey(test.Id);
+            item.BaselineUnavailable = !isNew && session.BaselineClosed && baseline?.Result is not (UnitTestResult.Passed or UnitTestResult.Failed or UnitTestResult.Error);
             item.After = Lower(verdict.Result);
             item.Message = verdict.Message is null ? null : UnitTestText.Clip(verdict.Message, MaxMessageChars);
             item.SkipReason = verdict.SkipReason;
             item.DurationMs = verdict.DurationMs;
             item.Triage = null;
             item.TriageReason = null;
-            item.Verdict = Classify(test, baseline, verdict, isNew, decision);
+            item.Verdict = Classify(test, baseline, verdict, isNew, decision, item.BaselineUnavailable);
             if (item.IsProblem) problems.Add((test, item, isNew ? $"NEW-{newIndex}" : test.DisplayNumber));
         }
 

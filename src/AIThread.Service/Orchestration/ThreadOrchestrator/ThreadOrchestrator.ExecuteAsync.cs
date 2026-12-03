@@ -47,23 +47,25 @@ public sealed partial class ThreadOrchestrator
             var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
 
             // 0. The project's unit tests: missing ones come back, and the related ones run while the planner plans.
-            var unitTests = await unitTestStage.OpenAsync(project, settings, cancellationToken);
+            var resumedTests = prepared.Resume?.Conversation.UnitTests;
+            var earlier = prepared.Resume?.Conversation.Committed;
+            var unitTests = resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
+            // Every write is journaled, including tasks that run while the planner plans.
+            var journal = new FileJournal(dbFactory, thread.Id, scope);
+            if (unitTests is not null) unitTests.AttachJournal(journal, earlier is { Executed: true } && resumedTests is null);
             var (codeMap, labelsFromSession, promptFiles, previousTurn) = await PromptCodeMapAsync(project, request, thread.Id, cancellationToken);
             var sessionChanges = await SessionChangesAsync(project, request.Session, thread.Id, cancellationToken);
             // What the working tree holds that no AIT thread wrote (another CLI, an IDE): memory does not know it yet.
             var outsideChanges = await gitChanges.OutsideChangesAsync(project.ProjectId, cancellationToken);
             // Without a test project there is nothing to restore into or to run before the change.
-            if (unitTests is { Suites.Count: > 0 })
+            if (resumedTests is null && unitTests is { Suites.Count: > 0, BaselineClosed: false })
             {
                 await RestoreUnitTestsAsync(unitTests, executors, scope, settings, recorder, progress, cancellationToken);
                 unitTestStage.StartBaseline(unitTests, promptFiles.Concat(codeMap.Select(h => h.Path)).ToList(), codeMap.Select(h => h.Module).Distinct().ToList(),
                     recorder, cancellationToken);
             }
 
-            // Every write is journaled so the thread can be undone, also the tasks that run while the planner plans.
-            var journal = new FileJournal(dbFactory, thread.Id, scope);
             // The batches the planner commits before its final plan (commit_tasks); a resumed planner goes on with its own.
-            var earlier = prepared.Resume?.Conversation.Committed;
             var stream = new PlanStream(executionEngine, recorder, progress, executors, scope, settings, journal, settings.EarlyExecution, BaselineAsync, cancellationToken,
                 earlier, earlier is { Executed: true } ? await EarlierResultsAsync(thread.Id, cancellationToken) : null);
 
@@ -133,7 +135,7 @@ public sealed partial class ThreadOrchestrator
                 cancellationToken, last: true);
 
             if (planning.Pause is { } pause)
-                return await AwaitAnswerAsync(recorder, progress, project, request, planning, pause, planClock, total, cancellationToken);
+                return await AwaitAnswerAsync(recorder, progress, project, request, planning, pause, unitTests, planClock, total, cancellationToken);
 
             var plan = planning.Plan!;
             // The planner's dev servers served the investigation; the change and its testing need them gone (stale code, busy ports).

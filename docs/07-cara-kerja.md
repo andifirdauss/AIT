@@ -205,8 +205,9 @@ mengirimnya dengan `commit_tasks`, lalu lanjut menyusun sisanya:
   diizinkan; selain itu harus lewat `submit_plan`, yang meminta izin.
 - **Bila planner gagal** (timeout, batas langkah), tugas yang sedang berjalan diselesaikan dulu; thread gagal dan bisa
   di-rollback seperti biasa.
-- **Unit test.** Baseline test terkait diambil per batch sebelum file batch itu berubah. Baseline batch berikutnya
-  bisa saja diambil setelah batch sebelumnya mengubah kode bersama.
+- **Unit test.** AIT hanya mengambil baseline sebelum perubahan pertama dimulai. Baseline yang sudah sah tetap dipakai,
+  termasuk setelah thread dijeda. Tes yang baru diketahui setelah penulisan pertama tetap dicek sesudah perubahan;
+  bila gagal, hasilnya *gagal, baseline tidak diketahui*, bukan *sudah gagal sebelum perubahan*.
 - **Mode mati.** Bila *Eksekusi selama planning* dimatikan, `commit_tasks` tetap ada: batch divalidasi saat itu dan
   baru dijalankan bersama rencana akhir. Gunanya membuat setiap jawaban planner tetap pendek, sehingga tidak ada satu
   giliran raksasa yang habis oleh *Timeout*.
@@ -1252,6 +1253,7 @@ sekali**; bila lalu lolos, ia ditandai *tidak stabil* dan tidak dihitung gagal.
 | ✅ lolos | | |
 | ✅ diperbaiki | Gagal sebelum perubahan, sekarang lolos | dilaporkan |
 | ❌ regresi | Lolos sebelum perubahan (baseline, atau hasil terakhir katalog), sekarang gagal; atau test `update` yang gagal | diperbaiki |
+| ❌ gagal, baseline tidak diketahui | Gagal sesudah perubahan, tetapi tidak ada hasil yang sah sebelum penulisan awal | diperiksa dan tetap menahan kelulusan verifikasi |
 | ❌ test baru gagal | Test `new` gagal | diperbaiki |
 | 🟠 sudah gagal sebelumnya | Gagal sebelum dan sesudah perubahan | hanya dilaporkan, bukan kesalahan perubahan ini |
 | 〰️ tidak stabil | Gagal lalu lolos saat diulang, atau menurut Tester | dikarantina saat thread selesai |

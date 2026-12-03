@@ -99,7 +99,11 @@ public sealed record PlannerConversation(
     int ToolsNodeTokens = 0,
     bool CanGit = false,
     long DirectReadChars = 0,
-    CommittedWork? Committed = null);
+    CommittedWork? Committed = null)
+{
+    // Pending questions are kept in memory. Reuse only this thread's test session on resume.
+    internal UnitTestSession? UnitTests { get; init; }
+}
 
 public sealed record PendingQuestion(
     Guid ThreadId,

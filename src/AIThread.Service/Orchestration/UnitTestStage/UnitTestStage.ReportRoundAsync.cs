@@ -16,6 +16,8 @@ public sealed partial class UnitTestStage
         var parts = new List<string> { Lang.T($"{round.Passed} lolos", $"{round.Passed} passed") };
         if (items.Count(i => i.Verdict == UnitTestReportItem.Regression) is > 0 and var regressions) parts.Add(Lang.T($"{regressions} regresi", $"{regressions} regressions"));
         if (items.Count(i => i.Verdict == UnitTestReportItem.NewFailing) is > 0 and var newFailing) parts.Add(Lang.T($"{newFailing} test baru gagal", $"{newFailing} new test(s) failed"));
+        if (items.Count(i => i.Verdict == UnitTestReportItem.FailedWithoutBaseline) is > 0 and var unknown)
+            parts.Add(Lang.T($"{unknown} gagal (baseline tidak diketahui)", $"{unknown} failed (baseline unknown)"));
         if (round.Preexisting.Count > 0) parts.Add(Lang.T($"{round.Preexisting.Count} sudah gagal sebelum perubahan", $"{round.Preexisting.Count} already failing before the change"));
         if (items.Count(i => i.Verdict is UnitTestReportItem.SkippedVerdict or UnitTestReportItem.NotFound or UnitTestReportItem.Missing) is > 0 and var skipped)
             parts.Add(Lang.T($"{skipped} dilewati", $"{skipped} skipped"));

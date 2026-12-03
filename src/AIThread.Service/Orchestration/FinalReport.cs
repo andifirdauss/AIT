@@ -241,7 +241,7 @@ public static partial class FinalReport
         {
             var icon = test.Verdict switch
             {
-                UnitTestReportItem.Regression or UnitTestReportItem.NewFailing or UnitTestReportItem.Failing => "❌",
+                UnitTestReportItem.Regression or UnitTestReportItem.NewFailing or UnitTestReportItem.Failing or UnitTestReportItem.FailedWithoutBaseline => "❌",
                 UnitTestReportItem.Fixed => "✅",
                 UnitTestReportItem.Preexisting => "🟠",
                 UnitTestReportItem.Flaky => "〰️",
@@ -267,7 +267,7 @@ public static partial class FinalReport
     {
         var ran = report.Tests.Count(t => t.After is not null);
         var regressions = report.Tests.Count(t => t.Verdict == UnitTestReportItem.Regression);
-        var failing = report.Tests.Count(t => t.Verdict is UnitTestReportItem.NewFailing or UnitTestReportItem.Failing);
+        var failing = report.Tests.Count(t => t.Verdict is UnitTestReportItem.NewFailing or UnitTestReportItem.Failing or UnitTestReportItem.FailedWithoutBaseline);
         if (regressions > 0) return Lang.T($"unit test: {regressions} regresi", $"unit test: {regressions} regressions");
         if (failing > 0) return Lang.T($"unit test: {failing} gagal", $"unit tests: {failing} failed");
         return ran == 0 ? Lang.T("unit test dilewati", "unit tests skipped") : Lang.T($"unit test lolos ({ran})", $"unit tests passed ({ran})");
@@ -276,6 +276,7 @@ public static partial class FinalReport
     private static string UnitTestVerdictLabel(UnitTestReportItem test) => test.Verdict switch
     {
         UnitTestReportItem.Regression => Lang.T("lolos sebelum perubahan, sekarang gagal", "passed before the change, fails now"),
+        UnitTestReportItem.FailedWithoutBaseline => Lang.T("gagal sesudah perubahan; baseline tidak diketahui", "fails after the change; baseline unknown"),
         UnitTestReportItem.NewFailing => Lang.T("test baru gagal", "new test fails"),
         UnitTestReportItem.Failing => Lang.T("gagal", "failed"),
         UnitTestReportItem.Fixed => Lang.T("gagal sebelum perubahan, sekarang lolos", "failed before the change, passes now"),
