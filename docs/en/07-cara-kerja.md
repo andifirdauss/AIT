@@ -1507,7 +1507,8 @@ model better at one kind of work. AIT keeps them in an offline **skill store** a
    against the name, description and tags of every skill (a large store is filtered by keywords first to 150
    candidates). The result is at most 6 suggestions with reasons; suggestions scoring ≥ 0.6 are already ticked. The chosen
    ones show as chips and are stored as node–skill relations (at most 10 per node), **not** as text in *Extra
-   instructions*.
+   instructions*. *Search the store yourself* works the same way: click one item to attach/detach it, **Apply all
+   results** to attach every search result at once (cut at the limit of 10), and **Detach all** to drop every chip.
 5. **At runtime**, a node's system prompt holds the role prompt, then *Additional instructions*, then an *Active skills*
    part. That part holds one `<skill name="…" folder="…">` block per skill with the full content of its `SKILL.md`, and the
    model is asked to apply the workflow and checklist of that skill. The total skill content is limited by *Skill

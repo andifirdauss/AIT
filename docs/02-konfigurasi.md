@@ -166,9 +166,9 @@ Pengaturan → Penyimpanan memory; tempat penyimpanan wiki-nya tetap diatur di s
 | Max tokens | Planner 16384 · Tools Node 4096 · Executor 8192 · Reviewer 4096 · Tester 4096 · Wrapper 4096 · Context Keeper 4096 | 256–200000. Batas output per panggilan. |
 | Max paralel | Planner 2 · Tools Node 4 · Executor 6 · Reviewer 2 · Tester 1 · Wrapper 4 · Context Keeper 2 | 1–64. Berapa request ke model node ini yang boleh berjalan bersamaan, dihitung **di semua thread** (berguna untuk rate limit provider). Bukan jumlah proses/instance. |
 | Prioritas | 100 | Angka kecil diutamakan. |
-| Node cadangan | tidak ada | Node lain dengan **role yang sama** yang mengambil alih bila node ini tetap gagal setelah 9router mencoba ulang. Lihat [Node cadangan](#node-cadangan). |
+| Node cadangan | tidak ada | Node lain dengan **role yang sama** yang mengambil alih bila node ini tetap gagal setelah 9router mencoba ulang. Tombol **Terapkan ke semua node se-role** menjadikan pilihan itu cadangan seluruh node ber-role sama sekaligus (node nonaktif ikut; node yang dipilih sendiri tidak berubah agar rantainya tetap). Lihat [Node cadangan](#node-cadangan). |
 | Instruksi tambahan | kosong | Ditambahkan di akhir prompt bawaan peran, mis. konvensi coding tim. |
-| Skill | kosong | Skill dari gudang (maks 10). Cari sendiri lewat dropdown *Cari sendiri di gudang* (cocok dengan nama, deskripsi, tag, atau isi skill; klik untuk memasang/melepas), atau tulis kebutuhan di *Butuh kemampuan apa?* lalu klik **Cari skill**: Skill Orchestrator menyarankan skill yang cocok beserta alasannya, Anda centang, lalu **Terapkan** dan **Simpan**. Isi skill ditempel ke system prompt node setelah instruksi tambahan; field *Instruksi tambahan* tidak berubah. |
+| Skill | kosong | Skill dari gudang (maks 10). Cari sendiri lewat dropdown *Cari sendiri di gudang* (cocok dengan nama, deskripsi, tag, atau isi skill; klik untuk memasang/melepas), atau tulis kebutuhan di *Butuh kemampuan apa?* lalu klik **Cari skill**: Skill Orchestrator menyarankan skill yang cocok beserta alasannya, Anda centang, lalu **Terapkan** dan **Simpan**. Tombol **Terapkan semua hasil** memasang seluruh hasil pencarian sekaligus (dipotong di batas 10), dan **Lepas semua** melepas semua chip. Isi skill ditempel ke system prompt node setelah instruksi tambahan; field *Instruksi tambahan* tidak berubah. |
 | Delegasi tool | semua di planner | Khusus Planner: per tool baca, pilih *Planner langsung* atau sebuah Tools Node. Lihat [Tools node planner](#tools-node-planner). |
 | Planner baca langsung | mati, batas 100% | Khusus Planner: planner tetap boleh memanggil sendiri tool yang didelegasikan. *Batas baca langsung* 100% = seluruh bacaan oleh planner; angka lebih kecil = setelah planner membaca sebanyak itu dari anggaran 200.000 karakter, bacaan berikutnya wajib lewat tools node; 0% = sama dengan mati. Lihat [Tools node planner](#tools-node-planner). |
 | Auto Testing | mati | Khusus Planner: planner ikut menyusun rencana testing, lalu node Tester mencoba perubahan di aplikasi yang berjalan (UI lewat browser non-headless, API lewat HTTP). Lihat [Auto Testing](#auto-testing-node-tester). |
@@ -234,6 +234,11 @@ Aturannya:
 - Menghapus node, atau mengubah role-nya, otomatis melepasnya dari node lain yang memakainya sebagai cadangan.
 - Sebelum fitur ini ada, planner aktif otomatis menjadi cadangan satu sama lain. Saat update, migrasi mengisi node
   cadangan planner yang sudah ada sesuai urutan prioritas, jadi perilakunya tetap sama dan sekarang bisa diubah.
+- Tombol **Terapkan ke semua node se-role** di form node menjadikan pilihan cadangan itu milik **seluruh** node ber-role
+  sama sekaligus, lewat `PUT /api/nodes/{id}/fallback` (satu transaksi: bila salah satu rantai berputar, tidak ada yang
+  berubah). Node yang dipilih sendiri tidak ikut diubah, sehingga rantai yang dimulainya tetap; pilih *Tidak ada* lalu
+  klik tombolnya untuk melepas cadangan seluruh role itu. Node disimpan lebih dulu, jadi tombol ini tidak menunggu
+  *Simpan*.
 
 ### Tools node planner
 
@@ -243,6 +248,8 @@ ikut terbayar lagi di langkah 4, 5, … sampai `submit_plan`. Tools node meminda
 
 1. Buat node ber-role **Tools Node** dengan model murah yang **mendukung tool calling**.
 2. Edit node Planner → bagian **Delegasi tool ke tools node**: untuk tiap tool, pilih *Planner langsung* atau tools node.
+   Baris **Semua tool** + tombol **Terapkan ke semua** mengisi seluruh pilihan sekaligus (mis. semua tool ke satu tools
+   node), lalu klik **Simpan**.
 3. Tool yang didelegasikan **dihapus** dari daftar tool planner. Sebagai gantinya planner mendapat tool
    `investigate(question)` (plus `agent` bila ada lebih dari satu tools node). Tools node menjalankan tool-nya sendiri dalam
    loop (maks 12 langkah), lalu mengembalikan **temuan ringkas** — fakta dengan `path:baris`, biasanya di bawah 1.500

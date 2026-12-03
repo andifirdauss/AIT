@@ -1460,6 +1460,8 @@ lebih mahir di satu jenis pekerjaan. AIT menyimpannya di **gudang skill** offlin
    Orchestrator dengan nama, deskripsi, dan tag semua skill (gudang besar disaring kata kunci dulu menjadi 150
    kandidat). Hasilnya maks 6 saran dengan alasan; saran dengan skor ≥ 0,6 sudah tercentang. Yang dipilih tampil sebagai
    chip dan tersimpan sebagai relasi node–skill (maks 10 per node), **bukan** teks di *Instruksi tambahan*.
+   Lewat *Cari sendiri di gudang* pun sama: klik satu item untuk memasang/melepasnya, **Terapkan semua hasil** untuk
+   memasang seluruh hasil pencarian sekaligus (dipotong di batas 10), dan **Lepas semua** untuk melepas semua chip.
 5. **Saat runtime**, system prompt node berisi prompt peran, lalu *Additional instructions*, lalu bagian
    *Active skills*. Bagian itu memuat satu blok `<skill name="…" folder="…">` per skill, berisi isi lengkap
    `SKILL.md`, dan model diminta menerapkan workflow serta checklist skill tersebut. Total isi skill dibatasi

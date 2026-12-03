@@ -433,9 +433,9 @@ tooltip), a *🛰 n tools* mark on a planner that delegates tools to a [tools no
 [Auto Testing](02-konfigurasi.md#auto-testing-tester-node) on (*🧪 no tester* when there is no active Tester node yet), a
 *↪ name* mark when the node has a [fallback node](02-konfigurasi.md#fallback-node), with *Test*, *Edit* and *Delete*
 buttons. In the Planner node's modal, the *Delegate tools to a tools node* part holds one choice per read tool (including the read-only `run_command` and `web_fetch`) (*Planner
-directly* or a tools node), and the *Auto Testing* switch (with the name of the tester that will be used). In the node
-modal, the *Skills* part shows the attached skills as chips. The *Search the store yourself* field opens a dropdown of
-skills matching their name, description, tags, source or content (the matching part of the content is shown); click an
+directly* or a tools node); the *All tools* row + *Apply to all* button fills all those choices at once, next to the *Auto Testing* switch (with the name of the tester that will be used). The *Fallback node* field has an *Apply to every node of the role* button that hands that choice to every node of the same role right away, without waiting for *Save* (see [Fallback node](02-konfigurasi.md#fallback-node)). In the node
+modal, the *Skills* part shows the attached skills as chips (*Detach all* drops them all). The *Search the store yourself* field opens a dropdown of
+skills matching their name, description, tags, source or content (the matching part of the content is shown); an *Apply all results* button next to it attaches every result at once; click an
 item to attach/detach it. The *What ability is needed?* field + **Find skills** asks the Skill Orchestrator to find
 matching skills in the store (see [Skills on a node](07-cara-kerja.md#skills-on-a-node)). When a project has a unit test
 catalog but there is no active Tester node, the pipeline status shows the warning *There is a unit test catalog, but no

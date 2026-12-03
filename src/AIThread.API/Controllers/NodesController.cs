@@ -47,4 +47,11 @@ public class NodesController(INodeService nodeService, INodeBenchmarkService ben
     [HttpPost("{id:guid}/test")]
     public async Task<ActionResult<ApiResponse<NodeTestResultDto>>> Test(Guid id, CancellationToken cancellationToken) =>
         ApiResponse<NodeTestResultDto>.Ok(await nodeService.TestAsync(id, cancellationToken));
+
+    // Every node with the role of this node falls back to FallbackNodeId (null clears them); the node itself keeps its own.
+    [HttpPut("{id:guid}/fallback")]
+    public async Task<ActionResult<ApiResponse<int>>> SetFallbackForRole(Guid id, FallbackAllRequest request, CancellationToken cancellationToken) =>
+        await nodeService.SetFallbackForRoleAsync(id, request.FallbackNodeId, cancellationToken) is { } changed
+            ? ApiResponse<int>.Ok(changed, Lang.T($"{changed} node diperbarui.", $"{changed} nodes updated."))
+            : NotFound(ApiResponse<int>.Fail(Lang.T("Node tidak ditemukan.", "Node not found.")));
 }

@@ -109,6 +109,7 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 | `PUT` | `/api/nodes/{id}` | sama dengan POST |
 | `DELETE` | `/api/nodes/{id}` | — |
 | `POST` | `/api/nodes/{id}/test` | — (`success`, `reply`, `latencyMs`, `tokens`, `error`) |
+| `PUT` | `/api/nodes/{id}/fallback` | `fallbackNodeId` (opsional, `null` = lepas): jadikan node itu cadangan **semua** node ber-role sama dalam satu transaksi; node yang dipilih sendiri tidak diubah. Balasan `data` = jumlah node yang berubah; 400 bila role beda, `fallbackNodeId` = node itu sendiri, atau ada rantai berputar (tidak ada yang tersimpan) |
 
 ### Project
 

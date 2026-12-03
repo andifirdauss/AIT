@@ -421,8 +421,8 @@ prioritas, penanda *📝 instruksi* bila ada instruksi tambahan (isinya di toolt
 (namanya di tooltip), penanda *🛰 n tool* di planner yang mendelegasikan tool ke [tools node](02-konfigurasi.md#tools-node-planner)
 (di kartu tools node: *🛰 n planner* yang memakainya; detail di tooltip), penanda *🧪 auto test* di planner yang menyalakan
 [Auto Testing](02-konfigurasi.md#auto-testing-node-tester) (*🧪 tanpa tester* bila belum ada node Tester aktif), penanda *↪ nama* bila node punya [node cadangan](02-konfigurasi.md#node-cadangan), dengan tombol *Test*, *Edit*, *Hapus*.
-Di modal node Planner, bagian *Delegasi tool ke tools node* berisi satu pilihan per tool baca (*Planner langsung* atau tools node; termasuk `run_command` dan `web_fetch` versi baca saja), dan switch *Auto Testing* (dengan nama tester yang akan dipakai). Di modal node, bagian *Skill* menampilkan skill terpasang
-sebagai chip. Kolom *Cari sendiri di gudang* membuka dropdown skill yang cocok dengan nama, deskripsi, tag, sumber,
+Di modal node Planner, bagian *Delegasi tool ke tools node* berisi satu pilihan per tool baca (*Planner langsung* atau tools node; termasuk `run_command` dan `web_fetch` versi baca saja); baris *Semua tool* + tombol *Terapkan ke semua* mengisi seluruh pilihan itu sekaligus, dan switch *Auto Testing* (dengan nama tester yang akan dipakai). Di modal node, field *Node cadangan* punya tombol *Terapkan ke semua node se-role* yang langsung menjadikan pilihan itu cadangan seluruh node ber-role sama tanpa menunggu *Simpan* (lihat [Node cadangan](02-konfigurasi.md#node-cadangan)). Bagian *Skill* menampilkan skill terpasang
+sebagai chip; tombol *Lepas semua* mengosongkan seluruh chip. Kolom *Cari sendiri di gudang* membuka dropdown skill yang cocok dengan nama, deskripsi, tag, sumber,
 atau isi skill (potongan isi yang cocok ditampilkan); klik item untuk memasang/melepas. Kolom *Butuh kemampuan apa?* + **Cari skill** meminta Skill Orchestrator mencarikan skill yang cocok
 dari gudang (lihat [Skill pada node](07-cara-kerja.md#skill-pada-node)).
 Bila ada project dengan katalog unit test tetapi belum ada node Tester aktif, status pipeline menampilkan peringatan

@@ -28,6 +28,9 @@ public record ToolDelegationDto(string Tool, Guid ToolsNodeId, string ToolsNodeN
 
 public record ToolDelegationRequest(string Tool, Guid ToolsNodeId);
 
+// Bulk fallback: fallbackNodeId is applied to every node with the role of the node in the route; null clears them.
+public record FallbackAllRequest(Guid? FallbackNodeId);
+
 // FallbackNodeId: a node of the same role that takes over when this one is unavailable; null = none.
 // ToolDelegations (planners only): null = leave as they are (clients that do not know about tools nodes).
 // AutoTesting, DirectRead and DirectReadPercent (planners only): null = leave it as it is.

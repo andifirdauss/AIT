@@ -17,6 +17,10 @@ public interface INodeService
 
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 
+    // Makes fallbackNodeId the fallback of every node with the role of node id (null clears them). Count = how many
+    // nodes changed; null = the node id is unknown.
+    Task<int?> SetFallbackForRoleAsync(Guid id, Guid? fallbackNodeId, CancellationToken cancellationToken = default);
+
     // Active nodes of a role ordered by priority.
     Task<IReadOnlyList<AiNode>> GetActiveAsync(NodeRole role, CancellationToken cancellationToken = default);
 

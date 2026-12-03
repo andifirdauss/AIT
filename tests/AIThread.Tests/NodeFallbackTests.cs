@@ -162,6 +162,66 @@ public class NodeFallbackTests
         Assert.Null((await nodes.GetAsync(d.Id))!.FallbackNodeId);
     }
 
+    [Fact]
+    public async Task One_node_becomes_the_fallback_of_every_node_with_its_role()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        var nodes = harness.Nodes;
+        var a = await nodes.CreateAsync(Save("A", NodeRole.Executor));
+        var b = await nodes.CreateAsync(Save("B", NodeRole.Executor));
+        var c = await nodes.CreateAsync(Save("C", NodeRole.Executor));
+        var wrapper = await nodes.CreateAsync(Save("W", NodeRole.Wrapper));
+        // A already falls back to B; widening B's choice to the role keeps that link.
+        await nodes.UpdateAsync(a.Id, Save("A", NodeRole.Executor, b.Id));
+
+        Assert.Equal(1, await nodes.SetFallbackForRoleAsync(a.Id, b.Id));
+
+        Assert.Equal(b.Id, (await nodes.GetAsync(a.Id))!.FallbackNodeId);
+        Assert.Equal(b.Id, (await nodes.GetAsync(c.Id))!.FallbackNodeId);
+        // The fallback node itself is left alone, so its own chain keeps working.
+        Assert.Null((await nodes.GetAsync(b.Id))!.FallbackNodeId);
+        Assert.Null((await nodes.GetAsync(wrapper.Id))!.FallbackNodeId);
+        Assert.Equal(0, await nodes.SetFallbackForRoleAsync(a.Id, b.Id));
+    }
+
+    [Fact]
+    public async Task Bulk_fallback_refuses_a_chain_that_loops_back()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        var nodes = harness.Nodes;
+        var a = await nodes.CreateAsync(Save("A", NodeRole.Reviewer));
+        var b = await nodes.CreateAsync(Save("B", NodeRole.Reviewer));
+        var c = await nodes.CreateAsync(Save("C", NodeRole.Reviewer));
+        // A → B already exists; making A the fallback of the whole role would close the loop A → B → A.
+        await nodes.UpdateAsync(a.Id, Save("A", NodeRole.Reviewer, b.Id));
+
+        var loop = await Assert.ThrowsAsync<AppValidationException>(() => nodes.SetFallbackForRoleAsync(c.Id, a.Id));
+        Assert.Contains("berputar", loop.Message);
+        // Nothing was written: A keeps B, B and C stay without a fallback.
+        Assert.Equal(b.Id, (await nodes.GetAsync(a.Id))!.FallbackNodeId);
+        Assert.Null((await nodes.GetAsync(b.Id))!.FallbackNodeId);
+        Assert.Null((await nodes.GetAsync(c.Id))!.FallbackNodeId);
+    }
+
+    [Fact]
+    public async Task Bulk_fallback_rejects_another_role_and_clears_the_role_when_empty()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        var nodes = harness.Nodes;
+        var a = await nodes.CreateAsync(Save("A", NodeRole.Reviewer));
+        var b = await nodes.CreateAsync(Save("B", NodeRole.Reviewer, a.Id));
+        var executor = await nodes.CreateAsync(Save("E", NodeRole.Executor));
+
+        var mismatch = await Assert.ThrowsAsync<AppValidationException>(() => nodes.SetFallbackForRoleAsync(a.Id, executor.Id));
+        Assert.Contains("role", mismatch.Message);
+        var itself = await Assert.ThrowsAsync<AppValidationException>(() => nodes.SetFallbackForRoleAsync(a.Id, a.Id));
+        Assert.Contains("dirinya sendiri", itself.Message);
+        Assert.Null(await nodes.SetFallbackForRoleAsync(Guid.NewGuid(), a.Id));
+
+        Assert.Equal(1, await nodes.SetFallbackForRoleAsync(a.Id, null));
+        Assert.Null((await nodes.GetAsync(b.Id))!.FallbackNodeId);
+    }
+
     private static SaveNodeRequest Save(string name, NodeRole role, Guid? fallbackNodeId = null) =>
         new(name, role, $"{name.ToLowerInvariant()}-model", null, 4096, 2, 100, null, true, null, fallbackNodeId);
 }

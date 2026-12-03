@@ -109,6 +109,7 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 | `PUT` | `/api/nodes/{id}` | the same as POST |
 | `DELETE` | `/api/nodes/{id}` | — |
 | `POST` | `/api/nodes/{id}/test` | — (`success`, `reply`, `latencyMs`, `tokens`, `error`) |
+| `PUT` | `/api/nodes/{id}/fallback` | `fallbackNodeId` (optional, `null` = drop): make that node the fallback of **every** node with the same role in one transaction; the chosen node itself is not changed. The reply's `data` is how many nodes changed; 400 when the role differs, `fallbackNodeId` is the node itself, or a chain would loop (nothing is stored) |
 
 ### Project
 

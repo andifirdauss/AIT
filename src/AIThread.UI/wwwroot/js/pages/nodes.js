@@ -368,6 +368,10 @@
 
     const chosen = new Map((selected || []).map(d => [d.tool, d.toolsNodeId]));
     const toolsNodes = [...nodes.values()].filter(n => n.role === 'ToolsNode');
+    // Same list as every row, so one pick can be pushed to all rows at once.
+    const allOptions = `<option value="">${isEn ? 'Planner itself' : 'Planner langsung'}</option>` + toolsNodes
+      .map(n => `<option value="${n.id}">${escapeHtml(n.name)} — ${escapeHtml(n.model)}${n.isActive ? '' : t(' (nonaktif)', ' (off)')}</option>`)
+      .join('');
     el('nodeDelegations').innerHTML = delegableTools.map(([tool, note]) => {
       const current = chosen.get(tool) || '';
       const options = toolsNodes
@@ -383,6 +387,13 @@
           <div class="text-secondary" style="font-size: .75rem; margin-left: 10rem">${escapeHtml(note)}</div>
         </div>`;
     }).join('');
+    const all = el('nodeDelegationAll');
+    all.innerHTML = allOptions;
+    all.disabled = !toolsNodes.length;
+    // Re-rendering rebuilds the options, so the pick is restored by value; a target that is gone falls back to none.
+    const preferred = all.dataset.value !== undefined ? all.dataset.value : chosen.get('read_file') ?? '';
+    all.value = [...all.options].some(o => o.value === preferred) ? preferred : '';
+    el('btnApplyAllDelegations').disabled = !toolsNodes.length;
     el('nodeDelegationHint').textContent = toolsNodes.length
       ? t('Saran hemat: read_file, search_text, find_references, git_diff dan git_show (output terbesar) ke tools node; find_symbol, list_directory dan git_status murah dibiarkan di planner.', 'Thrifty choice: read_file, search_text, find_references, git_diff and git_show (the largest output) to the tools node; the cheap find_symbol, list_directory and git_status stay with the planner.')
       : t('Belum ada node Tools Node. Tambahkan node ber-role Tools Node (model murah) dulu, lalu pilih di sini.', 'No Tools Node yet. Add a node with the Tools Node role (a cheap model) first, then choose it here.');
@@ -393,6 +404,21 @@
       .filter(select => select.value)
       .map(select => ({ tool: select.dataset.delegate, toolsNodeId: select.value }));
   }
+
+  // Bulk pick: remember the choice by value across re-renders, then push it to every row at once.
+  el('nodeDelegationAll').addEventListener('change', () => {
+    el('nodeDelegationAll').dataset.value = el('nodeDelegationAll').value;
+  });
+
+  el('btnApplyAllDelegations').addEventListener('click', () => {
+    const value = el('nodeDelegationAll').value;
+    [...el('nodeDelegations').querySelectorAll('select[data-delegate]')].forEach(select => {
+      select.value = value;
+    });
+    toast(value
+      ? t('Delegasi semua tool diperbarui. Klik Simpan untuk menyimpan.', 'All tool delegations updated. Click Save to store them.')
+      : t('Semua tool kembali dijalankan planner. Klik Simpan untuk menyimpan.', 'All tools are back with the planner. Click Save to store them.'));
+  });
 
   function applyRoleDefaults(role) {
     const d = defaults[role];
@@ -412,7 +438,9 @@
     el('nodeSkillPrompt').value = '';
     el('nodeSkillSuggestions').innerHTML = '';
     el('nodeSkillSearch').value = '';
+    searchResults = [];
     el('nodeSkillSearchResults').classList.remove('show');
+    el('nodeSkillSearchResults').innerHTML = '';
     renderSkillChips();
     el('nodeActive').checked = node?.isActive ?? true;
     if (node) {
@@ -423,7 +451,10 @@
       applyRoleDefaults(el('nodeRole').value);
     }
     renderModelOptions(node?.model || '');
-    renderFallbackOptions(node?.fallbackNodeId || '');
+    const fallbackId = node?.fallbackNodeId || '';
+    renderFallbackOptions(fallbackId);
+    updateFallbackAllButton();
+    delete el('nodeDelegationAll').dataset.value;
     renderDelegations(node?.toolDelegations || []);
     renderDirectRead(node?.directRead ?? false, node?.directReadPercent ?? 100);
     renderAutoTesting(node?.autoTesting ?? false);
@@ -431,23 +462,27 @@
     modal.show();
   }
 
+  // The bulk fallback needs at least one sibling of the role to hand the choice to.
+  function updateFallbackAllButton() {
+    el('btnFallbackAll').disabled = ![...nodes.values()].some(n => n.id !== el('nodeId').value && n.role === el('nodeRole').value);
+  }
+
   el('nodeRole').addEventListener('change', () => {
     if (!el('nodeId').value) applyRoleDefaults(el('nodeRole').value);
     renderFallbackOptions(el('nodeFallback').value);
+    updateFallbackAllButton();
     renderDelegations(readDelegations());
     renderDirectRead(el('nodeDirectRead').checked, el('nodeDirectReadPercent').value);
     renderAutoTesting(el('nodeAutoTesting').checked);
   });
 
-  el('nodeForm').addEventListener('submit', async event => {
-    event.preventDefault();
-    const id = el('nodeId').value;
-    const model = modelInput.value.trim();
+  // The form as the API expects it; the bulk fallback saves through the same shape.
+  function nodeBody() {
     const temperature = el('nodeTemperature').value;
-    const body = {
+    return {
       name: el('nodeName').value.trim(),
       role: el('nodeRole').value,
-      model,
+      model: modelInput.value.trim(),
       temperature: temperature === '' ? null : Number(temperature),
       maxTokens: Number(el('nodeMaxTokens').value),
       maxConcurrency: Number(el('nodeConcurrency').value),
@@ -461,14 +496,48 @@
       directRead: el('nodeRole').value === 'Planner' && el('nodeDirectRead').checked,
       directReadPercent: Number(el('nodeDirectReadPercent').value || 100)
     };
+  }
+
+  function saveNode(id) {
+    return id ? api.put(`/api/nodes/${id}`, nodeBody()) : api.post('/api/nodes', nodeBody());
+  }
+
+  el('nodeForm').addEventListener('submit', async event => {
+    event.preventDefault();
     try {
-      if (id) await api.put(`/api/nodes/${id}`, body);
-      else await api.post('/api/nodes', body);
+      await saveNode(el('nodeId').value);
       modal.hide();
       toast(t('Node tersimpan.', 'Node saved.'));
       loadNodes();
     } catch (error) {
       toast(error.message, 'error');
+    }
+  });
+
+  // The role-wide fallback touches the other nodes, so it is its own action: it saves the node first (its own fallback
+  // included), then hands that choice to every sibling of the role. Nothing is stored when a chain would loop.
+  el('btnFallbackAll').addEventListener('click', async () => {
+    const button = el('btnFallbackAll');
+    const id = el('nodeId').value;
+    const role = el('nodeRole').value;
+    const select = el('nodeFallback');
+    const fallbackNodeId = select.value || null;
+    const target = fallbackNodeId ? select.selectedOptions[0].textContent.trim() : '';
+    button.disabled = true;
+    try {
+      const saved = await saveNode(id);
+      el('nodeId').value = saved.id;
+      const changed = await api.put(`/api/nodes/${saved.id}/fallback`, { fallbackNodeId });
+      toast(changed
+        ? (target
+          ? (isEn ? `${changed} nodes of the ${role} role now fall back to ${target}.` : `${changed} node ber-role ${role} kini memakai ${target} sebagai cadangan.`)
+          : (isEn ? `The fallback was dropped from ${changed} nodes of the ${role} role.` : `Cadangan dilepas dari ${changed} node ber-role ${role}.`))
+        : t('Tidak ada node lain yang perlu diubah.', 'No other node needed a change.'));
+      loadNodes();
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      button.disabled = false;
     }
   });
 
@@ -579,6 +648,12 @@
   let nodeSkills = [];
   let suggestions = [];
 
+  // Bulk buttons follow the two lists they act on: the attached chips and the visible search results.
+  function updateSkillBulkButtons() {
+    el('btnDetachAllSkills').disabled = !nodeSkills.length;
+    el('btnApplyAllSkills').disabled = !searchResults.length;
+  }
+
   function renderSkillChips() {
     el('nodeSkillChips').innerHTML = nodeSkills.length
       ? nodeSkills.map((s, i) => `<span class="badge rounded-pill text-bg-primary d-inline-flex align-items-center gap-1" title="${escapeHtml(s.description || '')}">
@@ -586,6 +661,7 @@
           <button type="button" class="btn-close btn-close-white" style="font-size: .55rem" data-remove-skill="${i}" aria-label="Lepas ${escapeHtml(s.name)}"></button>
         </span>`).join('')
       : t('<span class="small text-secondary">Belum ada skill.</span>', '<span class="small text-secondary">No skill yet.</span>');
+    updateSkillBulkButtons();
   }
 
   el('nodeSkillChips').addEventListener('click', event => {
@@ -594,6 +670,16 @@
     nodeSkills.splice(Number(button.dataset.removeSkill), 1);
     renderSkillChips();
     if (el('nodeSkillSearchResults').classList.contains('show')) renderSearchResults();
+  });
+
+  // Bulk detach: the whole chip list goes at once; nothing is stored until Save.
+  el('btnDetachAllSkills').addEventListener('click', () => {
+    if (!nodeSkills.length) return;
+    const count = nodeSkills.length;
+    nodeSkills = [];
+    renderSkillChips();
+    if (el('nodeSkillSearchResults').classList.contains('show')) renderSearchResults();
+    toast(isEn ? `${count} skills detached. Click Save to store the node.` : `${count} skill dilepas. Klik Simpan untuk menyimpan node.`);
   });
 
   // --- Manual search: dropdown over the skill store, matching name, description, tags, source and SKILL.md content ---
@@ -632,6 +718,7 @@
         ? (isEn ? `<div class="dropdown-item-text small text-secondary">${searchResults.length - shown.length} more skills — narrow the keywords.</div>` : `<div class="dropdown-item-text small text-secondary">${searchResults.length - shown.length} skill lain — persempit kata kunci.</div>`)
         : '');
     }
+    updateSkillBulkButtons();
     target.classList.add('show');
   }
 
@@ -680,6 +767,21 @@
     }
     renderSkillChips();
     renderSearchResults();
+  });
+
+  // Bulk attach: every visible search result joins the node, up to the per-node limit.
+  el('btnApplyAllSkills').addEventListener('click', event => {
+    // The rows must stay visible to show their ✓ marks, so the document listener that closes the dropdown is skipped.
+    event.stopPropagation();
+    const fresh = searchResults.filter(s => !nodeSkills.some(n => n.id === s.id));
+    if (!fresh.length) return toast(t('Semua hasil pencarian sudah terpasang.', 'Every search result is already attached.'), 'info');
+    const room = maxSkills - nodeSkills.length;
+    if (room <= 0) return toast((isEn ? `A node takes at most ${maxSkills} skills.` : `Satu node maksimal ${maxSkills} skill.`), 'info');
+    if (fresh.length > room) toast(isEn ? `A node takes at most ${maxSkills} skills — only ${room} added.` : `Satu node maksimal ${maxSkills} skill — hanya ${room} yang ditambahkan.`, 'info');
+    fresh.slice(0, room).forEach(s => nodeSkills.push({ id: s.id, name: s.name, description: s.description, sourceName: s.sourceName }));
+    renderSkillChips();
+    renderSearchResults();
+    toast(isEn ? `${Math.min(fresh.length, room)} skills attached. Click Save to store the node.` : `${Math.min(fresh.length, room)} skill terpasang. Klik Simpan untuk menyimpan node.`);
   });
   document.addEventListener('click', event => {
     if (!el('nodeSkillSearchBox').contains(event.target)) closeSearch();

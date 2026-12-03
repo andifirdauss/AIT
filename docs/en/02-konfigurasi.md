@@ -172,9 +172,9 @@ See
 | Max tokens | Planner 16384 · Tools Node 4096 · Executor 8192 · Reviewer 4096 · Tester 4096 · Wrapper 4096 · Context Keeper 4096 | 256–200000. The output limit per call. |
 | Max parallel | Planner 2 · Tools Node 4 · Executor 6 · Reviewer 2 · Tester 1 · Wrapper 4 · Context Keeper 2 | 1–64. How many requests to this node's model may run at the same time, counted **across all threads** (useful for provider rate limits). Not a number of processes/instances. |
 | Priority | 100 | A smaller number comes first. |
-| Fallback node | none | Another node with **the same role** that takes over when this node still fails after 9router retried. See [Fallback node](#fallback-node). |
+| Fallback node | none | Another node with **the same role** that takes over when this node still fails after 9router retried. The **Apply to every node of the role** button makes that choice the fallback of every node with the same role at once (inactive ones included; the chosen node itself stays as it is so its chain keeps working). See [Fallback node](#fallback-node). |
 | Extra instructions | empty | Appended at the end of the role's built-in prompt, e.g. the team's coding conventions. |
-| Skills | empty | Skills from the store (at most 10). Search yourself with the *Search the store yourself* dropdown (matches the skill's name, description, tags or content; click to attach/detach), or describe the need in *What ability is needed?* and click **Find skills**: the Skill Orchestrator suggests matching skills with its reasons, you tick them, then **Apply** and **Save**. Skill content is pasted into the node's system prompt after the extra instructions; the *Extra instructions* field does not change. |
+| Skills | empty | Skills from the store (at most 10). Search yourself with the *Search the store yourself* dropdown (matches the skill's name, description, tags or content; click to attach/detach), or describe the need in *What ability is needed?* and click **Find skills**: the Skill Orchestrator suggests matching skills with its reasons, you tick them, then **Apply** and **Save**. **Apply all results** attaches every search result at once (cut at the limit of 10), and **Detach all** drops every chip. Skill content is pasted into the node's system prompt after the extra instructions; the *Extra instructions* field does not change. |
 | Tool delegation | everything in the planner | Planner only: per read tool, choose *Planner directly* or a Tools Node. See [Planner tools node](#planner-tools-node). |
 | Planner reads directly | off, limit 100% | Planner only: the planner may still call its delegated tools itself. *Direct reading limit* 100% = the planner does all the reading; a lower number = once the planner has read that share of a budget of 200,000 characters, further reading must go through the tools node; 0% = same as off. See [Planner tools node](#planner-tools-node). |
 | Auto Testing | off | Planner only: the planner also writes a testing plan, then the Tester node tries the change in the running application (UI through a non-headless browser, API through HTTP). See [Auto Testing](#auto-testing-tester-node). |
@@ -241,6 +241,10 @@ The rules:
 - Before this feature existed, active planners were automatically each other's fallback. On update, a migration filled
   in the fallback nodes of the existing planners in priority order, so the behaviour stays the same and can now be
   changed.
+- The **Apply to every node of the role** button in the node form makes that fallback choice belong to **every** node with
+  the same role at once, through `PUT /api/nodes/{id}/fallback` (one transaction: when any chain would loop, nothing
+  changes). The chosen node itself is left alone, so the chain it starts keeps working; pick *None* and click the button
+  to drop the fallback of that whole role. The node is saved first, so the button does not wait for *Save*.
 
 ### Planner tools node
 
@@ -250,7 +254,8 @@ step 3 is paid again at steps 4, 5, … until `submit_plan`. A tools node moves 
 
 1. Create a node with the **Tools Node** role and a cheap model that **supports tool calling**.
 2. Edit the Planner node → the **Delegate tools to a tools node** part: for each tool, choose *Planner directly* or a
-   tools node.
+   tools node. The **All tools** row + **Apply to all** button fills every choice at once (e.g. every tool to one tools
+   node), then click **Save**.
 3. A delegated tool is **removed** from the planner's tool list. Instead the planner gets the `investigate(question)`
    tool (plus `agent` when there is more than one tools node). The tools node runs its tools itself in a loop (at most
    12 steps), then returns **short findings** — facts with `path:line`, usually under 1,500 characters (cut at 6,000).

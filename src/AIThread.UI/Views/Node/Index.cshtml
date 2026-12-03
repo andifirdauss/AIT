@@ -181,14 +181,22 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label small" for="nodeFallback">@Lang.T("Node cadangan (opsional)", "Fallback node (optional)")</label>
-                        <select class="form-select" id="nodeFallback"></select>
-                        <div class="form-text">@Html.Raw(Lang.T("Kalau node ini tetap gagal (rate limit 429, server 5xx, timeout) setelah 9router mencoba ulang, panggilan yang sama dialihkan ke node cadangan. Hanya node dengan role yang sama yang bisa dipilih. Node cadangan boleh <em>nonaktif</em>: ia tidak menerima pekerjaan biasa dan baru dipakai saat dibutuhkan. Cadangan dari node cadangan ikut dipakai berantai.", "When this node keeps failing (rate limit 429, server 5xx, timeout) after 9router retried, the same call goes to the fallback node. Only nodes with the same role can be chosen. A fallback node may be <em>off</em>: it gets no regular work and is used only when needed. A fallback's own fallback is used too, as a chain."))</div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <select class="form-select flex-grow-1 w-auto" id="nodeFallback"></select>
+                            <button type="button" class="btn btn-outline-secondary text-nowrap" id="btnFallbackAll">@Lang.T("Terapkan ke semua node se-role", "Apply to every node of the role")</button>
+                        </div>
+                        <div class="form-text">@Html.Raw(Lang.T("Kalau node ini tetap gagal (rate limit 429, server 5xx, timeout) setelah 9router mencoba ulang, panggilan yang sama dialihkan ke node cadangan. Hanya node dengan role yang sama yang bisa dipilih. Node cadangan boleh <em>nonaktif</em>: ia tidak menerima pekerjaan biasa dan baru dipakai saat dibutuhkan. Cadangan dari node cadangan ikut dipakai berantai. Tombol <em>Terapkan ke semua node se-role</em> langsung menjadikan pilihan ini cadangan seluruh node ber-role sama (termasuk node nonaktif; node yang dipilih sendiri tidak ikut berubah agar rantainya tetap), tanpa menunggu <em>Simpan</em>.", "When this node keeps failing (rate limit 429, server 5xx, timeout) after 9router retried, the same call goes to the fallback node. Only nodes with the same role can be chosen. A fallback node may be <em>off</em>: it gets no regular work and is used only when needed. A fallback's own fallback is used too, as a chain. <em>Apply to every node of the role</em> makes that choice the fallback of every node with the same role right away (inactive ones included; the chosen node itself stays as it is so its chain keeps working), without waiting for <em>Save</em>."))</div>
                     </div>
                     <div class="col-12" id="nodeDelegationBox">
                         <div class="border rounded p-2">
                             <div class="form-label small mb-1">@Lang.T("Delegasi tool ke tools node", "Tool delegation to the tools node")</div>
                             <div class="small text-secondary mb-2">
                                 @Html.Raw(Lang.T("Tool yang didelegasikan tidak lagi dipanggil planner sendiri. Planner bertanya lewat <span class=\"mono\">investigate</span>, tools node menjalankan tool-nya dan hanya mengembalikan temuan ringkas (path:baris + kutipan pendek) — output mentah tidak masuk ke konteks planner. Tools node nonaktif = tool kembali dijalankan planner.", "Delegated tools are no longer called by the planner itself. The planner asks through <span class=\"mono\">investigate</span>, the tools node runs the tool and returns only short findings (path:line + a short quote) — the raw output never enters the planner context. Tools node off = the planner runs the tools again."))
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <label class="form-label small mb-0" for="nodeDelegationAll">@Lang.T("Semua tool:", "All tools:")</label>
+                                <select class="form-select form-select-sm w-auto" id="nodeDelegationAll" disabled></select>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnApplyAllDelegations" disabled>@Lang.T("Terapkan ke semua", "Apply to all")</button>
                             </div>
                             <div class="row g-2" id="nodeDelegations"></div>
                             <div class="form-text" id="nodeDelegationHint"></div>
@@ -233,12 +241,16 @@
                         <div class="node-skills border rounded p-2">
                             <div class="d-flex align-items-center gap-2 mb-1">
                                 @Html.Raw(Lang.T("<span class=\"form-label small mb-0\">Skill</span> <span class=\"small text-secondary\" id=\"nodeSkillHint\">Isi skill ditempel ke system prompt node, sesudah instruksi tambahan.</span>", "<span class=\"form-label small mb-0\">Skill</span> <span class=\"small text-secondary\" id=\"nodeSkillHint\">Skill content goes into the node's system prompt, after the extra instructions.</span>"))
+                                <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="btnDetachAllSkills" disabled>@Lang.T("Lepas semua", "Detach all")</button>
                             </div>
                             <div class="d-flex flex-wrap gap-1 mb-2" id="nodeSkillChips"></div>
                             <label class="form-label small" for="nodeSkillSearch">@Lang.T("Cari sendiri di gudang — nama, deskripsi, tag, atau isi skill.", "Search the store yourself — name, description, tag, or skill content.")</label>
-                            <div class="dropdown mb-2" id="nodeSkillSearchBox">
-                                <input type="search" class="form-control" id="nodeSkillSearch" autocomplete="off" placeholder="@Lang.T("Ketik untuk mencari, mis. code review, TDD, debugging…", "Type to search, e.g. code review, TDD, debugging…")" aria-controls="nodeSkillSearchResults" />
-                                <div class="dropdown-menu w-100 overflow-auto py-0" id="nodeSkillSearchResults" style="max-height: 320px"></div>
+                            <div class="d-flex gap-2 mb-2">
+                                <div class="dropdown flex-grow-1" id="nodeSkillSearchBox">
+                                    <input type="search" class="form-control" id="nodeSkillSearch" autocomplete="off" placeholder="@Lang.T("Ketik untuk mencari, mis. code review, TDD, debugging…", "Type to search, e.g. code review, TDD, debugging…")" aria-controls="nodeSkillSearchResults" />
+                                    <div class="dropdown-menu w-100 overflow-auto py-0" id="nodeSkillSearchResults" style="max-height: 320px"></div>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary text-nowrap align-self-start" id="btnApplyAllSkills" disabled>@Lang.T("Terapkan semua hasil", "Apply all results")</button>
                             </div>
                             <label class="form-label small" for="nodeSkillPrompt">@Lang.T("Butuh kemampuan apa? Skill Orchestrator mencarikan skill yang cocok dari gudang.", "What ability do you need? The Skill Orchestrator finds matching skills in the store.")</label>
                             <div class="d-flex gap-2">
