@@ -165,6 +165,12 @@ Beberapa tool dalam satu putaran dijalankan paralel. Daftar tool tidak berubah s
 (mengubahnya membatalkan prompt cache). Di langkah terakhir planner diminta memanggil `submit_plan`; hanya bila ia
 mengabaikannya, satu langkah tambahan dijalankan dengan `submit_plan` sebagai satu-satunya tool.
 
+Di **Detail thread → Aktivitas**, setiap `find_calls` dan `find_references` mencatat waktu total, antrean Roslyn,
+load solusi (termasuk jumlah percobaan dan pergantian solusi), refresh snapshot (termasuk cache hit), pencarian simbol,
+dan pencarian non-semantik. `–` berarti fase tidak dijalankan. Gunakan rincian ini untuk membedakan load pertama dari
+pencarian pada snapshot yang sudah dimuat, atau melihat apakah bottleneck-nya justru antrean. Ini waktu per panggilan;
+jangan jumlahkan durasi panggilan paralel untuk menghitung waktu planning.
+
 ### Eksekusi selama planning
 
 Untuk perubahan yang menyentuh banyak file, planner tidak perlu menunggu rencana lengkap. Begitu sekumpulan tugas sudah

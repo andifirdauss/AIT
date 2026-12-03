@@ -48,7 +48,8 @@ public sealed partial class PlannerToolRunner
                         .FindSymbol(Str(args, "name") ?? string.Empty, Str(args, "kind"), Str(args, "path")));
 
                 case PlannerTools.FindReferences:
-                    return Looked(tool, args, recorder, await FindReferencesAsync(tools.Scope, args, cancellationToken));
+                case PlannerTools.FindCalls:
+                    return await RunCodeLookupAsync(tool, tools.Scope, args, shown, recorder, cancellationToken);
 
                 case PlannerTools.ReadFile:
                 {
@@ -72,9 +73,6 @@ public sealed partial class PlannerToolRunner
 
                 case PlannerTools.FunctionCalls:
                     return Looked(tool, args, recorder, await skeleton.CallsAsync(input.Project, tools.Scope, Str(args, "path"), Str(args, "name"), cancellationToken));
-
-                case PlannerTools.FindCalls:
-                    return Looked(tool, shown, recorder, await FindCallsAsync(tools.Scope, args, cancellationToken));
 
                 case PlannerTools.SearchMemory:
                     var entries = await memoryService.SearchAsync(new MemorySearch(

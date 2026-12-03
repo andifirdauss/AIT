@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -33,8 +34,9 @@ internal sealed class SemanticReferences : IDisposable
     }
 
     public async Task<string?> FindAsync(WorkspaceScope scope, IReadOnlyList<string> trustedSolutions, string declarationPath, int line, int column,
-        string? path, CancellationToken cancellationToken, bool callsOnly = false)
+        string? path, CodeLookupTiming timing, CancellationToken cancellationToken, bool callsOnly = false)
     {
+        timing.SemanticAttempted = true;
         if (line < 1 || column < 1 || trustedSolutions.Count == 0) return null;
         if (!scope.TryResolveForRead(declarationPath, out var declaration, out _) || !File.Exists(declaration)) return null;
         if (!string.Equals(Path.GetExtension(declaration), ".cs", StringComparison.OrdinalIgnoreCase)) return null;
@@ -55,17 +57,35 @@ internal sealed class SemanticReferences : IDisposable
             .OrderByDescending(s => Path.GetDirectoryName(s)!.Length)
             .ToList();
 
-        await _gate.WaitAsync(cancellationToken);
+        if (candidates.Count == 0) return null;
+
+        var queuedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            await _gate.WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            CodeLookupTiming.Add(ref timing.Queue, queuedAt);
+        }
         try
         {
             foreach (var solutionPath in candidates)
             {
-                var loaded = await CurrentAsync(solutionPath, cancellationToken);
+                var loaded = await CurrentAsync(solutionPath, timing, cancellationToken);
                 if (loaded is null) continue;
                 var document = loaded.Solution.Projects.SelectMany(p => p.Documents)
                     .FirstOrDefault(d => d.FilePath is { } p && string.Equals(Path.GetFullPath(p), declaration, StringComparison.OrdinalIgnoreCase));
                 if (document is null) continue;
-                return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken, callsOnly);
+                var searchStarted = Stopwatch.GetTimestamp();
+                try
+                {
+                    return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken, callsOnly);
+                }
+                finally
+                {
+                    CodeLookupTiming.Add(ref timing.SymbolSearch, searchStarted);
+                }
             }
             return null;
         }
@@ -205,17 +225,30 @@ internal sealed class SemanticReferences : IDisposable
     }
 
     // The loaded solution, brought up to date with the disk; null when it cannot be loaded.
-    private async Task<Loaded?> CurrentAsync(string solutionPath, CancellationToken cancellationToken)
+    private async Task<Loaded?> CurrentAsync(string solutionPath, CodeLookupTiming timing, CancellationToken cancellationToken)
     {
         if (_loaded is { } loaded && string.Equals(loaded.SolutionPath, solutionPath, StringComparison.OrdinalIgnoreCase))
         {
-            if (!BuildFilesChanged(loaded) && SourceFiles(loaded.Solution, solutionPath).SetEquals(loaded.SourceFiles))
+            var refreshStarted = Stopwatch.GetTimestamp();
+            try
             {
-                Refresh(loaded);
-                return loaded;
+                if (!BuildFilesChanged(loaded) && SourceFiles(loaded.Solution, solutionPath).SetEquals(loaded.SourceFiles))
+                {
+                    Refresh(loaded);
+                    timing.CacheHits++;
+                    return loaded;
+                }
+            }
+            finally
+            {
+                CodeLookupTiming.Add(ref timing.Refresh, refreshStarted);
             }
         }
 
+        var loadStarted = Stopwatch.GetTimestamp();
+        timing.LoadAttempts++;
+        if (_loaded is { } previous && !string.Equals(previous.SolutionPath, solutionPath, StringComparison.OrdinalIgnoreCase))
+            timing.SolutionSwitches++;
         _loaded?.Workspace.Dispose();
         _loaded = null;
         var workspace = MSBuildWorkspace.Create();
@@ -244,6 +277,10 @@ internal sealed class SemanticReferences : IDisposable
         {
             workspace.Dispose();
             throw;
+        }
+        finally
+        {
+            CodeLookupTiming.Add(ref timing.Load, loadStarted);
         }
     }
 

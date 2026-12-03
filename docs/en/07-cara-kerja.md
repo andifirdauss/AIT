@@ -173,6 +173,12 @@ Several tools in one round run in parallel. The tool list does not change during
 the prompt cache). At the last step the planner is asked to call `submit_plan`; only when it ignores that, one extra step
 runs with `submit_plan` as the only tool.
 
+In **Thread detail → Activity**, each `find_calls` and `find_references` records total time, Roslyn queue time,
+solution load (including attempts and solution switches), snapshot refresh (including cache hits), symbol search,
+and non-semantic search. `–` means the phase did not run. Use the breakdown to distinguish the first load from a search
+against an already loaded snapshot, or to see whether queueing is the bottleneck. These are per-call timings;
+do not sum concurrent calls to compute planning time.
+
 ### Execution while planning
 
 For a change that touches many files the planner does not have to wait for the whole plan. As soon as a group of tasks

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using AIThread.Service.Workspace;
 
@@ -5,7 +6,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class PlannerToolRunner
 {
-    private async Task<string> FindCallsAsync(WorkspaceScope scope, JsonObject args, CancellationToken cancellationToken)
+    private async Task<string> FindCallsAsync(WorkspaceScope scope, JsonObject args, CodeLookupTiming timing, CancellationToken cancellationToken)
     {
         var name = Str(args, "name")?.Trim() ?? string.Empty;
         name = name[(name.LastIndexOf('.') + 1)..];
@@ -19,6 +20,7 @@ public sealed partial class PlannerToolRunner
         var requestedDeclaration = Str(args, "declarationPath");
         var line = Int(args, "line");
         var column = Int(args, "column");
+        var fallbackNote = string.Empty;
         if (requestedDeclaration is not null || line is not null || column is not null)
         {
             if (string.IsNullOrWhiteSpace(requestedDeclaration) || line is not > 0 || column is not > 0)
@@ -33,14 +35,24 @@ public sealed partial class PlannerToolRunner
             try
             {
                 var result = await _references.FindAsync(scope, options.Value.WorkspaceSearch.TrustedReferenceSolutions,
-                    declaration, line.Value, column.Value, path, deadline.Token, callsOnly: true);
+                    declaration, line.Value, column.Value, path, timing, deadline.Token, callsOnly: true);
                 if (result is not null) return result;
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
-            return "C# semantic binding unavailable at that declaration (untrusted/unloaded solution, invalid method position, or timeout).\n"
-                + await CallSiteSearch.CandidatesAsync(scope, path, name, cancellationToken);
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                timing.SemanticTimedOut = true;
+            }
+            fallbackNote = "C# semantic binding unavailable at that declaration (untrusted/unloaded solution, invalid method position, or timeout).\n";
         }
 
-        return await CallSiteSearch.CandidatesAsync(scope, path, name, cancellationToken);
+        var started = Stopwatch.GetTimestamp();
+        try
+        {
+            return fallbackNote + await CallSiteSearch.CandidatesAsync(scope, path, name, cancellationToken);
+        }
+        finally
+        {
+            CodeLookupTiming.Add(ref timing.Fallback, started);
+        }
     }
 }
