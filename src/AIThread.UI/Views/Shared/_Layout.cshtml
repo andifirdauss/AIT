@@ -110,9 +110,12 @@
                 <win-controls for="alert" />
                 <div class="update-notes">
                     <div class="update-note">
-                        <strong>AIT @appVersion</strong> — @Lang.T("Pencarian simbol JavaScript memakai Tree-sitter. Referensi C# dapat dibedakan per overload pada solution tepercaya. Ripgrep tersedia untuk pencarian literal luas.", "JavaScript symbol search uses Tree-sitter. C# references can be resolved by overload in trusted solutions. Ripgrep is available for wide literal searches.")
+                        <strong>AIT @appVersion</strong> — @Lang.T("Menu Node kini bisa mengatur delegasi semua tool Planner, memasang atau melepas skill sekaligus, dan menerapkan node cadangan ke semua node se-role.", "The Node menu now supports setting all Planner tool delegations at once, attaching or detaching skills in bulk, and applying a fallback to all nodes with the same role.")
                     </div>
                     <div class="update-more" id="updateMore" hidden>
+                        <div class="update-note">
+                            <strong>AIT 1.20.0</strong> — @Lang.T("Pencarian simbol JavaScript memakai Tree-sitter. Referensi C# dapat dibedakan per overload pada solution tepercaya. Ripgrep tersedia untuk pencarian literal luas.", "JavaScript symbol search uses Tree-sitter. C# references can be resolved by overload in trusted solutions. Ripgrep is available for wide literal searches.")
+                        </div>
                     <div class="update-note">
                         <strong>AIT 1.19.2</strong> — @Html.Raw(Lang.T(
                             "<strong>Planner dan eksekusi kini paralel</strong>: untuk perubahan besar, planner mengirim tugas yang sudah pasti per batch dan executor langsung mengerjakannya selagi planner menyusun sisanya. Planner melihat hasilnya dan bisa menambah tugas perbaikan (<strong>Eksekusi selama planning</strong> di Pengaturan). Panggilan model yang habis oleh Timeout tidak lagi diulang ke model yang sama, setiap langkah planner tercatat di log, dan pekerjaan latar belakang tidak lagi mengantrekan planner. <strong>Perubahan kecil kini jauh lebih cepat</strong>: nyalakan <strong>Planner baca langsung</strong> di node Planner agar planner membaca file sendiri tanpa menunggu tools node (uji 5 pasang perubahan kecil: planning dari 34 ke 14 detik). File kecil yang disebut prompt langsung masuk ke brief planner, build dan reviewer berjalan bersamaan, build verifikasi kini incremental, unit test tidak membuild ulang, dan perubahan kecil yang lolos semua pemeriksaan tidak menunggu Wrapper. Hasil ekstraksi memory tampil sebagai notifikasi di web dan desktop Windows (bisa dimatikan lewat <strong>Mode senyap</strong> di Pengaturan), dan autostart tidak lagi memunculkan jendela console. Menu Node punya tombol <strong>Benchmark</strong> untuk melihat node yang paling lambat. Node <code>cli:claude:…</code> juga lebih cepat: proses CLI disiapkan sebelum dipakai dan AIT tidak lagi menunggu CLI menutup diri.",
@@ -134,7 +137,7 @@
                         </div>
                     </div>
                     <button type="button" class="btn btn-link alert-link update-toggle" aria-expanded="false" aria-controls="updateMore"
-                            data-more="@Lang.T("4 versi sebelumnya ▾", "4 earlier versions ▾")" data-less="@Lang.T("Sembunyikan ▴", "Hide ▴")">@Lang.T("4 versi sebelumnya ▾", "4 earlier versions ▾")</button>
+                            data-more="@Lang.T("Versi sebelumnya ▾", "Earlier versions ▾")" data-less="@Lang.T("Sembunyikan ▴", "Hide ▴")">@Lang.T("Versi sebelumnya ▾", "Earlier versions ▾")</button>
                 </div>
             </div>
             @if (!string.Equals(controller, "Setup", StringComparison.OrdinalIgnoreCase))

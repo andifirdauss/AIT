@@ -9,6 +9,12 @@ Codex CLI, Gemini CLI, atau Antigravity CLI).
 
 Paket ini berisi `AIThread.exe` standalone, jadi .NET runtime tidak perlu dipasang. Hanya untuk **Windows x64**.
 
+## Yang baru di 1.21.0
+
+- **Delegasi tool**: terapkan satu pilihan ke semua tool Planner sekaligus.
+- **Skill**: pasang semua hasil pencarian hingga batas 10 skill per node, atau lepas semua skill sekaligus.
+- **Node cadangan**: terapkan atau lepas cadangan untuk semua node dengan peran yang sama. Rantai berputar ditolak.
+
 ## Yang baru di 1.20.0
 
 - `find_symbol` memakai Tree-sitter untuk JavaScript. TypeScript/TSX tersedia sebagai opsi.
