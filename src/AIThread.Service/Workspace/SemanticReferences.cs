@@ -8,19 +8,37 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace AIThread.Service.Workspace;
 
-// find_references for one C# symbol, bound by its declaration (file + 1-based line/column), through Roslyn Workspaces.
-// Only solutions the machine trusts (AIThread:WorkspaceSearch:TrustedReferenceSolutions, exact paths) are opened:
-// loading a solution evaluates its MSBuild files. One solution stays loaded, reused across calls; before each call the
-// edited source files are re-read into it, and a changed .sln/.csproj or an added/removed .cs file loads it again.
-// FindAsync returns null when the target cannot be bound (no trusted solution holds the file, load failed, no symbol
-// at the position): the caller falls back to the name search.
+// find_references and find_calls bind a C# declaration through Roslyn Workspaces. Only machine-trusted solutions
+// are opened: loading evaluates MSBuild configuration. Each cached solution is refreshed before use; project or
+// source-set changes reload it. Null means semantic binding was unavailable and the caller can search by syntax.
 internal sealed class SemanticReferences : IDisposable
 {
     private const int MaxResults = 120;
     private const int MaxOutputChars = 24_000;
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private Loaded? _loaded;
+    private const int MaxCachedSolutions = 2;
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<string, CacheEntry> _solutions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+    private TaskCompletionSource? _entryAvailable;
+    private long _lastUse;
+    private bool _disposed;
+
+    private sealed class CacheEntry(string path)
+    {
+        public string Path { get; } = path;
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public Loaded? Loaded;
+        // Includes waiters. A workspace cannot be evicted while somebody can still acquire its gate.
+        public int Users;
+        public long LastUse;
+
+        public void Dispose()
+        {
+            Loaded?.Workspace.Dispose();
+            Gate.Dispose();
+        }
+    }
 
     private sealed class Loaded(string solutionPath, MSBuildWorkspace workspace, Solution solution, int failures)
     {
@@ -57,41 +75,112 @@ internal sealed class SemanticReferences : IDisposable
             .OrderByDescending(s => Path.GetDirectoryName(s)!.Length)
             .ToList();
 
-        if (candidates.Count == 0) return null;
-
-        var queuedAt = Stopwatch.GetTimestamp();
-        try
+        foreach (var solutionPath in candidates)
         {
-            await _gate.WaitAsync(cancellationToken);
-        }
-        finally
-        {
-            CodeLookupTiming.Add(ref timing.Queue, queuedAt);
-        }
-        try
-        {
-            foreach (var solutionPath in candidates)
+            var queuedAt = Stopwatch.GetTimestamp();
+            CacheEntry? entry = null;
+            try
             {
-                var loaded = await CurrentAsync(solutionPath, timing, cancellationToken);
-                if (loaded is null) continue;
-                var document = loaded.Solution.Projects.SelectMany(p => p.Documents)
-                    .FirstOrDefault(d => d.FilePath is { } p && string.Equals(Path.GetFullPath(p), declaration, StringComparison.OrdinalIgnoreCase));
-                if (document is null) continue;
-                var searchStarted = Stopwatch.GetTimestamp();
                 try
                 {
-                    return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken, callsOnly);
+                    entry = await ReserveAsync(solutionPath, timing, cancellationToken);
+                    await entry.Gate.WaitAsync(cancellationToken);
                 }
                 finally
                 {
-                    CodeLookupTiming.Add(ref timing.SymbolSearch, searchStarted);
+                    CodeLookupTiming.Add(ref timing.Queue, queuedAt);
+                }
+
+                try
+                {
+                    var loaded = await CurrentAsync(entry, timing, cancellationToken);
+                    if (loaded is null) continue;
+                    var document = loaded.Solution.Projects.SelectMany(p => p.Documents)
+                        .FirstOrDefault(d => d.FilePath is { } p && string.Equals(Path.GetFullPath(p), declaration, StringComparison.OrdinalIgnoreCase));
+                    if (document is null) continue;
+                    var searchStarted = Stopwatch.GetTimestamp();
+                    try
+                    {
+                        return await FindInAsync(scope, loaded, document, line, column, filter, cancellationToken, callsOnly);
+                    }
+                    finally
+                    {
+                        CodeLookupTiming.Add(ref timing.SymbolSearch, searchStarted);
+                    }
+                }
+                finally
+                {
+                    entry.Gate.Release();
                 }
             }
-            return null;
+            finally
+            {
+                if (entry is not null) Return(entry);
+            }
         }
-        finally
+        return null;
+    }
+
+    private async ValueTask<CacheEntry> ReserveAsync(string path, CodeLookupTiming timing, CancellationToken cancellationToken)
+    {
+        while (true)
         {
-            _gate.Release();
+            cancellationToken.ThrowIfCancellationRequested();
+            Task available;
+            lock (_cacheLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_solutions.TryGetValue(path, out var existing))
+                {
+                    existing.Users++;
+                    return existing;
+                }
+
+                if (_solutions.Count == MaxCachedSolutions)
+                {
+                    CacheEntry? oldest = null;
+                    foreach (var candidate in _solutions.Values)
+                    {
+                        if (candidate.Users != 0) continue;
+                        if (oldest is null || candidate.LastUse < oldest.LastUse) oldest = candidate;
+                    }
+                    if (oldest is not null)
+                    {
+                        _solutions.Remove(oldest.Path);
+                        if (oldest.Loaded is not null) timing.CacheEvictions++;
+                        oldest.Dispose();
+                    }
+                }
+
+                if (_solutions.Count < MaxCachedSolutions)
+                {
+                    var entry = new CacheEntry(path) { Users = 1 };
+                    _solutions.Add(path, entry);
+                    return entry;
+                }
+
+                // Both slots are pinned. Wake waiters when any slot can be retried, without polling or exceeding capacity.
+                available = (_entryAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+            }
+            await available.WaitAsync(cancellationToken);
+        }
+    }
+
+    private void Return(CacheEntry entry)
+    {
+        lock (_cacheLock)
+        {
+            if (--entry.Users != 0) return;
+            if (_disposed || entry.Loaded is null)
+            {
+                _solutions.Remove(entry.Path);
+                entry.Dispose();
+            }
+            else entry.LastUse = ++_lastUse;
+
+            _entryAvailable?.TrySetResult();
+            _entryAvailable = null;
+            if (_disposed && _solutions.Count == 0) _loadGate.Dispose();
         }
     }
 
@@ -225,9 +314,10 @@ internal sealed class SemanticReferences : IDisposable
     }
 
     // The loaded solution, brought up to date with the disk; null when it cannot be loaded.
-    private async Task<Loaded?> CurrentAsync(string solutionPath, CodeLookupTiming timing, CancellationToken cancellationToken)
+    private async Task<Loaded?> CurrentAsync(CacheEntry entry, CodeLookupTiming timing, CancellationToken cancellationToken)
     {
-        if (_loaded is { } loaded && string.Equals(loaded.SolutionPath, solutionPath, StringComparison.OrdinalIgnoreCase))
+        var solutionPath = entry.Path;
+        if (entry.Loaded is { } loaded)
         {
             var refreshStarted = Stopwatch.GetTimestamp();
             try
@@ -245,15 +335,24 @@ internal sealed class SemanticReferences : IDisposable
             }
         }
 
-        var loadStarted = Stopwatch.GetTimestamp();
-        timing.LoadAttempts++;
-        if (_loaded is { } previous && !string.Equals(previous.SolutionPath, solutionPath, StringComparison.OrdinalIgnoreCase))
-            timing.SolutionSwitches++;
-        _loaded?.Workspace.Dispose();
-        _loaded = null;
-        var workspace = MSBuildWorkspace.Create();
+        // Keep the global cap on MSBuild work, not on refresh or symbol search in other solutions.
+        var queuedAt = Stopwatch.GetTimestamp();
         try
         {
+            await _loadGate.WaitAsync(cancellationToken);
+        }
+        finally
+        {
+            CodeLookupTiming.Add(ref timing.LoadQueue, queuedAt);
+        }
+        var loadStarted = Stopwatch.GetTimestamp();
+        timing.LoadAttempts++;
+        MSBuildWorkspace? workspace = null;
+        try
+        {
+            entry.Loaded?.Workspace.Dispose();
+            entry.Loaded = null;
+            workspace = MSBuildWorkspace.Create();
             var solution = await workspace.OpenSolutionAsync(solutionPath, cancellationToken: cancellationToken);
             var failures = workspace.Diagnostics.Count(d => d.Kind == WorkspaceDiagnosticKind.Failure);
             var fresh = new Loaded(solutionPath, workspace, solution, failures);
@@ -265,22 +364,23 @@ internal sealed class SemanticReferences : IDisposable
                     if (document.FilePath is { } file) Stamp(fresh.Documents, file);
             }
             fresh.SourceFiles = SourceFiles(solution, solutionPath);
-            _loaded = fresh;
+            entry.Loaded = fresh;
             return fresh;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            workspace.Dispose();
+            workspace?.Dispose();
             return null;
         }
         catch (OperationCanceledException)
         {
-            workspace.Dispose();
+            workspace?.Dispose();
             throw;
         }
         finally
         {
             CodeLookupTiming.Add(ref timing.Load, loadStarted);
+            _loadGate.Release();
         }
     }
 
@@ -354,8 +454,20 @@ internal sealed class SemanticReferences : IDisposable
 
     public void Dispose()
     {
-        _loaded?.Workspace.Dispose();
-        _loaded = null;
-        _gate.Dispose();
+        lock (_cacheLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            // Active leases release their own workspace on return. Nothing waiting can reserve a new entry.
+            foreach (var entry in _solutions.Values.ToArray())
+            {
+                if (entry.Users != 0) continue;
+                _solutions.Remove(entry.Path);
+                entry.Dispose();
+            }
+            _entryAvailable?.TrySetResult();
+            _entryAvailable = null;
+            if (_solutions.Count == 0) _loadGate.Dispose();
+        }
     }
 }

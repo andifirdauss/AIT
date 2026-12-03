@@ -6,12 +6,13 @@ namespace AIThread.Service.Workspace;
 internal sealed class CodeLookupTiming
 {
     public TimeSpan? Queue;
+    public TimeSpan? LoadQueue;
     public TimeSpan? Load;
     public TimeSpan? Refresh;
     public TimeSpan? SymbolSearch;
     public TimeSpan? Fallback;
     public int LoadAttempts;
-    public int SolutionSwitches;
+    public int CacheEvictions;
     public int CacheHits;
     public bool SemanticAttempted;
     public bool SemanticTimedOut;

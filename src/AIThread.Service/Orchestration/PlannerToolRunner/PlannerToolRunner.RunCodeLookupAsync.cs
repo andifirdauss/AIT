@@ -37,14 +37,15 @@ public sealed partial class PlannerToolRunner
         {
             var elapsed = Milliseconds(Stopwatch.GetElapsedTime(started));
             var queue = Milliseconds(timing.Queue);
+            var loadQueue = Milliseconds(timing.LoadQueue);
             var load = Milliseconds(timing.Load);
             var refresh = Milliseconds(timing.Refresh);
             var search = Milliseconds(timing.SymbolSearch);
             var fallback = Milliseconds(timing.Fallback);
             // Keep timing out of the model response and omit query text, paths and result content.
             recorder.Log(ActivityLevel.Info, Lang.T(
-                $"{tool} · pencarian kode · {outcome} · total {elapsed} · antre Roslyn {queue} · muat solusi {load} ({timing.LoadAttempts} percobaan, {timing.SolutionSwitches} ganti solusi) · perbarui snapshot {refresh} ({timing.CacheHits} cache hit) · cari simbol {search} · pencarian non-semantik {fallback}",
-                $"{tool} · code lookup · {outcome} · total {elapsed} · Roslyn queue {queue} · solution load {load} ({timing.LoadAttempts} attempts, {timing.SolutionSwitches} switches) · snapshot refresh {refresh} ({timing.CacheHits} cache hits) · symbol search {search} · non-semantic search {fallback}"));
+                $"{tool} · pencarian kode · {outcome} · total {elapsed} · antre solusi {queue} · antre MSBuild {loadQueue} · muat solusi {load} ({timing.LoadAttempts} percobaan, {timing.CacheEvictions} eviksi cache) · perbarui snapshot {refresh} ({timing.CacheHits} cache hit) · cari simbol {search} · pencarian non-semantik {fallback}",
+                $"{tool} · code lookup · {outcome} · total {elapsed} · solution queue {queue} · MSBuild queue {loadQueue} · solution load {load} ({timing.LoadAttempts} attempts, {timing.CacheEvictions} cache evictions) · snapshot refresh {refresh} ({timing.CacheHits} cache hits) · symbol search {search} · non-semantic search {fallback}"));
         }
 
         static string Milliseconds(TimeSpan? duration) => duration is { } value

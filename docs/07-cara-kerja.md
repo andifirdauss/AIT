@@ -165,11 +165,14 @@ Beberapa tool dalam satu putaran dijalankan paralel. Daftar tool tidak berubah s
 (mengubahnya membatalkan prompt cache). Di langkah terakhir planner diminta memanggil `submit_plan`; hanya bila ia
 mengabaikannya, satu langkah tambahan dijalankan dengan `submit_plan` sebagai satu-satunya tool.
 
-Di **Detail thread → Aktivitas**, setiap `find_calls` dan `find_references` mencatat waktu total, antrean Roslyn,
-load solusi (termasuk jumlah percobaan dan pergantian solusi), refresh snapshot (termasuk cache hit), pencarian simbol,
-dan pencarian non-semantik. `–` berarti fase tidak dijalankan. Gunakan rincian ini untuk membedakan load pertama dari
-pencarian pada snapshot yang sudah dimuat, atau melihat apakah bottleneck-nya justru antrean. Ini waktu per panggilan;
-jangan jumlahkan durasi panggilan paralel untuk menghitung waktu planning.
+AIT menyimpan hingga dua solusi Roslyn tepercaya, dengan cache dipakai bersama oleh `find_calls` dan `find_references`.
+Lookup pada solusi yang sama bergiliran; solusi berbeda bisa dicari bersamaan. MSBuild tetap memuat satu solusi
+pada satu waktu. Jika kedua slot diperlukan, solusi yang tidak sedang digunakan dan paling lama tidak dipakai diganti.
+Snapshot diperiksa sebelum lookup; perubahan isi file di-refresh, perubahan `.sln`/`.slnx`, `.csproj`, atau daftar file C# memicu load ulang.
+
+Di **Detail thread → Aktivitas**, tiap lookup mencatat waktu total, antre solusi, antre MSBuild, load solusi (jumlah
+percobaan dan eviksi cache), refresh snapshot (cache hit), pencarian simbol, dan pencarian non-semantik. `–` berarti
+fase tidak dijalankan. Ini waktu per panggilan; jangan jumlahkan durasi panggilan paralel untuk menghitung waktu planning.
 
 ### Eksekusi selama planning
 
