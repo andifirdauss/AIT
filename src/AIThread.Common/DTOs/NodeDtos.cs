@@ -87,3 +87,16 @@ public record NodeBenchmarkDto(
     int SamplesPerModel,
     string? BottleneckNode,
     IReadOnlyList<string> Tips);
+
+public record PlannerBenchmarkThreadDto(
+    Guid ThreadId,
+    DateTime CompletedAt,
+    ThreadStatus Status,
+    string Model,
+    int Turns,
+    int Tokens,
+    long PlanningMs,
+    long ModelMs,
+    long ToolMs,
+    long QueueMs,
+    long? TotalMs);

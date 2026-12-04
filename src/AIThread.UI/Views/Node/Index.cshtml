@@ -321,18 +321,27 @@
 </div>
 
 <div class="modal fade" id="benchmarkModal" tabindex="-1" aria-labelledby="benchmarkModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header win-bar">
                 <win-controls for="modal" />
                 <h5 class="modal-title" id="benchmarkModalTitle">@Lang.T("Benchmark node", "Node benchmark")</h5>
             </div>
             <div class="modal-body">
-                <p class="small text-secondary">@Lang.T("Mengukur model tiap node yang dipakai pipeline dengan konteks sebesar pemakaian nyata (Planner dan Tools Node sekitar 30.000 token, lainnya 6.000), lalu memperkirakan waktu satu perubahan kecil. Tanpa thread: tidak ada file berubah dan tidak ada memory baru, tetapi bisa memakai sekitar 200.000 token. Angkanya hanya waktu model: build, test, dan antrean belum termasuk.", "Measures the model of each node the pipeline uses with a context as large as real use (Planner and Tools Node about 30,000 tokens, the others 6,000), then estimates one small change. No thread: no file changes and no new memory, but it can use about 200,000 tokens. The number is model time only: build, tests and queueing are not included.")</p>
-                <div id="benchmarkResult"></div>
+                <section id="plannerBenchmarkPane" aria-labelledby="plannerBenchmarkTitle">
+                    <h6 id="plannerBenchmarkTitle">@Lang.T("Planner di thread nyata", "Planner in real threads")</h6>
+                    <p class="small text-secondary">@Lang.T("Hingga 10 thread terakhir yang telah berakhir, mengirim rencana, dan memiliki rincian waktu Planner. Riwayat ini tidak memanggil model.", "Up to 10 recent threads that have ended, submitted a plan, and have detailed Planner timings. Viewing this history does not call a model.")</p>
+                    <div id="plannerBenchmarkResult" aria-live="polite"></div>
+                </section>
+                <section id="syntheticBenchmarkPane" aria-labelledby="syntheticBenchmarkTitle" hidden>
+                    <h6 id="syntheticBenchmarkTitle">@Lang.T("Benchmark sintetis", "Synthetic benchmark")</h6>
+                    <div id="benchmarkResult" aria-live="polite"></div>
+                </section>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" id="btnBenchmarkAgain">@Lang.T("Ulangi", "Run again")</button>
+                <span class="small text-secondary me-auto">@Lang.T("Tes sintetis bisa memakai sekitar 200.000 token.", "A synthetic run can use about 200,000 tokens.")</span>
+                <button type="button" class="btn btn-outline-secondary" id="btnPlannerBenchmark">@Lang.T("Muat riwayat Planner", "Load Planner history")</button>
+                <button type="button" class="btn btn-outline-secondary" id="btnBenchmarkAgain">@Lang.T("Jalankan tes sintetis", "Run synthetic test")</button>
             </div>
         </div>
     </div>

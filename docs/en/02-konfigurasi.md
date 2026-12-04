@@ -183,14 +183,16 @@ See
 The **Test** button sends a short prompt ("Reply with exactly one word: pong") and shows the latency, tokens and reply — a
 quick way to make sure the model and key are right.
 
-The **Benchmark** button at the top of the page estimates one small change without running a thread, so no file changes
-and no new memory. Each model used by an active node is called 3 times with a context as large as real use: about
-30,000 tokens for the Planner and Tools Node, 6,000 tokens for the Executor, Reviewer and Wrapper (nodes with the same
-model and context size are measured once). Its median is multiplied by the number of calls in one small change: Planner
-2, Tools Node 3 (when used), Executor 1, Reviewer 1, Wrapper 1 (when not skipped). The result: the estimated total, each
-node's share, the node that is the slow spot, unstable models, and tips to improve. One Benchmark can use about 200,000
-tokens. The number is model time only: build, tests and queueing are not included, and the prompt cache is deliberately
-not used.
+The **Benchmark** button opens **Planner in real threads** (`GET /api/nodes/benchmark/planner-threads`). It shows up
+to 10 recent threads that have ended, submitted a plan, and have detailed Planner timings. Each row links to thread
+details and shows status, last model, turns, tokens, total Planner time, the model/tool/Planner queue breakdown, and
+total thread time. Model time includes waiting for the response, not just reasoning; tool time includes Tools Nodes.
+Time spent waiting for the user's reply is excluded. Loading history does not start a thread or call a model.
+
+**Run synthetic test** is still available to estimate model time for a small change without starting a thread. Each
+model and context size is called 3 times (about 30,000 tokens for the Planner and Tools Node, 6,000 for other nodes).
+The median is multiplied by the estimated calls per node. Prompt caching is deliberately bypassed; build, tests, and
+AIT queueing are excluded. A run can use about 200,000 tokens.
 
 ### Node selection rules
 

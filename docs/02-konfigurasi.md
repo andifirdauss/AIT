@@ -177,14 +177,17 @@ Pengaturan → Penyimpanan memory; tempat penyimpanan wiki-nya tetap diatur di s
 Tombol **Test** mengirim prompt singkat ("Reply with exactly one word: pong") dan menampilkan latency, token, dan
 balasan — cara cepat memastikan model dan key benar.
 
-Tombol **Benchmark** di atas halaman memperkirakan lama satu perubahan kecil tanpa menjalankan thread, jadi tidak ada
-file berubah dan tidak ada memory baru. Tiap model yang dipakai node aktif dipanggil 3 kali dengan konteks sebesar
-pemakaian nyata: sekitar 30.000 token untuk Planner dan Tools Node, 6.000 token untuk Executor, Reviewer, dan Wrapper
-(node dengan model dan ukuran konteks yang sama diukur sekali). Mediannya dikalikan jumlah panggilan dalam satu
-perubahan kecil: Planner 2, Tools Node 3 (bila dipakai), Executor 1, Reviewer 1, Wrapper 1 (bila tidak dilewati).
-Hasilnya: perkiraan total, porsi tiap node, node yang menjadi titik lambat, model yang tidak stabil, dan tips
-perbaikannya. Satu kali Benchmark bisa memakai sekitar 200.000 token. Angkanya hanya waktu model: build, test, dan
-tunggu antrean belum termasuk, dan cache prompt sengaja tidak dipakai.
+Tombol **Benchmark** membuka **Planner di thread nyata** (`GET /api/nodes/benchmark/planner-threads`). Riwayat memuat
+hingga 10 thread terbaru yang sudah berakhir, telah mengirim rencana, dan memiliki rincian waktu Planner. Setiap baris
+menautkan detail thread dan menampilkan status, model terakhir, giliran, token, waktu total Planner, rincian waktu
+model/tool/antrean Planner, dan waktu total thread. Waktu model mencakup menunggu respons, bukan reasoning saja;
+waktu tool termasuk Tools Node. Waktu menunggu jawaban pengguna tidak dihitung. Memuat riwayat tidak menjalankan
+thread atau memanggil model.
+
+**Jalankan tes sintetis** tetap tersedia untuk memperkirakan waktu model satu perubahan kecil tanpa menjalankan
+thread. Tiap model dan ukuran konteks dipanggil 3 kali (Planner dan Tools Node sekitar 30.000 token, node lain 6.000).
+Mediannya dikalikan perkiraan jumlah panggilan per node. Cache prompt sengaja tidak dipakai; build, test, dan antrean
+AIT tidak dihitung. Satu tes bisa memakai sekitar 200.000 token.
 
 ### Aturan pemilihan node
 

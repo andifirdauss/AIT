@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, stream, debounce } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, statusBadge, stream, debounce } = window.AIThread;
   const el = id => document.getElementById(id);
   const roles = ['Planner', 'ToolsNode', 'Executor', 'Reviewer', 'Tester', 'Wrapper', 'ContextKeeper'];
   const roleLabels = { ContextKeeper: 'Context Keeper', ToolsNode: 'Tools Node' };
@@ -576,14 +576,66 @@
     }
   });
 
-  // --- Benchmark: the estimate of one small change, its slowest node and what to do about it ---
+  // --- Benchmark: recorded Planner timings and an opt-in synthetic estimate ---
 
   const benchmarkModal = bootstrap.Modal.getOrCreateInstance(el('benchmarkModal'));
+
+  function renderPlannerBenchmark(threads) {
+    const result = el('plannerBenchmarkResult');
+    if (!threads.length) {
+      result.textContent = t('Belum ada thread dengan rincian waktu Planner. Selesaikan satu thread, lalu muat ulang riwayat.', 'No threads with detailed Planner timings yet. Finish a thread, then reload the history.');
+      return;
+    }
+
+    const rows = threads.map(s => `<tr>
+      <td class="text-nowrap"><a class="mono" href="/Thread/Detail/${encodeURIComponent(s.threadId)}">${escapeHtml(s.threadId.slice(0, 8))}</a>
+        <div class="small text-secondary">${fmt.dateTime(s.completedAt)}</div>${statusBadge(s.status)}</td>
+      <td class="small mono text-break">${escapeHtml(s.model)}</td>
+      <td class="text-nowrap">${fmt.number(s.turns)}</td>
+      <td class="text-nowrap">${fmt.number(s.tokens)}</td>
+      <td class="text-nowrap fw-semibold">${fmt.ms(s.planningMs)}</td>
+      <td class="text-nowrap">${fmt.ms(s.modelMs)}</td>
+      <td class="text-nowrap">${fmt.ms(s.toolMs)}</td>
+      <td class="text-nowrap">${fmt.ms(s.queueMs)}</td>
+      <td class="text-nowrap">${fmt.ms(s.totalMs)}</td>
+    </tr>`).join('');
+
+    result.innerHTML = `<div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr>
+          <th>${t('Thread', 'Thread')}</th><th>${t('Model terakhir', 'Last model')}</th>
+          <th>${t('Giliran', 'Turns')}</th><th>${t('Token Planner', 'Planner tokens')}</th>
+          <th>${t('Total Planner', 'Planner total')}</th><th>${t('Waktu model', 'Model time')}</th>
+          <th>${t('Waktu tool', 'Tool time')}</th><th>${t('Antrean Planner', 'Planner queue')}</th>
+          <th>${t('Total thread', 'Thread total')}</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="small text-secondary mb-0">${t('Waktu model mencakup waktu menunggu respons, bukan reasoning saja. Waktu tool mencakup Tools Node. Total Planner bisa mencakup pekerjaan lain; durasi tercatat tidak memasukkan waktu menunggu jawaban Anda.', 'Model time includes waiting for the response, not just reasoning. Tool time includes Tools Nodes. The Planner total can include other work; recorded durations exclude time waiting for your reply.')}</p>`;
+  }
+
+  async function loadPlannerBenchmark() {
+    el('plannerBenchmarkPane').hidden = false;
+    el('syntheticBenchmarkPane').hidden = true;
+    const button = el('btnPlannerBenchmark');
+    if (button.disabled) return;
+    button.disabled = true;
+    const result = el('plannerBenchmarkResult');
+    result.textContent = t('Memuat riwayat Planner…', 'Loading Planner history…');
+    try {
+      renderPlannerBenchmark(await api.get('/api/nodes/benchmark/planner-threads'));
+    } catch (error) {
+      result.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   function benchmarkStage(s) {
     const failed = s.failed > 0 ? ` <span class="text-danger" title="${escapeHtml(s.error || '')}">${isEn ? `${s.failed} failed` : `${s.failed} gagal`}</span>` : '';
     const unstable = s.unstable ? ` <span class="badge text-bg-warning">${t('tidak stabil', 'unstable')}</span>` : '';
-    const slow = s.isBottleneck ? ` <span class="badge text-bg-danger">${t('titik lambat', 'slow spot')}</span>` : '';
+    const slow = s.isBottleneck ? ` <span class="badge text-bg-danger">${t('porsi terbesar', 'largest share')}</span>` : '';
     return `<tr>
         <td>
           <div class="fw-semibold">${escapeHtml(s.nodeName)}${slow}${unstable}</div>
@@ -603,8 +655,8 @@
   function renderBenchmark(r) {
     const summary = r.bottleneckNode
       ? (isEn
-        ? `One small change: about <strong>${fmt.ms(r.estimatedMs)}</strong> of model time. Slowest node: <strong>${escapeHtml(r.bottleneckNode)}</strong>.`
-        : `Satu perubahan kecil: sekitar <strong>${fmt.ms(r.estimatedMs)}</strong> waktu model. Node paling lambat: <strong>${escapeHtml(r.bottleneckNode)}</strong>.`)
+        ? `One small change: about <strong>${fmt.ms(r.estimatedMs)}</strong> of model time. Largest estimated share: <strong>${escapeHtml(r.bottleneckNode)}</strong>.`
+        : `Satu perubahan kecil: sekitar <strong>${fmt.ms(r.estimatedMs)}</strong> waktu model. Porsi perkiraan terbesar: <strong>${escapeHtml(r.bottleneckNode)}</strong>.`)
       : t('Tidak ada node yang berhasil diukur.', 'No node could be measured.');
     const table = r.stages.length ? `<div class="table-responsive">
         <table class="table table-sm align-middle">
@@ -625,7 +677,8 @@
   }
 
   async function runBenchmark() {
-    el('btnBenchmark').disabled = true;
+    el('plannerBenchmarkPane').hidden = true;
+    el('syntheticBenchmarkPane').hidden = false;
     el('btnBenchmarkAgain').disabled = true;
     el('benchmarkResult').innerHTML = `<div class="d-flex align-items-center gap-2 text-secondary"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ${t('Mengukur node, bisa sampai beberapa menit kalau modelnya lambat…', 'Measuring the nodes, this can take a few minutes when the models are slow…')}</div>`;
     try {
@@ -633,15 +686,16 @@
     } catch (error) {
       el('benchmarkResult').innerHTML = `<div class="text-danger">✕ ${escapeHtml(error.message)}</div>`;
     } finally {
-      el('btnBenchmark').disabled = false;
+      el('btnBenchmarkAgain').textContent = t('Ulangi tes sintetis', 'Run synthetic test again');
       el('btnBenchmarkAgain').disabled = false;
     }
   }
 
   el('btnBenchmark').addEventListener('click', () => {
     benchmarkModal.show();
-    runBenchmark();
+    loadPlannerBenchmark();
   });
+  el('btnPlannerBenchmark').addEventListener('click', loadPlannerBenchmark);
   el('btnBenchmarkAgain').addEventListener('click', runBenchmark);
 
   // --- Skills: suggested by the skill orchestrator, picked by the user, saved as part of the node ---

@@ -175,4 +175,53 @@ public class NodeBenchmarkTests
         Assert.Null(report.BottleneckNode);
         Assert.Contains(report.Tips, t => t.Contains("failed to answer 3 time(s)") && t.Contains("Too many requests"));
     }
+
+    [Fact]
+    public async Task Planner_history_uses_recorded_thread_times_without_calling_the_router()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await harness.AddStandardNodesAsync();
+        harness.Router.On(ScriptedAgent.Planner, harness.Router.SubmitPlan(new ThreadPlan { Summary = "Answer", Answer = "Done" }));
+        var (run, _) = await harness.RunAsync("Answer without changing files.");
+        var saved = await harness.LoadThreadAsync(run.ThreadId);
+        var calls = harness.Router.Calls.Count;
+
+        var sample = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync());
+
+        Assert.Equal(ThreadStatus.Completed, sample.Status);
+        Assert.Equal(saved.Id, sample.ThreadId);
+        Assert.Equal(saved.PlannerModel, sample.Model);
+        Assert.Equal(1, sample.Turns);
+        Assert.Equal(saved.PlannerTokens, sample.Tokens);
+        Assert.Equal(saved.PlanningMs, sample.PlanningMs);
+        Assert.Equal(saved.PlanningModelMs, sample.ModelMs);
+        Assert.Equal(saved.PlanningToolMs, sample.ToolMs);
+        Assert.Equal(saved.PlanningQueueMs, sample.QueueMs);
+        Assert.Equal(saved.TotalMs, sample.TotalMs);
+        Assert.Equal(calls, harness.Router.Calls.Count);
+    }
+
+    [Fact]
+    public async Task Planner_history_limits_results_after_excluding_unfinished_and_unmeasured_threads()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        ThreadRun Thread(int minute, ThreadStatus status = ThreadStatus.Completed, long? modelMs = 900) => new()
+        {
+            Status = status, CompletedAt = start.AddMinutes(minute), PlannerModel = "planner-model", PlanJson = "{}",
+            PlanningMs = 1_250, PlanningModelMs = modelMs, PlanningToolMs = 300, PlanningQueueMs = 25
+        };
+        var measured = Enumerable.Range(0, 12).Select(i => Thread(i, i % 2 == 0 ? ThreadStatus.Failed : ThreadStatus.Completed)).ToArray();
+        await using (var db = await harness.CreateDbAsync())
+        {
+            db.Threads.AddRange(measured);
+            db.Threads.AddRange(Thread(12, ThreadStatus.AwaitingInput), Thread(13, modelMs: null));
+            await db.SaveChangesAsync();
+        }
+
+        var samples = await harness.Benchmark.GetPlannerThreadsAsync();
+
+        Assert.Equal(measured.Reverse().Take(10).Select(t => t.Id), samples.Select(s => s.ThreadId));
+        Assert.Contains(samples, s => s.Status == ThreadStatus.Failed);
+    }
 }
