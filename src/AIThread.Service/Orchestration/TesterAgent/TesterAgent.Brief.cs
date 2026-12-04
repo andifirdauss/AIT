@@ -109,6 +109,8 @@ public sealed partial class TesterAgent
                 }
             }
             builder.Append($"Expect: {scenario.Expect}\n");
+            foreach (var expected in scenario.ExpectedBrowserResponses ?? [])
+                builder.Append($"Expected browser response: {expected.Method} {expected.Path} → {expected.Status}\n");
         }
         if (databases is { Count: > 0 })
             builder.Append("\n# Project databases (read only for you)\n").Append(Databases.DatabaseToolText.Databases(databases))

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
@@ -84,11 +85,24 @@ public class AutoTestingTests
     public async Task Ui_test_drives_the_browser_and_a_failed_scenario_is_reported()
     {
         await using var app = LocalApp.Start(_ => (200, "text/html", "<html><body>Hi</body></html>"));
-        var browser = new FakeBrowser();
+        var me = new Uri(new Uri(app.BaseUrl), "/api/auth/me").AbsoluteUri;
+        var browser = new FakeBrowser
+        {
+            Problems =
+            [
+                new("console error: boom"),
+                new("duplicate console 401", me, Status: 401, ConsoleResourceError: true),
+                new("GET /api/auth/me → 401 [fetch]", me, "fetch", "GET", 401),
+                new("GET /api/auth/me → 401 [fetch]", me + "?check=1", "fetch", "GET", 401),
+                new("GET /missing.css → 404 [stylesheet]", app.BaseUrl + "/missing.css", "stylesheet", "GET", 404)
+            ]
+        };
+        var plan = PlanWithTest(TestPlan.Ui, app.BaseUrl);
+        plan.Test!.Scenarios[0].ExpectedBrowserResponses = [new("GET", "/api/auth/me", 401)];
         await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(new FakeLauncher(browser)));
         var router = harness.Router;
         router
-            .On(ScriptedAgent.Planner, router.SubmitPlan(PlanWithTest(TestPlan.Ui, app.BaseUrl)))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(plan))
             .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."))
             .On(ScriptedAgent.Tester, call =>
             {
@@ -120,6 +134,12 @@ public class AutoTestingTests
         Assert.Equal(TestingReport.Failed, report["outcome"]!.GetValue<string>());
         Assert.Equal("Fake Browser", report["browser"]!.GetValue<string>());
         Assert.Equal("console error: boom", report["browserErrors"]![0]!.GetValue<string>());
+        Assert.Equal(["GET /api/auth/me → 401 [fetch]"], report["expectedBrowserResponses"]!.Deserialize<string[]>());
+        Assert.Equal(["console error: boom", "GET /api/auth/me → 401 [fetch]", "GET /missing.css → 404 [stylesheet]"],
+            report["browserErrors"]!.Deserialize<string[]>());
+        var timings = report["timings"]!;
+        var measured = new[] { "appReadyMs", "browserMs", "modelMs" }.Sum(key => timings[key]!.GetValue<long>());
+        Assert.InRange(measured, 0, thread.TestingMs!.Value);
 
         Assert.Contains("🟡 **Selesai sebagian**", observer.Final);
         Assert.Contains("testing: 1 gagal", observer.Final);
@@ -356,8 +376,9 @@ public class AutoTestingTests
     public async Task Each_test_account_gets_its_own_browser_profile()
     {
         await using var app = LocalApp.Start(_ => (200, "text/html", "<html>Halo</html>"));
-        var browser = new FakeBrowser();
-        var launcher = new FakeLauncher(browser);
+        var browser = new FakeBrowser { Problems = [new("console error: boom"), new("first profile error")] };
+        var secondBrowser = new FakeBrowser { Problems = [new("console error: boom"), new("second profile error")] };
+        var launcher = new FakeLauncher(browser, secondBrowser);
         await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(launcher));
         await harness.Service<IProjectService>().SetKeyAsync(harness.ProjectId, "github.com/org/greeter");
         await harness.Service<ITestAccountService>().AddAsync(harness.ProjectId, new SaveTestAccountRequest("pengaju01", "Pengaju", null, null));
@@ -380,9 +401,9 @@ public class AutoTestingTests
         Assert.EndsWith("-pengaju01", launcher.Profiles[0]);
         Assert.EndsWith("-atasan01", launcher.Profiles[1]);
         Assert.Equal(launcher.Profiles[0]![..^"pengaju01".Length], launcher.Profiles[1]![..^"atasan01".Length]);
-        // The browser problems of the window switch_user closed are kept too.
+        // Preserve distinct problems from both windows without listing their shared console error twice.
         var report = JsonNode.Parse((await harness.LoadThreadAsync(result.ThreadId)).TestingJson!)!;
-        Assert.Equal(2, report["browserErrors"]!.AsArray().Count);
+        Assert.Equal(["console error: boom", "first profile error", "second profile error"], report["browserErrors"]!.Deserialize<string[]>());
         Assert.NotEqual(TestBrowserLauncher.ProfileDirectory("msedge", launcher.Profiles[0]), TestBrowserLauncher.ProfileDirectory("msedge", null));
     }
 
@@ -1127,15 +1148,14 @@ public class AutoTestingTests
         }
     }
 
-    // Hands out the same fake browser every time and records the profile each launch asked for (null: the shared one).
-    private sealed class FakeLauncher(FakeBrowser browser) : ITestBrowserLauncher
+    private sealed class FakeLauncher(FakeBrowser browser, FakeBrowser? second = null) : ITestBrowserLauncher
     {
         public List<string?> Profiles { get; } = [];
 
         public Task<ITestBrowser> LaunchAsync(Func<string, Task> notice, CancellationToken cancellationToken, string? profile = null)
         {
             Profiles.Add(profile);
-            return Task.FromResult<ITestBrowser>(browser);
+            return Task.FromResult<ITestBrowser>(Profiles.Count == 2 && second is not null ? second : browser);
         }
     }
 
@@ -1147,7 +1167,7 @@ public class AutoTestingTests
 
         public string Name => "Fake Browser";
 
-        public IReadOnlyList<string> Problems => ["console error: boom"];
+        public IReadOnlyList<BrowserDiagnostic> Problems { get; init; } = [new("console error: boom")];
 
         public Task<string> OpenAsync(Uri url) => Act($"open {url}");
 

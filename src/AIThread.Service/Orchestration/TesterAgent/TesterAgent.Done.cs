@@ -13,7 +13,7 @@ public sealed partial class TesterAgent
             : TestingReport.Blocked;
         report.TesterModel = node.Model;
         // The windows switch_user closed first, then the one still open.
-        report.BrowserErrors = [.. run.BrowserProblems, .. run.Browser?.Problems.Select(run.Mask) ?? []];
+        if (run.Browser is { } browser) run.CollectBrowserDiagnostics(browser);
         return new TestingResult(report, tokens, ForModels(report), node);
     }
 }

@@ -35,7 +35,7 @@ public sealed partial class TesterAgent
                 TesterTools.SwitchUser => await SwitchUserAsync(args, run, recorder),
                 TesterTools.Remember => Remember(args, run, recorder),
                 PlannerTools.ListDatabases or PlannerTools.DescribeTable or PlannerTools.QueryDatabase => await DatabaseAsync(call.Name, args, run, cancellationToken),
-                _ => await BrowserAsync(call.Name, args, run, progress, cancellationToken)
+                _ => await TimedBrowserAsync(call.Name, args, run, progress, cancellationToken)
             });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

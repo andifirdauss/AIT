@@ -155,7 +155,7 @@
     if (r.build) {
       const b = r.build;
       const more = b.errorCount > b.errors.length ? (isEn ? `\n… ${b.errorCount - b.errors.length} more error(s)` : `\n… ${b.errorCount - b.errors.length} error lain`) : '';
-      parts.push(`<div class="small mb-1">${buildIcons[b.status] || ''} ${escapeHtml(b.headline)}</div>`
+      parts.push(`<div class="small mb-1">${buildIcons[b.status] || ''} <strong>${t('Hasil build:', 'Build result:')}</strong> ${escapeHtml(b.headline)}</div>`
         + (b.errors.length ? winFrame({ id: `build-errors-${r.round}`, title: (isEn ? `Build errors · round ${r.round}` : `Error build · putaran ${r.round}`), className: 'mb-2',
           body: `<pre class="code-block small">${escapeHtml(b.errors.join('\n') + more)}</pre>` }) : '')
         + (b.output ? winFrame({ id: `build-output-${r.round}`, title: (isEn ? `Build output · round ${r.round}` : `Output build · putaran ${r.round}`), className: 'mb-2',
@@ -164,9 +164,9 @@
     if (r.review) {
       const v = r.review;
       if (v.error) parts.push((isEn ? `<div class="small">⚠️ The reviewer gave no result: ${escapeHtml(v.error)}</div>` : `<div class="small">⚠️ Reviewer tidak memberi hasil: ${escapeHtml(v.error)}</div>`));
-      else if (!v.issues.length) parts.push(`<div class="small">✅ Reviewer: ${escapeHtml(v.summary || t('tidak ada masalah.', 'no issues.'))}</div>`);
+      else if (!v.issues.length) parts.push(`<div class="small">✅ ${t('Review kode: tidak ada temuan.', 'Code review: no findings.')}</div>`);
       else {
-        parts.push((isEn ? `<div class="small">⚠️ The reviewer found ${v.issues.length} issue(s)${v.summary ? `: ${escapeHtml(v.summary)}` : ''}</div>` : `<div class="small">⚠️ Reviewer menemukan ${v.issues.length} masalah${v.summary ? `: ${escapeHtml(v.summary)}` : ''}</div>`)
+        parts.push((isEn ? `<div class="small">⚠️ Code review: ${v.issues.length} issue(s)</div>` : `<div class="small">⚠️ Review kode: ${v.issues.length} masalah</div>`)
           + list(v.issues.map(i => `<li><span class="mono">${escapeHtml(i.file)}</span> — ${escapeHtml(i.problem)}<div class="text-secondary">${escapeHtml(i.fix)}</div></li>`)));
       }
     }
@@ -416,6 +416,15 @@
       report.steps ? (isEn ? `${fmt.number(report.steps)} steps` : `${fmt.number(report.steps)} langkah`) : null
     ].filter(Boolean).join(' · ');
     const parts = [`<div class="small text-secondary">${head}</div>`];
+    if (report.timings) {
+      const times = [
+        [t('Aplikasi siap', 'App readiness'), report.timings.appReadyMs],
+        [t('Browser (buka dan aksi)', 'Browser (launch and actions)'), report.timings.browserMs],
+        [t('Respons model Tester', 'Tester model response'), report.timings.modelMs]
+      ].filter(([, ms]) => ms != null);
+      if (times.length) parts.push(`<dl class="row small mt-2 mb-2">${times.map(([label, ms]) =>
+        `<dt class="col-sm-5 mb-0">${label}</dt><dd class="col-sm-7 mb-0">${fmt.ms(ms)}</dd>`).join('')}</dl>`);
+    }
     if (report.error) parts.push(`<div class="alert alert-warning small mt-2 mb-2">${escapeHtml(report.error)}</div>`);
     if (report.defaultDevPassword) {
       parts.push((isEn ? `<div class="small text-secondary mt-2">ℹ️ Test accounts log in with the default dev password. If the application uses another password in dev, set it in
@@ -431,7 +440,7 @@
         ${report.askedLogin ? 'Reply in the chat with <span class="mono">login &lt;username&gt; &lt;password&gt;</span>, or click' : 'Click'} <strong>🧪 Test again</strong> and fill in the username &amp; password.</div>` : `<div class="alert alert-warning small mt-2 mb-2">🔐 Tester butuh login: ${escapeHtml(report.loginNeeded)}${report.loginUrl ? ` (<span class="mono">${escapeHtml(report.loginUrl)}</span>)` : ''}.
         ${report.askedLogin ? 'Balas di chat dengan <span class="mono">login &lt;username&gt; &lt;password&gt;</span>, atau klik' : 'Klik'} <strong>🧪 Ulangi testing</strong> dan isi username &amp; password.</div>`));
     }
-    if (report.summary) parts.push(`<div class="small mt-2">${escapeHtml(report.summary)}</div>`);
+    if (report.summary) parts.push(`<div class="small mt-2">${t('Catatan Tester:', 'Tester notes:')} ${escapeHtml(report.summary)}</div>`);
     if (report.scenarios?.length) {
       parts.push(`<div class="mt-2">${list(report.scenarios.map(s =>
         `<li>${scenarioIcons[s.status] || '•'} <strong>${escapeHtml(s.title)}</strong>${s.actor ? ` <span class="mono small text-secondary">(${escapeHtml(s.actor)})</span>` : ''}${s.details && s.details !== report.error ? ` — ${escapeHtml(s.details)}` : ''}</li>`))}</div>`);
@@ -439,6 +448,10 @@
     if (report.browserErrors?.length) {
       parts.push(winFrame({ id: 'testing-browser-errors', title: (isEn ? `Browser errors (${report.browserErrors.length})` : `Error di browser (${report.browserErrors.length})`), className: 'mb-2',
         body: `<pre class="code-block small">${escapeHtml(report.browserErrors.join('\n'))}</pre>` }));
+    }
+    if (report.expectedBrowserResponses?.length) {
+      parts.push(winFrame({ id: 'testing-browser-expected', title: t('Respons browser yang diharapkan', 'Expected browser responses'), className: 'mb-2',
+        body: `<pre class="code-block small">${escapeHtml(report.expectedBrowserResponses.join('\n'))}</pre>` }));
     }
     (report.requests || []).forEach((r, i) => parts.push(winFrame({
       id: `testing-request-${i}`,

@@ -16,12 +16,12 @@ public sealed partial class VerificationStage
 
         if (review.Issues.Count == 0)
         {
-            await progress.StepAsync(Lang.T($"✅ Reviewer: {review.Summary ?? "tidak ada masalah."}", $"✅ Reviewer: {review.Summary ?? "no issues."}"), cancellationToken, hang: 3);
+            await progress.StepAsync(Lang.T("✅ Review kode: tidak ada temuan.", "✅ Code review: no findings."), cancellationToken, hang: 3);
             recorder.Log(ActivityLevel.Success, Lang.T($"Reviewer putaran {round}: disetujui. {review.Summary}", $"Reviewer round {round}: approved. {review.Summary}"));
             return;
         }
 
-        await progress.StepAsync(Lang.T($"🔎 Reviewer: {review.Issues.Count} masalah{(review.Summary is null ? string.Empty : $" — {review.Summary}")}", $"🔎 Reviewer: {review.Issues.Count} issues{(review.Summary is null ? string.Empty : $" — {review.Summary}")}"), cancellationToken, hang: 3);
+        await progress.StepAsync(Lang.T($"🔎 Review kode: {review.Issues.Count} masalah", $"🔎 Code review: {review.Issues.Count} issue(s)"), cancellationToken, hang: 3);
         foreach (var issue in review.Issues.Take(MaxErrorsInProgress))
             await progress.DetailAsync($"{issue.File} — {issue.Problem}", cancellationToken);
         recorder.Log(ActivityLevel.Warning, Lang.T($"Reviewer putaran {round}: {review.Issues.Count} masalah. {review.Summary}", $"Reviewer round {round}: {review.Issues.Count} issues. {review.Summary}"));

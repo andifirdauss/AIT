@@ -75,6 +75,8 @@ public sealed class TestingReport
 
     // Console errors and failed requests the browser saw during the run.
     public List<string> BrowserErrors { get; set; } = [];
+    public List<string>? ExpectedBrowserResponses { get; set; }
+    public TestingTimings? Timings { get; set; }
 
     // The command AIT started the app with because it was not running (stopped again after the test).
     public string? AppStarted { get; set; }
@@ -140,6 +142,20 @@ public sealed class TestingReport
         if (Outcome == Skipped && Summary is not null) parts.Add(Summary);
         if (LoginNeeded is not null) parts.Add($"needs a login: {LoginNeeded}");
         return string.Join("; ", parts);
+    }
+}
+
+public sealed class TestingTimings
+{
+    public long? AppReadyMs { get; set; }
+    public long? BrowserMs { get; set; }
+    public long? ModelMs { get; set; }
+
+    public void Add(TestingTimings other)
+    {
+        if (other.AppReadyMs is { } app) AppReadyMs = (AppReadyMs ?? 0) + app;
+        if (other.BrowserMs is { } browser) BrowserMs = (BrowserMs ?? 0) + browser;
+        if (other.ModelMs is { } model) ModelMs = (ModelMs ?? 0) + model;
     }
 }
 
@@ -268,8 +284,20 @@ public sealed partial class TesterAgent(
 
         public HttpClient Http => Account is { } account && _clients.TryGetValue(account.Username, out var client) ? client : http;
 
-        // Problems the browsers closed by switch_user saw, for the report.
-        public List<string> BrowserProblems { get; } = [];
+        // Capture each window before switching accounts, while the current account's masking is still in scope.
+        public void CollectBrowserDiagnostics(ITestBrowser browser)
+        {
+            var diagnostics = browser.Problems;
+            foreach (var item in diagnostics)
+            {
+                if (BrowserDiagnostics.IsDuplicate(item, diagnostics)) continue;
+                var bucket = BrowserDiagnostics.IsExpected(item, Test)
+                    ? Report.ExpectedBrowserResponses ??= []
+                    : Report.BrowserErrors;
+                var text = Mask(item.Message);
+                if (bucket.Count < 50 && !bucket.Contains(text, StringComparer.Ordinal)) bucket.Add(text);
+            }
+        }
 
         // The app this run started because it was not running; stopped when the run ends.
         public RunningApp? App { get; set; }

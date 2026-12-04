@@ -19,7 +19,7 @@ public sealed partial class TesterAgent
 
         if (run.Browser is { } browser)
         {
-            run.BrowserProblems.AddRange(browser.Problems.Select(run.Mask));
+            run.CollectBrowserDiagnostics(browser);
             await browser.DisposeAsync();
             run.Browser = null;
         }

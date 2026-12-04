@@ -407,6 +407,12 @@ public static class PlanValidator
             if (scenario.Expect.Length == 0) errors.Add($"test: scenario \"{scenario.Title}\" needs \"expect\", what the tester must see when it works.");
             if (scenario.Actor is { } actor && actors is { Count: > 0 } && !actors.Contains(actor, StringComparer.OrdinalIgnoreCase))
                 errors.Add($"test: scenario \"{scenario.Title}\" has actor '{actor}', which is neither a test account nor the role of one. Use a username or a role from \"# Test accounts\": {string.Join(", ", actors.Distinct(StringComparer.OrdinalIgnoreCase))}.");
+            if (scenario.ExpectedBrowserResponses is not { Count: > 0 } responses) continue;
+            if (test.Level != TestPlan.Ui || responses.Any(response => response is null
+                || string.IsNullOrWhiteSpace(response.Method) || response.Method.Any(ch => !char.IsAsciiLetter(ch))
+                || response.Path is not { Length: > 0 } path || path[0] != '/' || path.StartsWith("//", StringComparison.Ordinal)
+                || path.Contains('#') || response.Status is < 400 or > 599))
+                errors.Add($"test: scenario \"{scenario.Title}\" expectedBrowserResponses requires UI testing, an HTTP method, an exact app-relative path and a status from 400 to 599.");
         }
     }
 

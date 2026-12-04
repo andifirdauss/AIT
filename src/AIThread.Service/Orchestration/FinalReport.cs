@@ -153,7 +153,7 @@ public static partial class FinalReport
             builder.Append("\n⚠️ ").Append(error).Append('\n');
         }
         if (!string.IsNullOrWhiteSpace(report.AppOutput)) builder.Append(Lang.T("\n**Output aplikasi**\n", "\n**Application output**\n")).Append(CodeBlock(report.AppOutput, "text"));
-        if (report.Summary is not null) builder.Append('\n').Append(OneLine(report.Summary)).Append('\n');
+        if (report.Summary is not null) builder.Append(Lang.T("\n**Catatan Tester:** ", "\n**Tester notes:** ")).Append(OneLine(report.Summary)).Append('\n');
 
         if (report.Scenarios.Count > 0)
         {
@@ -174,6 +174,11 @@ public static partial class FinalReport
             builder.Append(Lang.T("\n**Error di browser**\n", "\n**Browser errors**\n"));
             foreach (var error in report.BrowserErrors.Take(MaxReportedBrowserErrors)) builder.Append("- ").Append(Code(error)).Append('\n');
             if (report.BrowserErrors.Count > MaxReportedBrowserErrors) builder.Append(Lang.T($"- … {report.BrowserErrors.Count - MaxReportedBrowserErrors} lainnya\n", $"- … {report.BrowserErrors.Count - MaxReportedBrowserErrors} more\n"));
+        }
+        if (report.ExpectedBrowserResponses is { Count: > 0 } expected)
+        {
+            builder.Append(Lang.T("\n**Respons browser yang diharapkan**\n", "\n**Expected browser responses**\n"));
+            foreach (var response in expected.Take(MaxReportedBrowserErrors)) builder.Append("- ").Append(Code(response)).Append('\n');
         }
 
         if (report.Requests.Count > 0)

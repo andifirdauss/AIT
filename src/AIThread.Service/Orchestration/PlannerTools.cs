@@ -688,6 +688,10 @@ public static partial class PlannerTools
                   "target": { "type": "string", "description": "Page path or endpoint the scenario starts at, e.g. \"/User\" or \"POST /api/users\"." },
                   "steps": { "type": "array", "items": { "type": "string" }, "description": "What to do, with the exact element ids, field values and request bodies from the contract." },
                   "expect": { "type": "string", "description": "What must be seen when it works: text, value, status code, response field." },
+                  "expectedBrowserResponses": {
+                    "type": "array", "description": "UI only. Exact non-success browser responses intentionally expected by this scenario, e.g. GET /api/auth/me 401 on an anonymous page. Do not list unexpected failures.",
+                    "items": { "type": "object", "properties": { "method": { "type": "string" }, "path": { "type": "string", "description": "Exact app-relative path, including query when required." }, "status": { "type": "integer", "minimum": 400, "maximum": 599 } }, "required": ["method", "path", "status"] }
+                  },
                   "actor": { "type": "string", "description": "Who does the scenario: a username or a role from \"# Test accounts\" (an approver, the requester). Leave out when any login will do." }
                 },
                 "required": ["title", "steps", "expect"]

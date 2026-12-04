@@ -629,13 +629,22 @@ Test itu masuk katalog, jadi ikut menjaga regresi di thread berikutnya. Tanpa ka
 | `ask_login(reason, loginUrl?)` | — | Hanya untuk thread dari chat (Claude Code/Codex/…, ada id sesi). Menghentikan testing untuk meminta login ke developer — lihat [Login](#login). |
 
    Setiap aksi browser dijawab dengan URL, judul, kejadian sejak aksi sebelumnya — error console, error JavaScript yang
-   tidak tertangkap, request halaman (`xhr`/`fetch`/dokumen) yang 4xx/5xx atau gagal, dialog (`alert`/`confirm`
-   otomatis diterima) — lalu snapshot (maks 12.000 karakter). Aksi dijalankan pelan (250 ms per langkah) agar bisa
+   tidak tertangkap, request 4xx/5xx atau gagal (termasuk stylesheet, script, dan gambar), serta dialog (`alert`/`confirm`
+   otomatis diterima) — lalu snapshot (maks 12.000 karakter). Request dicatat dengan path dan jenis resource. Aksi dijalankan pelan (250 ms per langkah) agar bisa
    diikuti mata, dengan timeout 10 detik; elemen yang tidak ditemukan dilaporkan ke tester bersama snapshot terbaru. Tab
    baru atau popup otomatis diikuti. Beberapa tool dalam satu giliran dijalankan berurutan.
 4. **Progres** di CLI: fase `🧪 Testing · UI · http://localhost:5000 · model`, satu baris per tool (mis.
    `browser_fill  Deskripsi ← "AIT test"`), dan untuk `http_request` status, durasi, content type, serta 8 baris pertama
    body respons di bawahnya.
+
+Hasil build dan unit test berasal dari runner AIT, bukan dari komentar Reviewer atau Tester. Detail thread mencatat
+waktu cek dan startup aplikasi, waktu membuka/mengoperasikan browser, serta waktu respons model Tester (di luar antrean).
+Total Testing juga mencakup persiapan, tool lain, dan penutupan.
+
+Laporan browser menggabungkan pesan console bila request dan status yang sama sudah tercatat. Respons hanya ditandai
+*diharapkan* bila setiap skenario dalam run mencantumkan `expectedBrowserResponses` dengan `method`, `path` (termasuk
+query bila ada), serta `status` yang cocok persis pada origin aplikasi. Contoh: `GET /api/auth/me` dengan status `401`
+untuk halaman anonim. Status yang tidak cocok tetap tampil di diagnostik browser.
 
 ### Endpoint dari kode
 

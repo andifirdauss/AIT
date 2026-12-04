@@ -20,8 +20,8 @@ public sealed class PlaywrightTestBrowser : ITestBrowser
     private readonly IPlaywright _playwright;
     private readonly IBrowserContext _context;
     private readonly Action _release;
-    private readonly List<string> _events = [];
-    private readonly List<string> _problems = [];
+    private readonly List<(string Text, BrowserDiagnostic? Diagnostic)> _events = [];
+    private readonly List<BrowserDiagnostic> _problems = [];
     private IPage _page;
     private int _disposed;
 
@@ -36,7 +36,7 @@ public sealed class PlaywrightTestBrowser : ITestBrowser
 
     public string Name { get; }
 
-    public IReadOnlyList<string> Problems
+    public IReadOnlyList<BrowserDiagnostic> Problems
     {
         get
         {
@@ -179,16 +179,19 @@ public sealed class PlaywrightTestBrowser : ITestBrowser
         builder.Append("URL: ").Append(_page.Url).Append('\n');
         if (title.Length > 0) builder.Append("Title: ").Append(title).Append('\n');
 
-        string[] events;
+        (string Text, BrowserDiagnostic? Diagnostic)[] events;
+        BrowserDiagnostic[] problems;
         lock (_events)
         {
             events = _events.ToArray();
+            problems = _problems.ToArray();
             _events.Clear();
         }
         if (events.Length > 0)
         {
             builder.Append("Since the last action:\n");
-            foreach (var line in events) builder.Append("- ").Append(line).Append('\n');
+            foreach (var (text, diagnostic) in events)
+                if (diagnostic is null || !BrowserDiagnostics.IsDuplicate(diagnostic, problems)) builder.Append("- ").Append(text).Append('\n');
         }
 
         if (snapshot.Length > MaxSnapshotChars)
@@ -201,28 +204,45 @@ public sealed class PlaywrightTestBrowser : ITestBrowser
     {
         Watch(opened);
         _page = opened;
-        Record($"a new tab opened ({opened.Url}); actions now go to it", problem: false);
+        Record($"a new tab opened ({opened.Url}); actions now go to it");
     }
 
     private void Watch(IPage page)
     {
         page.Console += (_, message) =>
         {
-            if (message.Type == "error") Record($"console error: {Clip(message.Text)}", problem: true);
+            if (message.Type != "error") return;
+            var text = Clip(message.Text);
+            var location = message.Location;
+            var column = location.LastIndexOf(':');
+            var line = column > 0 ? location.LastIndexOf(':', column - 1) : -1;
+            var url = line > 0 && Uri.TryCreate(location[..line], UriKind.Absolute, out var source) ? source.AbsoluteUri : null;
+            const string resourcePrefix = "Failed to load resource: the server responded with a status of ";
+            var resourceError = text.StartsWith(resourcePrefix, StringComparison.Ordinal);
+            int? status = resourceError && text.Length >= resourcePrefix.Length + 3 && int.TryParse(text.AsSpan(resourcePrefix.Length, 3), out var code) ? code : null;
+            var detail = $"console error{(url is null ? "" : $" ({PathOf(url)})")}: {text}";
+            Record(detail, new BrowserDiagnostic(detail, url, Status: status, ConsoleResourceError: resourceError));
         };
-        page.PageError += (_, error) => Record($"uncaught error: {Clip(error)}", problem: true);
+        page.PageError += (_, error) =>
+        {
+            var text = $"uncaught error: {Clip(error)}";
+            Record(text, new BrowserDiagnostic(text));
+        };
         page.Response += (_, response) =>
         {
-            if (response.Status >= 400 && IsPageRequest(response.Request))
-                Record($"{response.Request.Method} {PathOf(response.Url)} → {response.Status}", problem: true);
+            if (response.Status < 400) return;
+            var request = response.Request;
+            var text = $"{request.Method} {PathOf(response.Url)} → {response.Status} [{request.ResourceType}]";
+            Record(text, new BrowserDiagnostic(text, response.Url, request.ResourceType, request.Method, response.Status));
         };
         page.RequestFailed += (_, request) =>
         {
-            if (IsPageRequest(request)) Record($"{request.Method} {PathOf(request.Url)} failed: {request.Failure}", problem: true);
+            var text = $"{request.Method} {PathOf(request.Url)} failed: {request.Failure} [{request.ResourceType}]";
+            Record(text, new BrowserDiagnostic(text, request.Url, request.ResourceType, request.Method));
         };
         page.Dialog += async (_, dialog) =>
         {
-            Record($"{dialog.Type} dialog \"{Clip(dialog.Message)}\" — accepted", problem: false);
+            Record($"{dialog.Type} dialog \"{Clip(dialog.Message)}\" — accepted");
             try
             {
                 await dialog.AcceptAsync();
@@ -238,19 +258,18 @@ public sealed class PlaywrightTestBrowser : ITestBrowser
         };
     }
 
-    // The page's own calls and navigations; images, styles and scripts are left out.
-    private static bool IsPageRequest(IRequest request) => request.ResourceType is "xhr" or "fetch" or "document";
-
-    private void Record(string line, bool problem)
+    private void Record(string line, BrowserDiagnostic? problem = null)
     {
         lock (_events)
         {
-            _events.Add(line);
-            if (problem && _problems.Count < MaxProblems && !_problems.Contains(line)) _problems.Add(line);
+            _events.Add((line, problem));
+            if (problem is not null && _problems.Count < MaxProblems && !_problems.Contains(problem)) _problems.Add(problem);
         }
     }
 
-    private static string PathOf(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.PathAndQuery : url;
+    private static string PathOf(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+        ? (uri.IsLoopback ? uri.AbsolutePath : uri.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath)
+        : "(unknown resource)";
 
     private static string Clip(string text)
     {

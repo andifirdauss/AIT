@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -22,6 +23,7 @@ public sealed partial class TesterAgent
         using var http = CreateClient();
         foreach (var (name, value) in input.Values ?? new Dictionary<string, string>()) report.Values[name] = value;
         using var run = new TestRun(input, report, http, secrets);
+        var timings = report.Timings = new TestingTimings();
         run.Accounts = await AccountsAsync(input.Project, cancellationToken);
         run.Routes = await RoutesAsync(input.Project, cancellationToken);
         run.Databases = await DatabasesAsync(input.Project, cancellationToken);
@@ -29,8 +31,12 @@ public sealed partial class TesterAgent
         {
             // An app that is not running is started first; one that still does not answer fails every scenario the same
             // way, with no model call for that.
-            if (await ProbeAsync(http, test.BaseUrl!, cancellationToken) is { } reason
-                && await StartAppAsync(run, reason, recorder, progress, cancellationToken) is { } unreachable)
+            var readyAt = Stopwatch.GetTimestamp();
+            var unreachable = await ProbeAsync(http, test.BaseUrl!, cancellationToken) is { } reason
+                ? await StartAppAsync(run, reason, recorder, progress, cancellationToken)
+                : null;
+            timings.AppReadyMs = (long)Stopwatch.GetElapsedTime(readyAt).TotalMilliseconds;
+            if (unreachable is not null)
             {
                 report.Error = unreachable;
                 foreach (var scenario in report.Scenarios) scenario.Details = unreachable;
@@ -84,6 +90,8 @@ public sealed partial class TesterAgent
             var result = reply.Result;
             tokens += result.TotalTokens;
             run.Report.Steps = step;
+            var timings = run.Report.Timings!;
+            timings.ModelMs = (timings.ModelMs ?? 0) + (long)reply.Elapsed.TotalMilliseconds;
 
             if (result.ToolCalls.FirstOrDefault(c => c.Name == TesterTools.ReportTest) is { } verdict)
             {

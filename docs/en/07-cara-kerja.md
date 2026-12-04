@@ -641,14 +641,23 @@ That test joins the catalog, so it keeps guarding against regressions in later t
 | `ask_login(reason, loginUrl?)` | — | Only for threads from a chat (Claude Code/Codex/…, with a session id). Stops the testing to ask the developer for a login — see [Login](#login). |
 
    Every browser action is answered with the URL, the title, what happened since the previous action — console errors,
-   uncaught JavaScript errors, page requests (`xhr`/`fetch`/document) that returned 4xx/5xx or failed, dialogs
-   (`alert`/`confirm` are accepted automatically) — then a snapshot (at most 12,000 characters). Actions run slowly
+   uncaught JavaScript errors, requests that returned 4xx/5xx or failed (including scripts, stylesheets, and images), and
+   dialogs (`alert`/`confirm` are accepted automatically) — then a snapshot (at most 12,000 characters). Requests include the path and resource type. Actions run slowly
    (250 ms per step) so they can be followed by eye, with a 10-second timeout; an element that is not found is reported to
    the tester with the latest snapshot. New tabs or popups are followed automatically. Several tools in one turn run in
    order.
 4. **Progress** in the CLI: the phase `🧪 Testing · UI · http://localhost:5000 · model`, one line per tool (e.g.
    `browser_fill  Description ← "AIT test"`), and for `http_request` the status, duration, content type and the first
    8 lines of the response body below it.
+
+Build and unit test results come from AIT's runners, not Reviewer or Tester commentary. Thread details record time
+to probe or start the app, time to launch and use the browser, and Tester model response time (excluding queueing).
+The Testing total also includes setup, other tools, and cleanup.
+
+The browser report merges a console message when the same request and status have already been recorded. A response
+is marked *expected* only when every scenario in the run declares `expectedBrowserResponses` with the exact `method`,
+`path` (including the query when present), and `status` on the app origin. For example, `GET /api/auth/me` returning
+`401` on an anonymous page. Nonmatching statuses remain in browser diagnostics.
 
 ### Endpoints from the code
 

@@ -7,6 +7,9 @@ public sealed record TestElement(string Name, string? Ref, string? Selector)
     public override string ToString() => Name;
 }
 
+public sealed record BrowserDiagnostic(string Message, string? Url = null, string? ResourceType = null,
+    string? Method = null, int? Status = null, bool ConsoleResourceError = false);
+
 // One visible browser window for one testing run (ITestBrowserLauncher). Every action answers with the page as the
 // tester model reads it: what happened, URL, title, the console errors, failed requests and dialogs since the last
 // action, and an accessibility snapshot whose refs the next action can use. Failures are part of that answer, never
@@ -17,7 +20,7 @@ public interface ITestBrowser : IAsyncDisposable
     string Name { get; }
 
     // Console errors and failed requests seen during the whole run, for the report.
-    IReadOnlyList<string> Problems { get; }
+    IReadOnlyList<BrowserDiagnostic> Problems { get; }
 
     Task<string> OpenAsync(Uri url);
 

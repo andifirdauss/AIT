@@ -74,7 +74,13 @@ public sealed partial class ThreadOrchestrator
                 outcome.Actor ??= username;
                 combined.Scenarios.Add(outcome);
                 combined.Requests.AddRange(run.Requests.Take(Math.Max(0, 30 - combined.Requests.Count)));
-                combined.BrowserErrors.AddRange(run.BrowserErrors);
+                combined.BrowserErrors.AddRange(run.BrowserErrors.Where(message => !combined.BrowserErrors.Contains(message, StringComparer.Ordinal)));
+                if (run.ExpectedBrowserResponses is { Count: > 0 } expected)
+                {
+                    var existing = combined.ExpectedBrowserResponses ??= [];
+                    existing.AddRange(expected.Where(message => !existing.Contains(message, StringComparer.Ordinal)));
+                }
+                if (run.Timings is { } timings) (combined.Timings ??= new()).Add(timings);
                 foreach (var account in run.Accounts.Where(a => !combined.Accounts.Contains(a, StringComparer.OrdinalIgnoreCase))) combined.Accounts.Add(account);
                 combined.DefaultDevPassword |= run.DefaultDevPassword;
                 combined.Browser ??= run.Browser;
