@@ -98,7 +98,7 @@ public class ApprovalPatternTests
         var request = new ApprovalRequest(withPattern.Items!, "Install a package.");
         Assert.Equal("npm install *", Assert.Single(withPattern.Items!).Pattern);
         Assert.True(request.AllowPattern);
-        Assert.Contains("4. **Always allow the pattern** `npm install *`", request.ToText());
+        Assert.Contains("- **4. Always allow the pattern** `npm install *`", request.ToText());
         Assert.True(request.ToDto(false).AllowPattern);
 
         var chained = CommandPolicy.Classify("npm install axios && npm test", scope, workspace.Root);

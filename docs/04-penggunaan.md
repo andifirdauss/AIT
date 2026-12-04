@@ -390,6 +390,8 @@ Balasannya berupa kartu bernomor, dijawab di CLI (atau Telegram) maupun lewat to
 5. Izinkan semua perintah di project ini — hanya untuk izin perintah
 ```
 
+Nomor pilihan tetap sama meski sebagian opsi tidak ditampilkan. Misalnya, tanpa izin pola, izin semua perintah tetap `5`.
+
 Balas `1`/`sekali`/`allow once`, `2`/`selalu`/`always`, atau `3`/`tolak`/`deny`. Balasan lain dianggap tolak dan
 diteruskan ke planner sebagai instruksi. Izin **selalu** disimpan per mesin + project + target dan bisa dicabut di
 Project > Detail → **Izin AIT**. Push ke `main`/`master`/`production`/`release/*` selalu ditanyakan (tanpa opsi

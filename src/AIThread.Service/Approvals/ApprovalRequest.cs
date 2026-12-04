@@ -36,23 +36,24 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
             builder.Append('\n');
         }
 
-        builder.Append('\n').Append(Lang.T("1. **Izinkan sekali** — hanya untuk aksi ini\n", "1. **Allow once** — for this action only\n"));
+        // Keep reply codes inside unordered items: Markdown otherwise renumbers options when one is omitted.
+        builder.Append('\n').Append(Lang.T("- **1. Izinkan sekali** — hanya untuk aksi ini\n", "- **1. Allow once** — for this action only\n"));
         if (AllowRehearse)
-            builder.Append(Lang.T("6. **Latihan lokal dulu** (disarankan) — tabel disalin ke SQLite di komputer ini dan perubahan dicoba di sana; AIT bertanya lagi sesudahnya\n",
-                "6. **Rehearse locally first** (suggested) — the table is copied to SQLite on this computer and the change is tried there; AIT asks again afterwards\n"));
+            builder.Append(Lang.T("- **6. Latihan lokal dulu** (disarankan) — tabel disalin ke SQLite di komputer ini dan perubahan dicoba di sana; AIT bertanya lagi sesudahnya\n",
+                "- **6. Rehearse locally first** (suggested) — the table is copied to SQLite on this computer and the change is tried there; AIT asks again afterwards\n"));
         if (AllowAlways)
-            builder.Append(Lang.T("2. **Izinkan selalu** — disimpan di mesin ini untuk project ini (cabut di Project → Detail → Izin AIT)\n",
-                "2. **Always allow** — saved on this machine for this project (revoke in Project → Detail → AIT permissions)\n"));
-        builder.Append(Lang.T("3. **Tolak**\n", "3. **Deny**\n"));
+            builder.Append(Lang.T("- **2. Izinkan selalu** — disimpan di mesin ini untuk project ini (cabut di Project → Detail → Izin AIT)\n",
+                "- **2. Always allow** — saved on this machine for this project (revoke in Project → Detail → AIT permissions)\n"));
+        builder.Append(Lang.T("- **3. Tolak**\n", "- **3. Deny**\n"));
         if (AllowPattern)
         {
             var patterns = string.Join(", ", Items.Where(i => i.Pattern is not null).Select(i => $"`{i.Pattern}`").Distinct());
-            builder.Append(Lang.T($"4. **Izinkan selalu untuk pola** {patterns} — perintah lain yang diawali kata yang sama juga diizinkan\n",
-                $"4. **Always allow the pattern** {patterns} — other commands starting with the same words are allowed too\n"));
+            builder.Append(Lang.T($"- **4. Izinkan selalu untuk pola** {patterns} — perintah lain yang diawali kata yang sama juga diizinkan\n",
+                $"- **4. Always allow the pattern** {patterns} — other commands starting with the same words are allowed too\n"));
         }
         if (AllowAll)
-            builder.Append(Lang.T("5. **Izinkan semua perintah di project ini** — perintah apa pun tidak ditanya lagi, termasuk hapus/push/publish (file kredensial tetap ditolak)\n",
-                "5. **Allow all commands in this project** — no command is asked again, deleting/pushing/publishing included (credential files stay refused)\n"));
+            builder.Append(Lang.T("- **5. Izinkan semua perintah di project ini** — perintah apa pun tidak ditanya lagi, termasuk hapus/push/publish (file kredensial tetap ditolak)\n",
+                "- **5. Allow all commands in this project** — no command is asked again, deleting/pushing/publishing included (credential files stay refused)\n"));
         builder.Append(Lang.T("\nBalas dengan nomor pilihan.", "\nReply with the option number."));
         return builder.ToString();
     }

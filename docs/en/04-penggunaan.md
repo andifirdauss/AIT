@@ -396,6 +396,8 @@ The reply is a numbered card, answered in the CLI (or Telegram) or with the butt
 5. Allow all commands in this project — command permissions only
 ```
 
+Reply numbers stay the same when some options are unavailable. For example, without a pattern option, allow all commands is still `5`.
+
 Reply `1`/`once`/`allow once`, `2`/`always`, or `3`/`deny` (Indonesian words work too). Any other reply counts as a
 denial and reaches the planner as an instruction. **Always** permissions are kept per machine + project + target and
 can be revoked in Project > Detail → **AIT permissions**. A push to `main`/`master`/`production`/`release/*` is

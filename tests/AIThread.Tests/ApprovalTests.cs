@@ -5,6 +5,7 @@ using AIThread.Service.Approvals;
 using AIThread.Service.Git;
 using AIThread.Service.Workspace;
 using AIThread.Service.Workspace.Commands;
+using Markdig;
 
 namespace AIThread.Tests;
 
@@ -52,11 +53,25 @@ public class ApprovalTests : IDisposable
 
         var request = new ApprovalRequest([new ApprovalItem(ApprovalKind.Command, command)], "Search.");
         Assert.False(request.AllowAlways);
-        Assert.DoesNotContain("2. **Always allow**", request.ToText());
+        Assert.DoesNotContain("<strong>2. Always allow</strong>", Markdown.ToHtml(request.ToText()));
         Assert.True(new ApprovalRequest([new ApprovalItem(ApprovalKind.Command, "git status")], "x").AllowAlways);
         // "Allow all commands" still fits: it saves "*", not the command.
         Assert.True(request.AllowAll);
-        Assert.Contains("5. **Allow all commands in this project**", request.ToText());
+        Assert.Contains("<strong>5. Allow all commands in this project</strong>", Markdown.ToHtml(request.ToText()));
+    }
+
+    [Theory]
+    [InlineData("id", "Izinkan semua perintah di project ini")]
+    [InlineData("en", "Allow all commands in this project")]
+    public void A_command_without_a_pattern_displays_the_allow_all_reply_code(string language, string label)
+    {
+        using var _ = Lang.Use(language);
+        var request = new ApprovalRequest([new(ApprovalKind.Command, "iisexpress /site:Local")], "Start locally.");
+
+        var html = Markdown.ToHtml(request.ToText());
+
+        Assert.DoesNotContain("<ol", html);
+        Assert.Contains($"<strong>5. {label}</strong>", html);
     }
 
     [Fact]
@@ -88,7 +103,7 @@ public class ApprovalTests : IDisposable
         Assert.Contains("Always allow", new ApprovalRequest([item], "why").ToText());
         var protectedPush = new ApprovalRequest([item], "why", AllowAlways: false).ToText();
         Assert.DoesNotContain("Always allow", protectedPush);
-        Assert.Contains("3. **Deny**", protectedPush);
+        Assert.Contains("<strong>3. Deny</strong>", Markdown.ToHtml(protectedPush));
     }
 
     [Theory]
