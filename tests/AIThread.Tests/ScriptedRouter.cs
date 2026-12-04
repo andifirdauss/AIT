@@ -34,6 +34,8 @@ public enum ScriptedAgent
 // Messages is a snapshot: the agents keep appending to the array they sent. ToolNames: the tools offered in the call.
 public sealed record RouterCall(ScriptedAgent Agent, string Model, JsonArray Messages, IReadOnlyList<string>? ToolNames = null)
 {
+    public JsonArray? Tools { get; init; }
+
     public string System => Messages[0]?["content"]?.GetValue<string>() ?? string.Empty;
 
     public string LastUser => Messages.OfType<JsonObject>().Last(m => m["role"]?.GetValue<string>() == "user")["content"]!.ToString();
@@ -75,7 +77,10 @@ public sealed class ScriptedRouter : INineRouterService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var call = new RouterCall(Identify(request), request.Model, (JsonArray)request.Messages.DeepClone(),
-            request.Tools?.Select(t => t?["function"]?["name"]?.GetValue<string>() ?? string.Empty).ToList());
+            request.Tools?.Select(t => t?["function"]?["name"]?.GetValue<string>() ?? string.Empty).ToList())
+        {
+            Tools = (JsonArray?)request.Tools?.DeepClone()
+        };
         _calls.Enqueue(call);
 
         var reply = NextReply(call)

@@ -22,7 +22,7 @@ public sealed partial class PlannerAgent
 
         // The same tool list on every step: changing it invalidates the provider's prompt cache for the whole
         // conversation. Only a planner that ignored the "submit now" message gets a submit-only extra step.
-        var canPublish = CanPublish(input, run);
+        var canPublish = CanPublish(input, run, recorder.Thread.Prompt);
         var allTools = PlannerTools.All(run.CanBuild, input.CanAsk, run.Groups, input.AutoTesting, run.CanGit, input.UnitTests is not null,
             canRunTests: input.UnitTests is { Suites.Count: > 0 }, canCommand: input.Settings.CommandToolEnabled, canPublish: canPublish, canFetch: input.Settings.WebFetchEnabled,
             databases: input.Databases is { Count: > 0 }, canChangeDatabase: input.Databases?.Any(d => d.AllowWrites) == true, directRead: run.DirectRead,
@@ -108,7 +108,7 @@ public sealed partial class PlannerAgent
             var badge = ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed);
             // The turn's tools run in parallel, so the turn takes as long as its slowest tool (often one investigate).
             var toolClock = Stopwatch.StartNew();
-            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, input, run, tools, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
+            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, input, run, canPublish, tools, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
             run.ToolTime += toolClock.Elapsed;
             LogStep(recorder, run, step, reply, result.ToolCalls, toolClock.Elapsed);
 

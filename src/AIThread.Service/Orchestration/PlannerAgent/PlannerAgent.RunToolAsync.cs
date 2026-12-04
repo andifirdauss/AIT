@@ -9,6 +9,7 @@ public sealed partial class PlannerAgent
         ToolCall call,
         PlannerInput input,
         PlannerRun run,
+        bool canPublish,
         WorkspaceTools tools,
         ThreadRecorder recorder,
         ClientProgress progress,
@@ -36,7 +37,7 @@ public sealed partial class PlannerAgent
         {
             PlannerTools.Investigate => await InvestigateAsync(args, input, run, tools, recorder, progress, badge, cancellationToken),
             PlannerTools.AskUser => AskUser(args, input, run),
-            PlannerTools.SubmitPlan => await SubmitPlanAsync(call.Arguments, input, CanPublish(input, run), recorder, cancellationToken),
+            PlannerTools.SubmitPlan => await SubmitPlanAsync(call.Arguments, input, canPublish, recorder, cancellationToken),
             PlannerTools.CommitTasks => await CommitTasksAsync(call.Arguments, input, recorder, progress, cancellationToken),
             _ => await runner.RunAsync(call.Name, args, input, tools, run.MemoriesRead, string.Empty, recorder, progress, cancellationToken)
         };

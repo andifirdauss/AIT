@@ -420,6 +420,8 @@ menyebut file kredensial selalu ditolak, dan outputnya disamarkan seperti isi fi
 perubahan ini"* setelah beberapa thread). AIT meng-commit hanya file yang ditulis thread setelah verifikasi lulus
 (setidaknya satu pemeriksaan membuktikan kelulusan), dengan pesan gaya repository, lalu push ke upstream branch (atau `origin`) tanpa
 `--force`. Bila verifikasi gagal atau crash, commit/push tidak ditawarkan, termasuk saat diminta lagi lewat giliran chat.
+Planner hanya mendapat opsi publish bila prompt awal thread meminta tindakan Git tersebut secara eksplisit. Riwayat
+chat dan balasan izin tidak mengaktifkannya; permintaan untuk menjalankan atau mengecek aplikasi lokal tidak perlu publish.
 
 **Branch & pull request.** Minta *"buat branch `feature/x`"* atau *"buka PR"* bersama commit/push. AIT membuat branch
 baru dari branch aktif (`git switch -c`; branch yang sudah ada tidak dipakai ulang dan perubahan yang belum di-commit ikut

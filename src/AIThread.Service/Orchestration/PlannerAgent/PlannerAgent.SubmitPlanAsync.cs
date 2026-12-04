@@ -8,7 +8,7 @@ public sealed partial class PlannerAgent
 {
     // A valid plan is accepted, unless it changes files outside the project root in folders the developer has not
     // allowed for good: then the thread pauses with an approval request holding the plan (ResumeApprovalAsync).
-    // canPublish: commit/push is on and the project is a git repository; otherwise a publish section is dropped.
+    // A publish section is ignored unless the request opted in and Git publishing is available.
     private async Task<PlannerToolOutcome> SubmitPlanAsync(string arguments, PlannerInput input, bool canPublish, ThreadRecorder recorder, CancellationToken cancellationToken)
     {
         if (!ThreadPlan.TryParse(arguments, out var submitted, out var parseError) || submitted is null)

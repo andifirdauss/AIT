@@ -118,6 +118,8 @@ public class ApprovalOrchestrationTests
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan jadi Halo."));
 
         var (first, firstObserver) = await harness.RunAsync("Ganti sapaan jadi Halo lalu commit", ThreadSource.ClaudeCode, "session-pub");
+        Assert.Contains(router.CallsTo(ScriptedAgent.Planner)[0].Tools!, tool =>
+            tool?["function"]?["parameters"]?["properties"]?["publish"] is not null);
 
         Assert.Equal(ThreadStatus.Completed, first.Status);
         Assert.Contains("Izinkan sekali", firstObserver.Final);
@@ -199,6 +201,35 @@ public class ApprovalOrchestrationTests
         var (_, observer) = await harness.RunAsync("1", ThreadSource.ClaudeCode, session);
         Assert.Contains("Commit/push tidak dijalankan: verifikasi thread", observer.Final);
         Assert.Equal("init", Git(harness.Project.Root, "log", "-1", "--format=%s"));
+    }
+
+    [Theory]
+    [InlineData("Bisa jalankan projectnya", false)]
+    [InlineData("Run the app without committing or opening a PR", true)]
+    public async Task Local_checks_finish_after_approval_even_if_the_model_invents_a_pull_request(string prompt, bool plainJson)
+    {
+        const string session = "session-local-check";
+        await using var harness = await CreateAsync();
+        InitPublishRepo(harness.Project.Root);
+        var router = harness.Router;
+        var plan = new ThreadPlan
+        {
+            Summary = "Local check complete.", Answer = "Git is available.", Publish = new PlanPublish { PullRequest = new() }
+        };
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.RunCommand,
+                new { command = "git --version && git --version", reason = "Check the local runtime" }))
+            .On(ScriptedAgent.Planner, plainJson ? ScriptedRouter.Text(plan.ToJson()) : router.SubmitPlan(plan));
+
+        var (paused, _) = await harness.RunAsync(prompt, ThreadSource.ClaudeCode, session);
+        Assert.Equal(ThreadStatus.AwaitingInput, paused.Status);
+        var (resumed, observer) = await harness.RunAsync("1", ThreadSource.ClaudeCode, session);
+
+        Assert.Equal(paused.ThreadId, resumed.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, resumed.Status);
+        Assert.Contains("Git is available.", observer.Final);
+        Assert.Null(JsonNode.Parse((await harness.LoadThreadAsync(resumed.ThreadId)).PlanJson!)!["publish"]);
+        Assert.All(router.CallsTo(ScriptedAgent.Planner), call => Assert.DoesNotContain(call.Tools!, tool =>
+            tool?["function"]?["parameters"]?["properties"]?["publish"] is not null));
     }
 
     private static void InitPublishRepo(string root)

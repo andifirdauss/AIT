@@ -426,6 +426,8 @@ naming a credential file is always refused, and the output is masked like a file
 this change"* after a few threads). AIT commits only the files the thread wrote after verification passes (at least one
 check proved the change works), with a message in the repository's style, then pushes to the branch's upstream (or `origin`)
 without `--force`. When verification fails or crashes, commit/push is not offered, including when asked again in a later chat turn.
+The Planner only gets the publish option when the thread's original prompt explicitly asks for the Git action. Chat
+history and permission replies do not enable it; requests to run or check a local app do not need publishing.
 
 **Branch & pull request.** Ask to *"create branch `feature/x`"* or *"open a PR"* along with the commit/push. AIT creates
 a new branch from the current one (`git switch -c`; an existing branch is never reused and uncommitted changes move
