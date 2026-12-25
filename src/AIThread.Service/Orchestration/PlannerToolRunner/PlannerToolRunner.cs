@@ -10,6 +10,8 @@ namespace AIThread.Service.Orchestration;
 // prefix marks the progress lines of a tools node ("#1 › "); empty for the planner itself.
 public sealed partial class PlannerToolRunner(
     IMemoryService memoryService,
+    IGitEnvironmentTracker environments,
+    IBusinessEnvService environmentWiki,
     IContextKeeper contextKeeper,
     IBuildRunner buildRunner,
     ICodeMapper codeMapper,

@@ -51,9 +51,21 @@ public sealed partial class BusinessMemoryWriter
             throw new OrchestrationException(reply.FinishReason == "length"
                 ? Lang.T("jawaban model terpotong (halaman terlalu panjang untuk batas token)", "the model answer was cut off (the page is too long for the token limit)")
                 : Lang.T("model tidak menjawab JSON berisi halaman", "the model did not answer with JSON holding a page"));
+        var summary = SkillAi.Text(json?["summary"]);
+        if (threads.Any(t => t.Evidence is { NeedsConfirmation: true }))
+        {
+            // Keep the warning with the revision and its summary even if the writer ignored the evidence.
+            var language = TextLanguage.Guess([page?.Content]) ?? TextLanguage.Guess([content]) ?? TextLanguage.Ui;
+            using var scope = Lang.Use(language);
+            var qualifications = threads.Where(t => t.Evidence is { NeedsConfirmation: true })
+                .Select(t => t.Evidence!.Qualification()).Distinct();
+            var warning = Lang.T("Perlu konfirmasi: ", "Needs confirmation: ") + string.Join(" ", qualifications);
+            content = $"> **{warning}**\n\n{content}";
+            summary = warning + (summary is null ? "" : " " + summary);
+        }
         if (content.Length > BusinessPageStore.MaxContentChars) throw new OrchestrationException(Lang.T("halaman hasil model terlalu panjang", "the page from the model is too long"));
 
-        return new WriterAnswer(content, SkillAi.Text(json?["summary"]), SkillAi.Text(json?["labels"]), SkillAi.Text(json?["changeNote"]));
+        return new WriterAnswer(content, summary, SkillAi.Text(json?["labels"]), SkillAi.Text(json?["changeNote"]));
 
         Task<ChatCompletionResult> AskAsync(string input, IReadOnlyList<ImageAttachment>? attached) => router.ChatAsync(new ChatCompletionRequest
         {

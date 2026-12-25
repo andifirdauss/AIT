@@ -34,10 +34,7 @@ public sealed partial class ThreadOrchestrator
             if (TestingReport.FromJson(source.TestingJson)?.Outcome == TestingReport.Failed)
                 return Lang.T($"testing thread {label} gagal.", $"testing for thread {label} failed.");
             // Recheck evidence, not just the label: older versions could mark an empty check or locked build as passed.
-            if (verification is not { Outcome: VerificationReport.Passed, Rounds.Count: > 0 } ||
-                (verification.Rounds.LastOrDefault(r => r.Build is not null)?.Build is { Status: not "passed" }) ||
-                (verification.Rounds[^1].Review is { Error: not null }) ||
-                verification.Rounds[^1] is not ({ Build.Status: "passed" } or { Review: { Approved: true, Error: null } } or { UnitTests.Passed: > 0 }))
+            if (!ChangeEvidence.HasPassingCheck(verification))
                 return Lang.T($"thread {label} belum punya verifikasi yang lulus.", $"thread {label} does not have a passing verification.");
         }
         return null;

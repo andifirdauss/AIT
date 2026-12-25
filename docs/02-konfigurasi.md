@@ -184,6 +184,30 @@ model/tool/antrean Planner, dan waktu total thread. Waktu model mencakup menungg
 waktu tool termasuk Tools Node. Waktu menunggu jawaban pengguna tidak dihitung. Memuat riwayat tidak menjalankan
 thread atau memanggil model.
 
+Buka **Rincian per model** untuk melihat waktu penyusunan brief, jumlah pembacaan indeks long dan wiki, serta
+waktu dari awal eksekusi thread sampai sebelum Planner dipanggil. `Threads.BenchmarkJson` (migrasi `ThreadBenchmark`)
+menyimpan pengukuran sampai jawaban awal, termasuk giliran sebelum jeda, bukan pengulangan manual atau pekerjaan
+katalog di latar. Thread lama tanpa data tetap tampil tanpa rincian baru. Untuk setiap pasangan peran dan model:
+
+- Jawaban, token dan waktu jawaban hanya dihitung pada model yang menjawab; token cache bagian dari total.
+  Nama model/combo router tidak membuktikan provider di baliknya. Token bukan tagihan.
+- Antrean menjumlahkan waktu memperoleh slot node, termasuk yang paralel, bukan durasi thread. Fallback dihitung
+  di model asal; koreksi edit adalah percobaan Executor setelah hasil sebelumnya tak terbaca atau tak bisa diterapkan.
+  Putaran perbaikan dihitung terpisah saat verifikasi menjalankan tugas perbaikan.
+
+**Perbandingan perubahan setara** memakai maksimal 200 thread terukur terbaru yang sudah berakhir dengan rencana
+(termasuk rollback, bukan pembatalan). AIT hanya memasangkan konfigurasi berbeda pada project dan commit Git bersih
+yang sama, dengan sidik prompt, brief, gambar, jenis pekerjaan dan cakupan pemeriksaan yang cocok. ID kasus dan
+konfigurasi bukan teks prompt. Perubahan lokal, jeda untuk bertanya, atau konteks memory yang berbeda dapat mencegah
+perbandingan. Jenis *API + UI* adalah perkiraan dari layer `Entry` dan `UI` file rencana; edit satu file dihitung
+tersendiri. Untuk membandingkan, gunakan project uji bersih yang sama, kembalikan kode dan konteks ke kondisi awal,
+ubah konfigurasi node, lalu ulangi permintaan dan pemeriksaan yang sama. Membuka laporan tidak mengulang pekerjaan.
+
+**Lolos pertama** = perubahan yang semua tugas rencananya berhasil dan pemeriksaannya lulus tanpa putaran perbaikan,
+dibagi perubahan dengan hasil pemeriksaan yang meyakinkan. Satuan satu perubahan, bukan satu file: build atau review
+bersama tidak memberi putusan per file. Tanpa hasil dilaporkan terpisah, bukan nol persen. Perhatikan jumlah sampel,
+putaran perbaikan, antrean, waktu sampai jawaban dan token. Hasil tidak mengubah pemilihan Executor otomatis.
+
 **Jalankan tes sintetis** tetap tersedia untuk memperkirakan waktu model satu perubahan kecil tanpa menjalankan
 thread. Tiap model dan ukuran konteks dipanggil 3 kali (Planner dan Tools Node sekitar 30.000 token, node lain 6.000).
 Mediannya dikalikan perkiraan jumlah panggilan per node. Cache prompt sengaja tidak dipakai; build, test, dan antrean
@@ -223,6 +247,8 @@ Setiap node bisa diberi satu **node cadangan** di form node (opsional). Alurnya:
    rantainya diikuti terus. Setiap node paling banyak dicoba sekali per panggilan.
 4. Peralihan tercatat di aktivitas dan progres, mis. *Executor T2 `model-a` tidak tersedia (rate limit 429), beralih
    ke `model-b`…*. Kolom executor di tabel tugas menampilkan node yang benar-benar mengerjakan.
+   Slot Executor asal dilepas sebelum menunggu cadangan. Setiap panggilan koreksi mengambil slot node terakhir
+   yang menjawab. Batas paralel tiap node dan batas tugas thread tetap berlaku. Tidak ada fallback setelah delta pertama.
 
 Aturannya:
 

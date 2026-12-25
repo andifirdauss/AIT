@@ -26,6 +26,10 @@ public class NodesController(INodeService nodeService, INodeBenchmarkService ben
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PlannerBenchmarkThreadDto>>>> PlannerThreads(CancellationToken cancellationToken) =>
         ApiResponse<IReadOnlyList<PlannerBenchmarkThreadDto>>.Ok(await benchmark.GetPlannerThreadsAsync(cancellationToken));
 
+    [HttpGet("benchmark/changes")]
+    public async Task<ActionResult<ApiResponse<ChangeBenchmarkDto>>> Changes(CancellationToken cancellationToken) =>
+        ApiResponse<ChangeBenchmarkDto>.Ok(await benchmark.GetChangesAsync(cancellationToken));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ApiResponse<NodeDto>>> Get(Guid id, CancellationToken cancellationToken) =>
         await nodeService.GetAsync(id, cancellationToken) is { } node

@@ -17,6 +17,7 @@ public sealed partial class ThreadOrchestrator
         var cancellationToken = cancellation.Token;
         var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
         var total = Stopwatch.StartNew();
+        using var benchmark = new ThreadBenchmark(total, thread.BenchmarkJson);
         // The secrets masked on the way to the models of this thread, for the footer.
         using var secretTally = secrets.BeginTally();
 
@@ -44,6 +45,7 @@ public sealed partial class ThreadOrchestrator
             var executors = await nodeService.GetActiveAsync(NodeRole.Executor, cancellationToken);
             var wrapper = (await nodeService.GetActiveAsync(NodeRole.Wrapper, cancellationToken)).FirstOrDefault();
             var tester = await AutoTesterAsync(planner, recorder, cancellationToken);
+            if (prepared.Resume is null) benchmark.Configure(planner, executors, wrapper, tester, settings);
             var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
 
             // 0. The project's unit tests: missing ones come back, and the related ones run while the planner plans.
@@ -138,6 +140,7 @@ public sealed partial class ThreadOrchestrator
                 return await AwaitAnswerAsync(recorder, progress, project, request, planning, pause, unitTests, planClock, total, cancellationToken);
 
             var plan = planning.Plan!;
+            benchmark.Plan(plan);
             // The planner's dev servers served the investigation; the change and its testing need them gone (stale code, busy ports).
             StopBackgroundProcesses(recorder);
             // The developer allowed the plan's folders outside the project root (once or always).

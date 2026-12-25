@@ -52,6 +52,10 @@ public class LongMemory : BaseEntity
     public string? GitBranch { get; set; }
     public string? GitCommit { get; set; }
     public DateTime PromotedAt { get; set; } = DateTime.UtcNow;
+
+    // Only for module summaries: changes skipped below PromotedAt and any unpublished replay in progress.
+    public string? SummaryReplayJson { get; set; }
+
     public int HitCount { get; set; }
     public DateTime? LastAccessedAt { get; set; }
 }

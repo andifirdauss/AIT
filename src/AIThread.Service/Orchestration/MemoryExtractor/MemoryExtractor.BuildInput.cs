@@ -9,11 +9,12 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class MemoryExtractor
 {
     private static string BuildInput(ThreadRun thread, ThreadPlan plan, ExecutionSummary? execution, string finalText, IReadOnlyList<ChangeLogFile> changed,
-        IReadOnlyList<CodeMapHit> map, IReadOnlyList<ProjectModule> modules, IReadOnlyList<MemoryItemDto> existing, string language)
+        IReadOnlyList<CodeMapHit> map, IReadOnlyList<ProjectModule> modules, IReadOnlyList<MemoryItemDto> existing, string language, ChangeEvidence evidence)
     {
         var builder = new StringBuilder();
         // Decided by AIT, so a cheap model does not drift into another language.
         builder.Append("# Language\n").Append(language).Append("\n\n");
+        builder.Append("# AIT evidence\n").Append(evidence.ForModel()).Append("\n\n");
         builder.Append("# Developer request\n").Append(thread.Prompt).Append("\n\n");
         builder.Append("# Plan summary\n").Append(plan.Summary).Append("\n\n");
         if (plan.Contract.Count > 0)

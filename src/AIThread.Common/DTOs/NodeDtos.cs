@@ -99,4 +99,18 @@ public record PlannerBenchmarkThreadDto(
     long ModelMs,
     long ToolMs,
     long QueueMs,
-    long? TotalMs);
+    long? TotalMs,
+    ThreadBenchmarkDto? Measurement = null);
+
+// One initial run up to its answer. FirstPass is null when there was no conclusive inspection.
+public record ThreadBenchmarkDto(string Kind, string Configuration, string? CaseKey, bool? FirstPass, int FixRounds,
+    int Tasks, int Succeeded, long? AnswerMs, long? BriefMs, long? BeforePlannerMs, int LongReads, int BusinessReads,
+    IReadOnlyList<ModelUsageDto> Usage);
+
+public readonly record struct ModelUsageDto(NodeRole Role, string Model, int Replies, long Tokens, long CachedTokens, long AnswerMs,
+    long QueueMs, int Fallbacks, int Corrections);
+
+public record ChangeBenchmarkDto(int Samples, int Unmatched, IReadOnlyList<ChangeComparisonDto> Comparisons);
+public record ChangeComparisonDto(string Kind, string CaseKey, IReadOnlyList<ConfigurationResultDto> Configurations);
+public record ConfigurationResultDto(string Configuration, int PassedFirst, int Checked, int Unchecked, int FixRounds,
+    double AverageAnswerMs, IReadOnlyList<ModelUsageDto> Usage, IReadOnlyList<Guid> ThreadIds);

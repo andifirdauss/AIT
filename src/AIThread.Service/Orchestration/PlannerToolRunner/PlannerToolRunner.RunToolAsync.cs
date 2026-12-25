@@ -92,11 +92,13 @@ public sealed partial class PlannerToolRunner
                     var ids = (args["ids"] as JsonArray ?? [])
                         .Select(n => n is JsonValue v && v.TryGetValue<string>(out var s) && Guid.TryParse(s, out var g) ? g : (Guid?)null)
                         .Where(g => g is not null).Select(g => g!.Value).ToList();
+                    if (args.ContainsKey("environment"))
+                        return await ReadEnvironmentWikiAsync(input.Project.ProjectId, Str(args, "environment")?.Trim(), ids, memoriesRead, cancellationToken);
                     var memories = await memoryService.GetManyAsync(ids, cancellationToken);
                     lock (memoriesRead) memoriesRead.UnionWith(memories.Select(m => m.Id));
                     return new PlannerToolOutcome(memories.Count == 0
                         ? "No memories found for those ids."
-                        : string.Join("\n\n", memories.Select(m => $"### {m.Label} ({m.Type}, {m.Level})\n{m.Description}")), null);
+                        : string.Join("\n\n", memories.Select(m => $"### {m.Label} ({m.Type}, {m.Level}){(m.Type == AIThread.Common.Enums.MemoryType.Business ? " — working wiki, not a release record" : "")}\n{m.Description}")), null);
 
                 case PlannerTools.ReadThread:
                     return new PlannerToolOutcome(await contextKeeper.ReadThreadAsync(input.Project.ProjectId, Str(args, "id") ?? string.Empty, cancellationToken), null);

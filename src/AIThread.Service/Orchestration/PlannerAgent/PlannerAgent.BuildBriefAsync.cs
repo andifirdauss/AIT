@@ -94,19 +94,18 @@ public sealed partial class PlannerAgent
             builder.Append(outlines).Append('\n');
         }
 
-        var summary = await memoryService.GetModuleSummaryAsync(project.ProjectId, cancellationToken);
-        if (summary.Count > 0)
-        {
-            builder.Append("# Memory map (labeled memories per module: layers | kinds)\n");
-            builder.Append(PlannerToolRunner.FormatModuleMap(summary)).Append('\n');
-        }
-
         var focusModules = input.CodeMap?.Select(h => h.Module).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         // A follow-up's own words rarely match a keyword ("berlaku buat yang lainnya"): the prompt it follows joins them.
         var searchText = input.LabelsFromSession?.Prompt is { Length: > 0 } earlier
             ? request.Prompt + "\n" + PlannerToolRunner.Limit(earlier, MaxSessionPromptChars)
             : request.Prompt;
-        var relevant = await memoryService.SearchAsync(new MemorySearch(project.ProjectId, Text: searchText, Take: 20, Modules: focusModules), cancellationToken);
+        var (summary, relevant, recent) = await memoryService.GetBriefIndexAsync(
+            new MemorySearch(project.ProjectId, Text: searchText, Take: 20, Modules: focusModules), 10, cancellationToken);
+        if (summary.Count > 0)
+        {
+            builder.Append("# Memory map (labeled memories per module: layers | kinds)\n");
+            builder.Append(PlannerToolRunner.FormatModuleMap(summary)).Append('\n');
+        }
 
         // The change log of the modules the request concerns, in full: what was built, where, and which rules hold now.
         var memoryModules = (focusModules is { Count: > 0 } ? focusModules : relevant.Where(e => e.Labeled && e.Type == MemoryType.Project).Select(e => e.Module!))
@@ -124,7 +123,6 @@ public sealed partial class PlannerAgent
 
         builder.Append("# Memory index (labels only — call read_memory with ids to read the details)\n");
         var shown = moduleMemory.Select(m => m.Id).ToHashSet();
-        var recent = await memoryService.GetIndexAsync(project.ProjectId, null, 10, cancellationToken);
         var index = relevant.Concat(recent.Where(r => r.Level is MemoryLevel.Short or MemoryLevel.Business))
             .Where(e => !shown.Contains(e.Id))
             .DistinctBy(e => e.Id)

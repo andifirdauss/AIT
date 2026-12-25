@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Models;
@@ -10,9 +9,10 @@ namespace AIThread.Service.Business;
 public sealed partial class BusinessMemoryWriter
 {
     private async Task<(bool Created, int Images)> WritePageAsync(
-        string model, string author, string projectKey, string projectName, BusinessPage? page, PageTarget target,
-        IReadOnlyList<ThreadDigest> threads, CancellationToken cancellationToken)
+        string model, string author, string projectKey, string projectName, PageTarget target, CancellationToken cancellationToken)
     {
+        var page = target.Page;
+        var threads = target.Threads;
         // Another developer's AIThread may save the same page meanwhile: on a conflict, rewrite from the newer version.
         for (var attempt = 1; ; attempt++)
         {

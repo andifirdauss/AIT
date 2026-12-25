@@ -1,4 +1,3 @@
-using AIThread.Common.Entities;
 using AIThread.Common.Options;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Workspace;
@@ -9,7 +8,7 @@ namespace AIThread.Service.Orchestration;
 public sealed record ExecutorJob(
     ThreadPlan Plan,
     PlanTask Task,
-    AiNode Node,
+    NodeSlot InitialSlot,
     WorkspaceScope Scope,
     int MaxRetries,
     Func<string, Task> OnOutput,
@@ -32,7 +31,7 @@ public sealed record ExecutorAttempt(int Number, string Model, string? FinishRea
 // Cheap model, tiny scope: one file, the instruction, the contract and a few excerpts. Its SEARCH/REPLACE
 // output is applied under a per-file lock against the file's current content; failures are fed back for a retry.
 // The executor sees secrets as placeholders (SecretGuard); its edits get the values back just before they are applied.
-// The caller (ExecutionEngine) holds a concurrency slot of job.Node; a fallback node gets its own slot per call.
+// ExecutionEngine reserves the first slot. Further calls (including corrections) acquire their own.
 public sealed partial class ExecutorAgent(
     INodeCaller caller,
     IFileLockProvider fileLocks,

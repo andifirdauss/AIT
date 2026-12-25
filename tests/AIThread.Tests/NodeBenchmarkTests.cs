@@ -199,6 +199,41 @@ public class NodeBenchmarkTests
         Assert.Equal(saved.PlanningQueueMs, sample.QueueMs);
         Assert.Equal(saved.TotalMs, sample.TotalMs);
         Assert.Equal(calls, harness.Router.Calls.Count);
+        Assert.Null(sample.Measurement!.FirstPass);
+        Assert.Equal(20L, Assert.Single(sample.Measurement.Usage).Tokens);
+    }
+
+    [Fact]
+    public async Task Planner_usage_follows_each_answer_and_separates_fallback_from_edit_correction()
+    {
+        await using var harness = await ThreadOrchestratorTests.CreateAsync(addNodes: false);
+        var backup = await harness.AddNodeAsync(NodeRole.Planner, "B", isActive: false);
+        await harness.AddNodeAsync(NodeRole.Planner, "A", fallbackNodeId: backup.Id);
+        await harness.AddNodeAsync(NodeRole.Executor, "B");
+        var router = harness.Router;
+        const string path = ThreadOrchestratorTests.GreeterFile;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadFile, new { path }, tokens: 11) with { CachedTokens = 4 })
+            .On(ScriptedAgent.Planner, _ => throw new NineRouterException("Rate limit", 429))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+            {
+                Summary = "Change the greeting", Tasks = [ThreadOrchestratorTests.Step("T1", path, "Return Halo")]
+            }))
+            .OnExecutor(path, ScriptedRouter.Text("Invalid edit"))
+            .OnExecutor(path, ScriptedRouter.Edit(ThreadOrchestratorTests.HelloLine, ThreadOrchestratorTests.HalloLine, "Done"));
+
+        var (run, _) = await harness.RunAsync("Change the greeting");
+        Assert.Equal(ThreadStatus.Completed, run.Status);
+        var thread = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync());
+        var sample = thread.Measurement!;
+        var main = Assert.Single(sample.Usage, u => u.Model == "A");
+        var second = Assert.Single(sample.Usage, u => u.Model == "B" && u.Role == NodeRole.Planner);
+        var edits = Assert.Single(sample.Usage, u => u.Role == NodeRole.Executor);
+        Assert.Equal((1, 22L, 4L, 1, 0), (main.Replies, main.Tokens, main.CachedTokens, main.Fallbacks, main.Corrections));
+        Assert.Equal((1, 20L, 0), (second.Replies, second.Tokens, second.Fallbacks));
+        Assert.Equal((2, 1, 0), (edits.Replies, edits.Corrections, edits.Fallbacks));
+        Assert.Equal(thread.Tokens, main.Tokens + second.Tokens);
+        Assert.Null(sample.FirstPass);
+        Assert.Null(sample.CaseKey);
     }
 
     [Fact]
@@ -223,5 +258,6 @@ public class NodeBenchmarkTests
 
         Assert.Equal(measured.Reverse().Take(10).Select(t => t.Id), samples.Select(s => s.ThreadId));
         Assert.Contains(samples, s => s.Status == ThreadStatus.Failed);
+        Assert.All(samples, sample => Assert.Null(sample.Measurement));
     }
 }

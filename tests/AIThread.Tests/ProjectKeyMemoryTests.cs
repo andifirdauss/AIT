@@ -1,6 +1,7 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Common.Memory;
 using AIThread.Common.Options;
 using AIThread.Data.Cache;
 using AIThread.Data.Context;
@@ -10,8 +11,10 @@ using AIThread.Service.Business;
 using AIThread.Service.Implementations;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Memory;
+using AIThread.Service.Orchestration;
 using AIThread.Service.Workspace;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -44,6 +47,96 @@ public class ProjectKeyMemoryTests
         Assert.Contains(await memory.Service.GetIndexAsync(cloneB, "approval", 10), e => e.Id == saved.Id && e.Level == MemoryLevel.Long);
         var filtered = await memory.Service.QueryAsync(new MemoryQuery(null, null, cloneB, null));
         Assert.Equal(saved.Id, Assert.Single(filtered.Items).Id);
+    }
+
+    [Fact]
+    public async Task Planner_counts_a_promoting_change_once_per_module_and_prefers_the_long_copy()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        using var shortDb = new TempWorkspace();
+        using var memory = await MemoryFixture.CreateAsync(harness, shortDb);
+        const string key = "github.com/org/eep";
+        await SetKeyAsync(harness, harness.ProjectId, key);
+        var clone = await AddProjectAsync(harness, "EEP (clone B)", key);
+        var other = await AddProjectAsync(harness, "Other", "github.com/org/other");
+        var saved = await memory.Service.AddShortAsync(new SaveMemoryRequest(MemoryType.Project, harness.ProjectId,
+            "Order", MemoryKind.Change, ["Discount"], "### Customer discount", [MemoryLayer.Logic], ExtraModules: ["Invoice"]));
+
+        // Recreate the interval after the insert and before the delete without racing a worker.
+        var original = await memory.ShortStore.GetAsync(saved.Id);
+        Assert.NotNull(original);
+        Assert.True(await memory.Service.PromoteAsync(saved.Id));
+        await memory.ShortStore.SaveAsync(original);
+
+        var hit = Assert.Single(await memory.Service.GetIndexAsync(clone, "discount", 10));
+        Assert.Equal((saved.Id, MemoryLevel.Long), (hit.Id, hit.Level));
+        var summary = await memory.Service.GetModuleSummaryAsync(clone);
+        Assert.Equal(["Invoice", "Order"], summary.Select(s => s.Module));
+        Assert.All(summary, s => Assert.Equal((1, 1, 1), (s.Count, s.Kinds[MemoryKind.Change], s.Layers[MemoryLayer.Logic])));
+        var recent = Assert.Single(await memory.Service.GetModuleMemoryAsync(clone, [], 3));
+        Assert.Equal((saved.Id, MemoryLevel.Long), (recent.Id, recent.Level));
+        Assert.Equal(MemoryLevel.Long, Assert.Single(await memory.Service.GetModuleMemoryAsync(clone, ["Order"], 3)).Level);
+        Assert.Empty(await memory.Service.GetIndexAsync(other, "discount", 10));
+        Assert.Empty(await memory.Service.GetModuleSummaryAsync(other));
+    }
+
+    [Fact]
+    public async Task Planner_brief_reads_each_index_once_and_preserves_the_two_rankings_and_display_limit()
+    {
+        using var shortDb = new TempWorkspace();
+        using var redis = new RedisConnectionProvider("127.0.0.1:1", NullLogger<RedisConnectionProvider>.Instance);
+        using var shortStore = MemoryFixture.CreateShortStore(redis, shortDb);
+        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: services =>
+        {
+            services.AddSingleton(shortStore);
+            services.AddSingleton<IMemoryService, MemoryService>();
+        });
+        await harness.AddStandardNodesAsync();
+        const string key = "github.com/org/eep";
+        const string prompt = "Explain discount";
+        await SetKeyAsync(harness, harness.ProjectId, key);
+        var time = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        await using (var db = await harness.CreateDbAsync())
+        {
+            for (var i = 0; i < 22; i++)
+                db.LongMemories.Add(new LongMemory
+                {
+                    ProjectKey = key, Type = MemoryType.Project, Module = "Order", LabelVersion = MemoryLabels.CurrentVersion,
+                    Kind = i == 21 ? MemoryKind.Change : MemoryKind.Rule, Description = "### Apply discount", Keywords = "Discount",
+                    CreatedAt = time.AddMinutes(i)
+                });
+            db.BusinessPages.Add(new BusinessPage { ProjectKey = key, Module = "Order", Slug = "discount", Title = "Discount", CreatedAt = time });
+            db.BusinessPages.Add(new BusinessPage { ProjectKey = key, Module = "Stock", Slug = "stock", Title = "Stock", CreatedAt = time.AddDays(1) });
+            await db.SaveChangesAsync();
+        }
+        for (var i = 0; i < 9; i++)
+            await shortStore.SaveAsync(new ShortMemoryRecord(Guid.NewGuid(), harness.ProjectId, MemoryType.Project, "Stock", "Stock rules",
+                null, time.AddMinutes(i), key, Module: "Stock", Kind: MemoryKind.Rule, Keywords: "Stock", LabelVersion: MemoryLabels.CurrentVersion));
+
+        // Reference: the separate queries used before the planner shared the indexes.
+        var memory = harness.Service<IMemoryService>();
+        var summary = await memory.GetModuleSummaryAsync(harness.ProjectId);
+        var query = new MemorySearch(harness.ProjectId, Text: prompt, Take: 20);
+        var relevant = await memory.SearchAsync(query);
+        var recent = await memory.GetIndexAsync(harness.ProjectId, null, 10);
+        var detail = Assert.Single(await memory.GetModuleMemoryAsync(harness.ProjectId, ["Order"], 3));
+        Assert.Equal((20, 10), (relevant.Count, recent.Count));
+        var expected = relevant.Concat(recent).Where(e => e.Id != detail.Id).DistinctBy(e => e.Id).Take(25).ToList();
+        Assert.Equal(25, expected.Count);
+        Assert.Contains(expected, e => e.Level == MemoryLevel.Short);
+        Assert.Contains(expected, e => e.Module == "Stock" && e.Level == MemoryLevel.Business);
+
+        var snapshot = await memory.GetBriefIndexAsync(query, 10);
+        Assert.Equal(relevant.Select(e => e.Id), snapshot.Relevant.Select(e => e.Id));
+        Assert.Equal(recent.Select(e => e.Id), snapshot.Recent.Select(e => e.Id));
+        harness.Router.On(ScriptedAgent.Planner, harness.Router.SubmitPlan(new ThreadPlan { Summary = "Answer", Answer = "Done" }));
+        await harness.RunAsync(prompt);
+        var brief = Assert.Single(harness.Router.CallsTo(ScriptedAgent.Planner)).LastUser;
+        Assert.Contains(PlannerToolRunner.FormatModuleMap(summary), brief);
+        Assert.Contains("### Apply discount", brief);
+        Assert.Contains(PlannerToolRunner.FormatIndex(expected) + "\n", brief);
+        var measurement = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync()).Measurement!;
+        Assert.Equal((1, 1), (measurement.LongReads, measurement.BusinessReads));
     }
 
     [Fact]
@@ -95,6 +188,9 @@ public class ProjectKeyMemoryTests
         var index = await memory.Service.GetIndexAsync(harness.ProjectId, "approval", 10);
         Assert.DoesNotContain(index, e => e.Id == gone.Id);
         Assert.Contains(index, e => e.Id == kept.Id);
+        var brief = await memory.Service.GetBriefIndexAsync(new MemorySearch(harness.ProjectId, Text: "approval", Take: 20), 10);
+        Assert.Equal(kept.Id, Assert.Single(brief.Relevant).Id);
+        Assert.Equal(kept.Id, Assert.Single(brief.Recent).Id);
 
         var listed = (await memory.Service.QueryAsync(new MemoryQuery(null, null, harness.ProjectId, null))).Items;
         Assert.Equal(GitChangeState.Discarded, listed.Single(i => i.Id == gone.Id).GitState);
@@ -171,6 +267,43 @@ public class ProjectKeyMemoryTests
         var read = Assert.Single(await memory.Service.GetManyAsync([page.Id]));
         Assert.Equal("TO — Transfer Order", read.Label);
         Assert.Contains("[image: Form TO]", read.Description);
+    }
+
+    [Fact]
+    public async Task Each_brief_sees_current_memory_and_wiki_only_for_its_own_project()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        using var shortDb = new TempWorkspace();
+        using var memory = await MemoryFixture.CreateAsync(harness, shortDb);
+        const string key = "github.com/org/eep";
+        await SetKeyAsync(harness, harness.ProjectId, key);
+        var other = await AddProjectAsync(harness, "Other", "github.com/org/other");
+        var page = new BusinessPage { ProjectKey = key, Module = "Order", Slug = "approval", Title = "Approval" };
+        await using (var db = await harness.CreateDbAsync())
+        {
+            db.BusinessPages.Add(page);
+            await db.SaveChangesAsync();
+        }
+
+        var query = new MemorySearch(harness.ProjectId, Text: "approval", Take: 20);
+        var first = await memory.Service.GetBriefIndexAsync(query, 10);
+        var saved = await memory.Service.AddShortAsync(new SaveMemoryRequest(MemoryType.Project, harness.ProjectId, "Order",
+            MemoryKind.Rule, ["Approval"], "Orders need approval."));
+        Assert.True(await memory.Service.PromoteAsync(saved.Id));
+        await using (var db = await harness.CreateDbAsync())
+            await db.BusinessPages.Where(p => p.Id == page.Id).ExecuteDeleteAsync();
+
+        var second = await memory.Service.GetBriefIndexAsync(query, 10);
+        Assert.Empty(first.Summary);
+        Assert.Equal(page.Id, Assert.Single(first.Relevant).Id);
+        Assert.Equal(page.Id, Assert.Single(first.Recent).Id);
+        Assert.Equal("Order", Assert.Single(second.Summary).Module);
+        Assert.Equal(saved.Id, Assert.Single(second.Relevant).Id);
+        Assert.Equal(saved.Id, Assert.Single(second.Recent).Id);
+        var isolated = await memory.Service.GetBriefIndexAsync(query with { ProjectId = other }, 10);
+        Assert.Empty(isolated.Summary);
+        Assert.Empty(isolated.Relevant);
+        Assert.Empty(isolated.Recent);
     }
 
     [Fact]
@@ -310,12 +443,19 @@ public class ProjectKeyMemoryTests
         }
 
         public MemoryService Service { get; }
+        public IShortMemoryStore ShortStore => _short;
+
+        public static SwitchableShortMemoryStore CreateShortStore(RedisConnectionProvider redis, TempWorkspace shortDb)
+        {
+            var shortStore = new SwitchableShortMemoryStore(redis, "127.0.0.1:1", NullLoggerFactory.Instance);
+            shortStore.Configure(new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: Path.Combine(shortDb.Root, "short.db"), Options: "Pooling=False"));
+            return shortStore;
+        }
 
         public static Task<MemoryFixture> CreateAsync(OrchestrationHarness harness, TempWorkspace shortDb)
         {
             var redis = new RedisConnectionProvider("127.0.0.1:1", NullLogger<RedisConnectionProvider>.Instance);
-            var shortStore = new SwitchableShortMemoryStore(redis, "127.0.0.1:1", NullLoggerFactory.Instance);
-            shortStore.Configure(new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: Path.Combine(shortDb.Root, "short.db"), Options: "Pooling=False"));
+            var shortStore = CreateShortStore(redis, shortDb);
 
             var service = new MemoryService(
                 harness.Service<IDbContextFactory<AIThreadDbContext>>(),

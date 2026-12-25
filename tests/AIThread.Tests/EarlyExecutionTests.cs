@@ -191,6 +191,10 @@ public class EarlyExecutionTests
         var after = (await threads.GetDetailAsync(retried.ThreadId))!;
         Assert.Equal(before.TimeToFirstTaskMs, after.TimeToFirstTaskMs);
         Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
+        var initial = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync(), t => t.ThreadId == retried.ThreadId).Measurement!;
+        Assert.Equal(0, initial.Succeeded);
+        Assert.Null(initial.FirstPass);
+        Assert.Equal(1, Assert.Single(initial.Usage, u => u.Role == NodeRole.Executor).Replies);
     }
 
     [Fact]

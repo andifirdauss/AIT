@@ -133,6 +133,63 @@ public class BusinessMemoryTests
         Assert.Equal(0, again.Threads);
     }
 
+    [Theory]
+    [InlineData("not JSON")]
+    [InlineData("{}")]
+    [InlineData("""{"pages":null}""")]
+    [InlineData("""{"pages":[],"pages":[]}""")]
+    [InlineData("""{"pages":[{"id":null,"module":"TO","title":"Transfer Order","threads":["T99"]}]}""")]
+    [InlineData("""{"pages":[{"id":null,"module":"TO","title":"Transfer Order","threads":["T1","T99"]}]}""")]
+    [InlineData("""{"pages":[{"id":"3f2a1b9c-0000-4000-8000-000000000001","module":"TO","title":"Transfer Order","threads":["T1"]}]}""")]
+    [InlineData("""{"pages":[{"id":null,"module":"TO","title":"Transfer Order","threads":["T1"]},{"id":null,"module":"SO","threads":["T1"]}]}""")]
+    public async Task Invalid_page_selection_keeps_the_entire_batch_and_screenshot_for_retry(string response)
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
+        await SetProjectKeyAsync(harness);
+        var threadId = await AddFinishedThreadAsync(harness, "Tambah approval TO", withImage: true);
+        harness.Router.On(ScriptedAgent.BusinessRouter, ScriptedRouter.Text(response));
+        var runner = harness.Service<IBusinessDigestRunner>();
+
+        var result = await runner.RunProjectAsync(harness.ProjectId, CancellationToken.None);
+
+        Assert.Single(result.Warnings);
+        Assert.Equal(0, result.Threads);
+        Assert.Empty(harness.Router.CallsTo(ScriptedAgent.BusinessWriter));
+        await using (var db = await harness.CreateDbAsync())
+        {
+            Assert.Empty(await db.BusinessPages.ToListAsync());
+            Assert.Null((await db.Threads.SingleAsync(t => t.Id == threadId)).BusinessDigestedAt);
+            Assert.Equal(Png, (await db.ThreadAttachments.SingleAsync(a => a.ThreadRunId == threadId)).Data);
+        }
+
+        harness.Router.On(ScriptedAgent.BusinessRouter, ScriptedRouter.Text(
+            """{"pages":[{"id":null,"module":"TO","title":"Transfer Order","threads":["T1"]}]}"""));
+        harness.Router.On(ScriptedAgent.BusinessWriter, ScriptedRouter.Text(
+            """{"content":"# Transfer Order\n\n![Approval TO](asset:img1)"}"""));
+        var retry = await runner.RunProjectAsync(harness.ProjectId, CancellationToken.None);
+        Assert.Equal((1, 1, 1), (retry.Threads, retry.PagesCreated, retry.Images));
+    }
+
+    [Fact]
+    public async Task Explicit_empty_selection_finishes_technical_work_without_writing_a_page()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
+        await SetProjectKeyAsync(harness);
+        var threadId = await AddFinishedThreadAsync(harness, "Perbaiki build", withImage: true);
+        harness.Router.On(ScriptedAgent.BusinessRouter, ScriptedRouter.Text("""{"pages":[]}"""));
+
+        var result = await harness.Service<IBusinessDigestRunner>().RunProjectAsync(harness.ProjectId, CancellationToken.None);
+
+        Assert.Empty(result.Warnings);
+        Assert.Equal(1, result.Threads);
+        await using var db = await harness.CreateDbAsync();
+        Assert.NotNull((await db.Threads.SingleAsync(t => t.Id == threadId)).BusinessDigestedAt);
+        Assert.Empty(await db.ThreadAttachments.ToListAsync());
+        Assert.Empty(await db.BusinessPages.ToListAsync());
+    }
+
     [Fact]
     public async Task Hand_curated_pages_are_left_alone_and_the_thread_is_still_done()
     {

@@ -46,6 +46,9 @@ public class ThreadRun : BaseEntity
     public long? PlanningToolMs { get; set; }
     public long? PlanningQueueMs { get; set; }
 
+    // First run only, through the answer (including planner pauses but excluding manual retries and background work).
+    public string? BenchmarkJson { get; set; }
+
     // Wall-clock time of the execution stage (bounded by the slowest executor).
     public long? ExecutionWallMs { get; set; }
 

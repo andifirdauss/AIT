@@ -332,6 +332,9 @@
                     <h6 id="plannerBenchmarkTitle">@Lang.T("Planner di thread nyata", "Planner in real threads")</h6>
                     <p class="small text-secondary">@Lang.T("Hingga 10 thread terakhir yang telah berakhir, mengirim rencana, dan memiliki rincian waktu Planner. Riwayat ini tidak memanggil model.", "Up to 10 recent threads that have ended, submitted a plan, and have detailed Planner timings. Viewing this history does not call a model.")</p>
                     <div id="plannerBenchmarkResult" aria-live="polite"></div>
+                    <h6 class="mt-4">@Lang.T("Perbandingan perubahan setara", "Matched change comparisons")</h6>
+                    <p class="small text-secondary">@Lang.T("Dari 200 thread terukur terbaru, hanya bandingkan konfigurasi berbeda untuk project, input, brief, commit bersih, jenis pekerjaan dan cakupan pemeriksaan yang sama. Tidak ada panggilan model baru.", "From the latest 200 measured threads, compare different configurations only for the same project, input, brief, clean commit, work type and check scope. No new model calls.")</p>
+                    <div id="changeBenchmarkResult" aria-live="polite"></div>
                 </section>
                 <section id="syntheticBenchmarkPane" aria-labelledby="syntheticBenchmarkTitle" hidden>
                     <h6 id="syntheticBenchmarkTitle">@Lang.T("Benchmark sintetis", "Synthetic benchmark")</h6>

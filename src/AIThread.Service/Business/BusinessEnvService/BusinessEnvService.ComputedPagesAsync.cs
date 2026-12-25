@@ -1,5 +1,4 @@
 using AIThread.Common.Entities;
-using AIThread.Common.Enums;
 using AIThread.Data.Memory;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,25 +6,25 @@ namespace AIThread.Service.Business;
 
 public sealed partial class BusinessEnvService
 {
-    // The pages of an environment that is not registered (a remote branch), worked out on request instead of being
-    // copied for every branch: what RefreshAsync would keep for it. pageId: only that page. The rows are not saved.
-    private async Task<List<BusinessEnvPage>> ComputedPagesAsync(IBusinessMemoryDb db, string projectKey, string environment, Guid? pageId,
+    // Resolve eligible revisions from recorded presence without writing a snapshot. Used for automatic branches
+    // and for ref-specific planner reads, restricted to the requested pages when supplied.
+    private async Task<List<BusinessEnvPage>> ComputedPagesAsync(IBusinessMemoryDb db, string projectKey, string environment, IReadOnlyList<Guid>? pageIds,
         CancellationToken cancellationToken)
     {
-        Dictionary<Guid, GitChangeState?> changes;
+        HashSet<Guid> tracked;
         HashSet<Guid> seen;
         await using (var git = await longStore.CreateGitAsync(cancellationToken))
         {
-            changes = await git.ThreadChanges.AsNoTracking().Where(c => c.ProjectKey == projectKey)
-                .Select(c => new { c.Id, c.State }).ToDictionaryAsync(c => c.Id, c => c.State, cancellationToken);
-            seen = (await git.ChangePresences.AsNoTracking().Where(p => p.ProjectKey == projectKey && p.Environment == environment)
-                    .Select(p => p.ThreadId).ToListAsync(cancellationToken))
-                .ToHashSet();
+            tracked = await git.ThreadChanges.Where(c => c.ProjectKey == projectKey)
+                .Select(c => c.Id).ToHashSetAsync(cancellationToken);
+            seen = await git.ChangePresences.Where(p => p.ProjectKey == projectKey && p.Environment == environment)
+                .Select(p => p.ThreadId).ToHashSetAsync(cancellationToken);
         }
-        bool Holds(Guid thread) =>
-            !changes.TryGetValue(thread, out var state) || state is GitChangeState.Discarded or GitChangeState.Lost || seen.Contains(thread);
+        bool Holds(Guid thread) => !tracked.Contains(thread) || seen.Contains(thread);
 
-        var pages = await db.BusinessPages.AsNoTracking().Where(p => p.ProjectKey == projectKey && (pageId == null || p.Id == pageId))
+        var query = db.BusinessPages.AsNoTracking().Where(p => p.ProjectKey == projectKey);
+        if (pageIds is not null) query = query.Where(p => pageIds.Contains(p.Id));
+        var pages = await query.Select(p => new { p.Id, p.Module, p.Slug, p.Version, p.Summary })
             .ToListAsync(cancellationToken);
         var ids = pages.Select(p => p.Id).ToList();
         var revisions = (await db.BusinessPageRevisions.AsNoTracking().Where(r => ids.Contains(r.PageId)).ToListAsync(cancellationToken))

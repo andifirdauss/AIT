@@ -181,6 +181,10 @@ public class ThreadOrchestratorTests
         var report = JsonNode.Parse(thread.VerificationJson!)!;
         Assert.Equal(VerificationReport.Passed, report["outcome"]!.GetValue<string>());
         Assert.Equal(2, report["rounds"]!.AsArray().Count);
+        var sample = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync()).Measurement!;
+        Assert.False(sample.FirstPass);
+        Assert.Equal(("singleEdit", 1, 1), (sample.Kind, sample.Tasks, sample.FixRounds));
+        Assert.Equal(0, Assert.Single(sample.Usage, u => u.Role == NodeRole.Executor).Corrections);
     }
 
     [Fact]
@@ -279,6 +283,9 @@ public class ThreadOrchestratorTests
 
         var thread = await harness.LoadThreadAsync(first.ThreadId);
         Assert.Equal(ThreadStatus.Completed, thread.Status);
+        var sample = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync()).Measurement!;
+        Assert.Equal(2, Assert.Single(sample.Usage, u => u.Role == NodeRole.Planner).Replies);
+        Assert.Null(sample.CaseKey);
         Assert.Equal(2, thread.PlannerSteps);
         Assert.Equal("Ganti sapaannya", thread.Prompt);
     }

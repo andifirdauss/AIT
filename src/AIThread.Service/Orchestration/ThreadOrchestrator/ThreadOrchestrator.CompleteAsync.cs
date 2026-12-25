@@ -18,6 +18,7 @@ public sealed partial class ThreadOrchestrator
         var thread = recorder.Thread;
 
         // 3. Verify: build and/or review, with fix rounds. From here on plan and execution include the fix tasks.
+        var original = execution;
         var verification = await VerifyAsync(pipeline, plan, execution, nextTaskOrder, firstRound, cancellationToken);
         if (verification is not null)
         {
@@ -30,6 +31,7 @@ public sealed partial class ThreadOrchestrator
 
         // The unit test catalog learns the results, the new tests and the decisions of this change.
         var unitReport = pipeline.UnitTests is { } unitTests ? await FinishUnitTestsAsync(unitTests, plan, execution, recorder, cancellationToken) : null;
+        ThreadBenchmark.Current?.Verified(original, verification?.Report, unitReport, testing?.Report);
 
         // 5. Wrap. A small change that passed every check needs no model to explain it: the plan summary says what was done.
         var wrapper = WrapperAgent.CanSkip(options.Value.WrapperSkipMaxTasks, request.Prompt, execution, verification?.Report, testing?.Report, unitReport) ? null : pipeline.Wrapper;

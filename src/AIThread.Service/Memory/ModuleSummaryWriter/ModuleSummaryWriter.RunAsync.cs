@@ -37,7 +37,7 @@ public sealed partial class ModuleSummaryWriter
                     await using var moduleDb = await longStore.CreateAsync(cancellationToken);
                     if (await FoldAsync(moduleDb, item, withFacts, cancellationToken) is not { } folded)
                     {
-                        logger.LogInformation("Summary of module {Module} ({Key}) not updated: nothing to fold or no usable answer.", item.Module, item.Key);
+                        logger.LogInformation("Summary of module {Module} ({Key}) not published this pass.", item.Module, item.Key);
                         continue;
                     }
                     written++;

@@ -12,10 +12,10 @@ namespace AIThread.Service.Memory;
 // The second half of the change log: once change entries (MemoryKind.Change) reach long memory, the model folds them
 // into the module's Summary (MemoryKind.Summary, one per project key and module), the current state a later thread
 // reads before the history. Summary.PromotedAt is the watermark: the PromotedAt of the newest entry folded in, so every
-// entry promoted after it is still due. Facts written by older versions (Pitfall..Pattern, labeled, with a key) are
-// folded the same way after a one-time backup and then deleted: they live on in the summary. A module that ended up
-// with several summaries (modules merged) is folded into one. Each pass handles a bounded number of modules; the rest
-// waits for the next consolidation round.
+// entry promoted after it is still due. SummaryReplayJson tracks holes crossed by that watermark. Facts written by
+// older versions (Pitfall..Pattern, labeled, with a key) are folded the same way after a one-time backup and then
+// deleted: they live on in the summary. A module that ended up with several summaries (modules merged) is folded
+// into one. Each pass handles a bounded number of modules; the rest waits for the next consolidation round.
 public sealed partial class ModuleSummaryWriter(
     LongMemoryStore longStore,
     IShortMemoryStore shortStore,
@@ -55,9 +55,15 @@ public sealed partial class ModuleSummaryWriter(
     public static string ProgressFile => Path.Combine(MemoryRelabeler.BackupDirectory, "memory-changelog-progress.json");
 
     // The memory of one module of one project key waiting to be folded.
-    private sealed record Pending(string Key, string Module, int Changes, int Facts, int ExtraSummaries);
+    private sealed record Pending(string Key, string Module, int Changes, int Facts, int ExtraSummaries, DateTime? Earliest);
 
     private sealed record Folded(LongMemory Summary, int Changes, int Facts);
+
+    // IDs are change entries, not threads: one entry can be pending independently in several modules. A draft is
+    // private until it reaches the published watermark. A changed sequence (e.g. another restore) invalidates it.
+    private sealed record Replay(HashSet<Guid> Skipped, Draft? Draft);
+    private sealed record Draft(Guid[] Processed, string Description);
+    private sealed record ChangeBatch(List<LongMemory> Entries, bool Replaying, Draft? Previous);
 
     // Total: the facts waiting when the migration started (raised when more arrive); migrated = Total - still waiting.
     // The waiting count comes from the store, so the work of other machines sharing it counts too.

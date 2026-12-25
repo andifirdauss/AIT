@@ -34,6 +34,7 @@ public sealed partial class ThreadOrchestrator
             t.PlannerCachedTokens = planning.CachedTokens;
             t.ToolsNodeTokens = planning.ToolsNodeTokens;
             t.InvestigationJson = recorder.Investigation.ToJson();
+            t.BenchmarkJson = ThreadBenchmark.Current?.Save(null);
             t.PlanningMs = (t.PlanningMs ?? 0) + planClock.ElapsedMilliseconds;
             AddPlanningTimes(t, planning);
             t.FinalResponse = text;

@@ -1,6 +1,5 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
-using AIThread.Common.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -16,13 +15,13 @@ public sealed partial class BusinessEnvService
         try
         {
             List<string> environments;
-            Dictionary<Guid, GitChangeState?> changes;
+            HashSet<Guid> tracked;
             HashSet<(Guid, string)> presence;
             await using (var git = await longStore.CreateGitAsync(cancellationToken))
             {
                 environments = await git.ProjectEnvironments.AsNoTracking().Where(e => e.ProjectKey == projectKey).Select(e => e.Name).ToListAsync(cancellationToken);
-                changes = await git.ThreadChanges.AsNoTracking().Where(c => c.ProjectKey == projectKey)
-                    .Select(c => new { c.Id, c.State }).ToDictionaryAsync(c => c.Id, c => c.State, cancellationToken);
+                tracked = await git.ThreadChanges.Where(c => c.ProjectKey == projectKey)
+                    .Select(c => c.Id).ToHashSetAsync(cancellationToken);
                 presence = (await git.ChangePresences.AsNoTracking().Where(p => p.ProjectKey == projectKey)
                         .Select(p => new { p.ThreadId, p.Environment }).ToListAsync(cancellationToken))
                     .Select(p => (p.ThreadId, p.Environment.ToLowerInvariant()))
@@ -45,9 +44,8 @@ public sealed partial class BusinessEnvService
 
             foreach (var environment in environments)
             {
-                bool Holds(Guid thread) =>
-                    !changes.TryGetValue(thread, out var state) || state is GitChangeState.Discarded or GitChangeState.Lost
-                    || presence.Contains((thread, environment.ToLowerInvariant()));
+                var environmentKey = environment.ToLowerInvariant();
+                bool Holds(Guid thread) => !tracked.Contains(thread) || presence.Contains((thread, environmentKey));
 
                 foreach (var page in pages)
                 {
@@ -61,7 +59,9 @@ public sealed partial class BusinessEnvService
                         written++;
                         continue;
                     }
-                    if (row is not null && row.Version == best.Version && row.Module == page.Module && row.Slug == page.Slug) continue;
+                    // Revisions do not store summaries. Never reuse a newer summary after a downgrade.
+                    var summary = best.Version == page.Version ? page.Summary : null;
+                    if (row is not null && row.Version == best.Version && row.Module == page.Module && row.Slug == page.Slug && row.Summary == summary) continue;
                     if (row is null)
                     {
                         row = new BusinessEnvPage { Id = Guid.NewGuid(), ProjectKey = projectKey, Environment = environment, PageId = page.Id };
@@ -70,7 +70,7 @@ public sealed partial class BusinessEnvService
                     row.Module = page.Module;
                     row.Title = best.Title;
                     row.Slug = page.Slug;
-                    row.Summary = best.Version == page.Version ? page.Summary : row.Summary;
+                    row.Summary = summary;
                     row.Content = best.Content;
                     row.Version = best.Version;
                     row.SourceThreadIds = threads.Count == 0 ? null : string.Join(',', threads.Distinct());

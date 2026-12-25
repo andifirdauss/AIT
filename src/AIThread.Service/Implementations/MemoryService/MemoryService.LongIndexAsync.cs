@@ -2,6 +2,7 @@ using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Memory;
 using AIThread.Service.Memory;
+using AIThread.Service.Orchestration;
 using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Implementations;
@@ -14,6 +15,7 @@ public sealed partial class MemoryService
         try
         {
             await using var db = await longStore.CreateAsync(cancellationToken);
+            ThreadBenchmark.Current?.IndexRead(business: false);
             var rows = await WhereVisible(db.LongMemories.AsNoTracking(), scope, includeKnowledge: true)
                 .Select(m => new
                 {

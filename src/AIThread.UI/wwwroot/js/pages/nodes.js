@@ -580,6 +580,60 @@
 
   const benchmarkModal = bootstrap.Modal.getOrCreateInstance(el('benchmarkModal'));
 
+  const workKinds = {
+    singleEdit: t('Edit satu file', 'Single-file edit'), apiUi: t('API + UI (perkiraan)', 'API + UI (inferred)'),
+    other: t('Perubahan lain', 'Other change'), answer: t('Tanpa edit', 'No edits')
+  };
+
+  function usageTable(usage) {
+    const head = [t('Peran', 'Role'), 'Model', t('Jawaban', 'Replies'), 'Token', 'Cache', t('Waktu jawaban', 'Reply time'),
+      t('Antrean node', 'Node queue'), 'Fallback', t('Koreksi edit', 'Edit retries')];
+    return `<div class="table-responsive"><table class="table table-sm small mb-1 align-middle">
+      <thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${usage.map(u => `<tr>
+        <td>${escapeHtml(roleLabels[u.role] || u.role)}</td><td class="mono text-break">${escapeHtml(u.model)}</td>
+        <td>${fmt.number(u.replies)}</td><td>${fmt.number(u.tokens)}</td><td>${fmt.number(u.cachedTokens)}</td>
+        <td>${fmt.ms(u.answerMs)}</td><td>${fmt.ms(u.queueMs)}</td><td>${fmt.number(u.fallbacks)}</td><td>${fmt.number(u.corrections)}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function measurementRow(m) {
+    if (!m) return '';
+    const verdict = m.firstPass == null ? t('tanpa hasil pemeriksaan', 'no conclusive check')
+      : m.firstPass ? t('lolos pertama', 'first pass') : t('tidak lolos pertama', 'not first pass');
+    const kind = workKinds[m.kind] || t('Tidak diketahui', 'Unknown');
+    return `<tr><td colspan="9" class="pt-0"><details><summary class="small text-secondary">
+      ${kind}${m.tasks ? ` · ${m.succeeded}/${m.tasks} ${t('tugas', 'tasks')} · ${verdict} · ${t('putaran perbaikan', 'fix rounds')}: ${m.fixRounds}` : ''}
+      · ${t('Rincian per model', 'Model breakdown')}</summary>
+      <div class="small my-2">${t('Jawaban awal', 'Initial answer')}: ${fmt.ms(m.answerMs)} · ${t('Sebelum Planner', 'Before Planner')}: ${fmt.ms(m.beforePlannerMs)}
+        · Brief: ${fmt.ms(m.briefMs)} · ${t('Baca indeks long / wiki', 'Long / wiki index reads')}: ${m.longReads} / ${m.businessReads}</div>
+      ${usageTable(m.usage)}</details></td></tr>`;
+  }
+
+  function renderChangeBenchmark(report) {
+    const result = el('changeBenchmarkResult');
+    const counts = isEn ? `${report.samples} changes · ${report.unmatched} unmatched` : `${report.samples} perubahan · ${report.unmatched} tanpa pasangan`;
+    if (!report.comparisons.length) {
+      result.textContent = `${counts}. ${t('Belum ada pasangan yang bisa dibandingkan.', 'No comparable pairs yet.')}`;
+      return;
+    }
+    result.innerHTML = `<p class="small">${counts}. ${t('Lolos pertama dihitung per perubahan yang diperiksa. Waktu dan token di tabel utama adalah rata-rata per perubahan; rincian model adalah total.', 'First pass is per inspected change. Times and tokens in the main table are averages per change; model breakdowns show totals.')}</p>`
+      + report.comparisons.map(group => `<details class="mb-2"><summary>${workKinds[group.kind]} · ${t('Kasus', 'Case')} <code>${escapeHtml(group.caseKey.slice(0, 10))}</code></summary>
+        <div class="table-responsive"><table class="table table-sm align-middle small mt-2"><thead><tr>
+          <th>${t('Konfigurasi', 'Configuration')}</th><th>${t('Lolos pertama', 'First pass')}</th><th>${t('Tanpa hasil', 'Unchecked')}</th>
+          <th>${t('Putaran perbaikan', 'Fix rounds')}</th><th>${t('Antrean node', 'Node queue')}</th><th>${t('Jawaban awal', 'Initial answer')}</th><th>Token</th>
+        </tr></thead><tbody>${group.configurations.map(c => {
+          const n = c.threadIds.length;
+          const average = field => Math.round(c.usage.reduce((sum, u) => sum + u[field], 0) / n);
+          const rate = c.checked ? `${fmt.number(Math.round(1000 * c.passedFirst / c.checked) / 10)}% (${c.passedFirst}/${c.checked})` : '—';
+          const models = c.usage.filter(u => u.role === 'Planner' || u.role === 'Executor').map(u => escapeHtml(u.model));
+          return `<tr><td class="text-break"><code>${escapeHtml(c.configuration.slice(0, 10))}</code><br>${models.join(' · ')}</td>
+            <td class="fw-semibold text-nowrap">${rate}</td><td>${c.unchecked}</td><td>${fmt.number(c.fixRounds / n)}</td>
+            <td>${fmt.ms(average('queueMs'))}</td><td>${fmt.ms(Math.round(c.averageAnswerMs))}</td><td>${fmt.number(average('tokens'))}</td></tr>
+            <tr><td colspan="7" class="pt-0"><details><summary>${t('Rincian model dan thread', 'Models and threads')} (${n})</summary>
+              ${usageTable(c.usage)}${c.threadIds.map(id => `<a class="me-2 mono" href="/Thread/Detail/${encodeURIComponent(id)}">${escapeHtml(id.slice(0, 8))}</a>`).join('')}</details></td></tr>`;
+        }).join('')}</tbody></table></div></details>`).join('');
+  }
+
   function renderPlannerBenchmark(threads) {
     const result = el('plannerBenchmarkResult');
     if (!threads.length) {
@@ -598,7 +652,7 @@
       <td class="text-nowrap">${fmt.ms(s.toolMs)}</td>
       <td class="text-nowrap">${fmt.ms(s.queueMs)}</td>
       <td class="text-nowrap">${fmt.ms(s.totalMs)}</td>
-    </tr>`).join('');
+    </tr>${measurementRow(s.measurement)}`).join('');
 
     result.innerHTML = `<div class="table-responsive">
       <table class="table table-sm align-middle">
@@ -612,7 +666,8 @@
         <tbody>${rows}</tbody>
       </table>
     </div>
-    <p class="small text-secondary mb-0">${t('Waktu model mencakup waktu menunggu respons, bukan reasoning saja. Waktu tool mencakup Tools Node. Total Planner bisa mencakup pekerjaan lain; durasi tercatat tidak memasukkan waktu menunggu jawaban Anda.', 'Model time includes waiting for the response, not just reasoning. Tool time includes Tools Nodes. The Planner total can include other work; recorded durations exclude time waiting for your reply.')}</p>`;
+    <p class="small text-secondary mb-0">${t('Waktu model mencakup waktu menunggu respons, bukan reasoning saja. Waktu tool mencakup Tools Node. Total Planner bisa mencakup pekerjaan lain; durasi tercatat tidak memasukkan waktu menunggu jawaban Anda.', 'Model time includes waiting for the response, not just reasoning. Tool time includes Tools Nodes. The Planner total can include other work; recorded durations exclude time waiting for your reply.')}
+      ${t('Rincian sampai jawaban awal, tanpa pengulangan manual. Antrean node dijumlahkan, termasuk waktu paralel. Cache bagian dari token. Model router bukan identitas provider atau tagihan.', 'Breakdowns stop at the initial answer, excluding manual retries. Node waits are summed, including parallel waits. Cached tokens are part of the total. Router models do not identify providers or charges.')}</p>`;
   }
 
   async function loadPlannerBenchmark() {
@@ -622,11 +677,13 @@
     if (button.disabled) return;
     button.disabled = true;
     const result = el('plannerBenchmarkResult');
-    result.textContent = t('Memuat riwayat Planner…', 'Loading Planner history…');
+    const comparison = el('changeBenchmarkResult');
+    comparison.textContent = result.textContent = t('Memuat riwayat…', 'Loading history…');
     try {
-      renderPlannerBenchmark(await api.get('/api/nodes/benchmark/planner-threads'));
-    } catch (error) {
-      result.textContent = error.message;
+      await Promise.all([
+        api.get('/api/nodes/benchmark/planner-threads').then(renderPlannerBenchmark).catch(error => { result.textContent = error.message; }),
+        api.get('/api/nodes/benchmark/changes').then(renderChangeBenchmark).catch(error => { comparison.textContent = error.message; })
+      ]);
     } finally {
       button.disabled = false;
     }

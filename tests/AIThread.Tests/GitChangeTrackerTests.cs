@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Diagnostics;
 using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
@@ -304,6 +305,39 @@ public class GitChangeTrackerTests
     }
 
     [Fact]
+    public async Task Planner_reads_only_the_requested_refs_eligible_wiki_and_never_falls_back_to_work()
+    {
+        await using var harness = await CreateAsync();
+        harness.Project.Write(".aithread/project.json", """{"key":"github.com/org/demo"}""");
+        await harness.AddStandardNodesAsync();
+        var pages = harness.Service<IBusinessPageStore>();
+        var source = Guid.NewGuid();
+        await using (var git = await harness.Service<AIThread.Data.Memory.LongMemoryStore>().CreateGitAsync())
+        {
+            git.ThreadChanges.Add(new ThreadChange { Id = source, ProjectKey = ProjectKey, State = GitChangeState.Lost });
+            await git.SaveChangesAsync();
+        }
+        var draft = new AIThread.Service.Business.BusinessPageDraft(null, ProjectKey, "Demo", "Discount", "Discount", null,
+            "Discount", "Old rule: 5%.", true, null, BusinessEditKind.Manual, "tester", null, []);
+        var page = await pages.SaveAsync(draft, default);
+        await pages.SaveAsync(draft with { Id = page.Id, Content = "New rule: 30%.", ExpectedVersion = 1, SourceThreadIds = [source] }, default);
+        var other = await pages.SaveAsync(draft with { ProjectKey = "other", Content = "Private rule." }, default);
+        await harness.Service<IGitEnvironmentTracker>().SaveAsync(harness.ProjectId, [new SaveProjectEnvironment("live", "main", true)]);
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id, other.Id }, environment = "production" }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id }, environment = "missing" }))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Checked the rule.", Answer = "5%" }));
+
+        await harness.RunAsync("What is the discount in production?");
+        var responses = router.CallsTo(ScriptedAgent.Planner).Last().Messages.OfType<JsonObject>()
+            .Where(m => m["role"]!.GetValue<string>() == "tool").Select(m => m["content"]!.GetValue<string>()).ToList();
+        Assert.Contains("5%", responses[0]);
+        Assert.Contains("main", responses[0]);
+        Assert.DoesNotContain("5%", responses[1]);
+        Assert.All(responses, text => { Assert.DoesNotContain("30%", text); Assert.DoesNotContain("Private rule.", text); });
+    }
+
+    [Fact]
     public async Task Every_remote_branch_is_an_environment_by_itself_and_its_wiki_is_worked_out()
     {
         await using var harness = await CreateAsync();
@@ -583,6 +617,54 @@ public class GitChangeTrackerTests
     {
         await using var shared = await harness.Service<AIThread.Data.Memory.LongMemoryStore>().CreateGitAsync();
         return await shared.ThreadChanges.AsNoTracking().Where(c => c.Ingested).ToListAsync();
+    }
+
+    [Fact]
+    public async Task Benchmark_matches_only_equivalent_clean_inputs_and_keeps_unchecked_changes_out_of_the_rate()
+    {
+        await using var harness = await CreateAsync();
+        await harness.AddStandardNodesAsync();
+        var router = harness.Router;
+        const string request = "Update both screens";
+        const string api = "Controllers/SaleController.cs", ui = "Views/Sale.cshtml";
+        foreach (var file in new[] { api, ui }) harness.Project.Write(file, "old\n");
+        Git(harness, "add", "--all");
+        Git(harness, "commit", "--quiet", "-m", "Screens");
+
+        async Task<Guid> Run(string prompt)
+        {
+            router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+            {
+                Summary = "Update both files.", Tasks = [ThreadOrchestratorTests.Step("T1", api, "Edit API"), ThreadOrchestratorTests.Step("T2", ui, "Edit UI")]
+            })).OnExecutor(api, ScriptedRouter.Edit("old", "new", "API"))
+                .OnExecutor(ui, ScriptedRouter.Edit("old", "new", "UI"))
+                .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Done"));
+            var (result, _) = await harness.RunAsync(prompt);
+            Assert.Equal(ThreadStatus.Completed, result.Status);
+            foreach (var file in new[] { api, ui }) harness.Project.Write(file, "old\n");
+            return result.ThreadId;
+        }
+
+        var first = await Run(request);
+        await using (var db = await harness.CreateDbAsync())
+            await db.Nodes.Where(n => n.Role == NodeRole.Executor).ExecuteUpdateAsync(s => s.SetProperty(n => n.Model, "different"));
+        var second = await Run(request);
+        await Run("Different input");
+        harness.Project.Write(File1, Changed);
+        await Run(request);
+        var calls = router.Calls.Count;
+        var report = await harness.Benchmark.GetChangesAsync();
+        Assert.Equal(calls, router.Calls.Count);
+        Assert.Equal((4, 2), (report.Samples, report.Unmatched));
+        var comparison = Assert.Single(report.Comparisons);
+        Assert.Equal("apiUi", comparison.Kind);
+        Assert.Equal(2, comparison.Configurations.Count);
+        Assert.Equal([second, first], comparison.Configurations.SelectMany(c => c.ThreadIds));
+        Assert.All(comparison.Configurations, c =>
+        {
+            Assert.Equal((0, 0, 1), (c.PassedFirst, c.Checked, c.Unchecked));
+            Assert.Equal(2, Assert.Single(c.Usage, u => u.Role == NodeRole.Executor).Replies);
+        });
     }
 
     [Fact]

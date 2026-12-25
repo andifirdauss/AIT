@@ -890,6 +890,9 @@ namespace AIThread.Data.Migrations
                     b.Property<Guid?>("SourceThreadId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SummaryReplayJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1897,6 +1900,9 @@ namespace AIThread.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BenchmarkJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("BusinessDigestedAt")
                         .HasColumnType("datetime2");

@@ -10,6 +10,8 @@ public sealed partial class MemoryService
     // Explicit modules (resolved against the registry), else the modules the text names.
     private async Task<IReadOnlyCollection<string>?> WantedModulesAsync(ProjectScope? scope, MemorySearch search, IReadOnlyList<string> tokens, CancellationToken cancellationToken)
     {
+        if (tokens.Count == 0 && search.Modules is not { Count: > 0 } && string.IsNullOrWhiteSpace(search.Module)) return null;
+
         var registryModules = new List<ProjectModule>();
         try
         {

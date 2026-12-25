@@ -16,5 +16,6 @@ public sealed partial class ThreadOrchestrator
             // A thread resumed after a planner question already holds the time spent before it.
             t.TotalMs = (t.TotalMs ?? 0) + total.ElapsedMilliseconds;
             t.CompletedAt = DateTime.UtcNow;
+            if (ThreadBenchmark.Current is { } benchmark) t.BenchmarkJson = benchmark.Save(t.TotalMs);
         });
 }

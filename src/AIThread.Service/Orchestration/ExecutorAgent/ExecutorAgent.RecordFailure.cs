@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using AIThread.Common.Entities;
 using AIThread.Service.Diagnostics;
 
 namespace AIThread.Service.Orchestration;
@@ -9,13 +10,13 @@ public sealed partial class ExecutorAgent
     // A failed task becomes an incident of the Log menu with what the model saw and wrote: task.md (task, model,
     // errors per attempt), task-message.md (the task message as sent) and attempt-<n>-output.txt / -feedback.txt.
     // Returns the incident id.
-    private string? RecordFailure(ExecutorJob job, JsonArray messages, IReadOnlyList<ExecutorAttempt> attempts, string error)
+    private string? RecordFailure(ExecutorJob job, AiNode node, JsonArray messages, IReadOnlyList<ExecutorAttempt> attempts, string error)
     {
         var task = job.Task;
         var summary = new StringBuilder();
         summary.Append("# Executor ").Append(task.Id).Append(" failed\n\n");
         summary.Append("- File: ").Append(task.File).Append(" (").Append(task.Action).Append(")\n");
-        summary.Append("- Node: ").Append(job.Node.Name).Append(" · model ").Append(job.Node.Model).Append('\n');
+        summary.Append("- Node: ").Append(node.Name).Append(" · model ").Append(node.Model).Append('\n');
         summary.Append("- Attempts: ").Append(attempts.Count).Append('\n');
         summary.Append("\n## Last error\n\n").Append(error).Append('\n');
         summary.Append("\n## Attempts\n\n| # | Model | Finish | Output chars |\n|---|---|---|---|\n");

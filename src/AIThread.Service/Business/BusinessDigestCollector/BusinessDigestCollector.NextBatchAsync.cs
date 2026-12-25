@@ -16,7 +16,9 @@ public sealed partial class BusinessDigestCollector
             .Select(t => new
             {
                 t.Id, t.Prompt, t.PlanSummary, t.PlanJson, t.FinalResponse, t.CompletedAt,
-                Tasks = t.Tasks.OrderBy(k => k.Order).Select(k => new { k.Title, k.FilePath, k.Action, k.Status, k.Summary }).Take(MaxTasks).ToList()
+                t.RolledBackAt, t.VerificationJson, t.VerificationMs, t.UnitTestJson, t.UnitTestMs, t.TestingJson, t.TestingMs,
+                Tasks = t.Tasks.Where(k => k.Order > 0).OrderBy(k => k.Order)
+                    .Select(k => new { k.TaskKey, k.Title, k.FilePath, k.Action, k.Status, k.Summary }).ToList()
             })
             .ToListAsync(cancellationToken);
         if (threads.Count == 0) return await CommitDigestsAsync(projectKey, MaxThreadsPerBatch, 0, cancellationToken);
@@ -33,6 +35,10 @@ public sealed partial class BusinessDigestCollector
         foreach (var thread in threads)
         {
             var text = new StringBuilder();
+            // Count all planned tasks, even when the text below is clipped to fit the batch.
+            var evidence = ChangeEvidence.From(thread.Tasks.Select(t => (t.TaskKey, t.Status)), thread.RolledBackAt is not null,
+                thread.VerificationJson, thread.VerificationMs, thread.UnitTestJson, thread.UnitTestMs, thread.TestingJson, thread.TestingMs);
+            text.Append("AIT evidence: ").Append(evidence.ForModel()).Append('\n');
             text.Append("Request: ").Append(Clip(thread.Prompt, MaxPromptChars)).Append('\n');
             if (!string.IsNullOrWhiteSpace(thread.PlanSummary)) text.Append("Plan: ").Append(thread.PlanSummary).Append('\n');
             if (thread.PlanJson is { } json && ThreadPlan.TryParse(json, out var plan, out _) && plan!.Contract.Count > 0)
@@ -44,7 +50,7 @@ public sealed partial class BusinessDigestCollector
             if (thread.Tasks.Count > 0)
             {
                 text.Append("Changes:\n");
-                foreach (var task in thread.Tasks)
+                foreach (var task in thread.Tasks.Take(MaxTasks))
                     text.Append($"- [{task.Status}] {task.Action} {task.FilePath}: {task.Summary ?? task.Title}\n");
             }
             if (!string.IsNullOrWhiteSpace(thread.FinalResponse)) text.Append("Final reply: ").Append(Clip(thread.FinalResponse, MaxReplyChars)).Append('\n');
@@ -59,7 +65,7 @@ public sealed partial class BusinessDigestCollector
                 .Select(a => new ImageAttachment(a.MediaType, Convert.ToBase64String(a.Data)))
                 .ToList();
             images += threadImages.Count;
-            digests.Add(new ThreadDigest(thread.Id, text.ToString(), threadImages));
+            digests.Add(new ThreadDigest(thread.Id, text.ToString(), threadImages) { Evidence = evidence });
         }
         // Commits made outside AIT fill what is left of the batch.
         digests.AddRange(await CommitDigestsAsync(projectKey, MaxThreadsPerBatch - digests.Count, chars, cancellationToken));

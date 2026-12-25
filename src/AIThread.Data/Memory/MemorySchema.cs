@@ -80,7 +80,8 @@ public static class MemorySchema
             var column = property.GetColumnName(storeObject) ?? name;
 
             // Identifiers come from the EF model (not from input) and are delimited by the provider.
-            var probe = "SELECT " + sql.DelimitIdentifier(column) + " FROM " + sql.DelimitIdentifier(table, schema) + " WHERE 1 = 0";
+            // Qualify the column: SQLite can otherwise read an unknown quoted name as a string literal.
+            var probe = "SELECT t." + sql.DelimitIdentifier(column) + " FROM " + sql.DelimitIdentifier(table, schema) + " t WHERE 1 = 0";
             try
             {
                 await db.Database.ExecuteSqlRawAsync(probe, cancellationToken);

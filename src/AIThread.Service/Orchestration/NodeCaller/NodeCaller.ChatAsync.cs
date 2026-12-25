@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AIThread.Common.Entities;
+using AIThread.Common.Localization;
 using AIThread.Service.Models;
 
 namespace AIThread.Service.Orchestration;
@@ -7,19 +8,20 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class NodeCaller
 {
     // build creates the request for the node about to be called (the system prompt differs per node).
-    // slotHeld: the caller already holds a concurrency slot of `node` (not of its fallbacks).
+    // The executor's reservation covers only the first call, never a fallback or a correction.
     public async Task<NodeReply> ChatAsync(
         AiNode node,
         Func<AiNode, Task<ChatCompletionRequest>> build,
         CancellationToken cancellationToken,
         Func<string, Task>? onDelta = null,
         Func<NodeSwitch, Task>? onSwitch = null,
-        bool slotHeld = false)
+        NodeSlot? initialSlot = null,
+        bool isCorrection = false)
     {
         var visited = new HashSet<Guid>();
         var current = node;
         var streamed = false;
-        var clock = Stopwatch.StartNew();
+        var start = Stopwatch.GetTimestamp();
         var queued = TimeSpan.Zero;
         Func<string, Task>? relay = onDelta is null ? null : delta =>
         {
@@ -32,14 +34,26 @@ public sealed partial class NodeCaller
             visited.Add(current.Id);
             try
             {
+                // Both leases leave scope before the catch, including when building the request fails.
+                using var reserved = initialSlot;
+                initialSlot = null;
+                if (reserved is not null && !reserved.Holds(current))
+                    throw new InvalidOperationException(Lang.T("Slot yang dipesan tidak aktif untuk node ini.", "The reserved slot is not active for this node."));
+
                 var request = await build(current);
-                if (slotHeld && current.Id == node.Id) return Reply(await router.ChatAsync(request, relay, cancellationToken));
-                var waiting = Stopwatch.StartNew();
-                using (await limiter.AcquireAsync(current, cancellationToken))
+                using var acquired = reserved is null ? await limiter.AcquireAsync(current, cancellationToken) : null;
+                if (acquired is not null)
                 {
-                    queued += waiting.Elapsed;
-                    return Reply(await router.ChatAsync(request, relay, cancellationToken));
+                    queued += acquired.Queued;
+                    ThreadBenchmark.Current?.Queue(current, acquired.Queued);
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (isCorrection && current.Id == node.Id) ThreadBenchmark.Current?.Correction(current);
+                var sent = Stopwatch.GetTimestamp();
+                var result = await router.ChatAsync(request, relay, cancellationToken);
+                ThreadBenchmark.Current?.Reply(current, result.TotalTokens, result.CachedTokens, Stopwatch.GetElapsedTime(sent));
+                return new NodeReply(result, current, Stopwatch.GetElapsedTime(start) - queued, queued);
             }
             catch (NineRouterException ex) when (ex.IsModelUnavailable && !streamed && !cancellationToken.IsCancellationRequested
                                                  && current.FallbackNodeId is { } nextId && !visited.Contains(nextId))
@@ -47,10 +61,9 @@ public sealed partial class NodeCaller
                 var next = await nodeService.GetNodeAsync(nextId, cancellationToken);
                 if (next is null || next.Role != current.Role) throw;
                 if (onSwitch is not null) await onSwitch(new NodeSwitch(current, next, ex));
+                ThreadBenchmark.Current?.Fallback(current, next);
                 current = next;
             }
         }
-
-        NodeReply Reply(ChatCompletionResult result) => new(result, current, clock.Elapsed - queued, queued);
     }
 }

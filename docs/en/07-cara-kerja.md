@@ -142,7 +142,7 @@ root, results are shown with absolute paths:
 | `function_calls(path, name)` | the calls of one function/method (`name` or `Type.Member`) already recorded by [Function calls](#function-calls): line, kind, target and the location of its declaration, plus its recorded **callers** (at most 40). Not recorded yet or its body changed → queued for the Tools Node. Only files inside the project; at most 5 overloads |
 | `read_file(path, startLine?, endLine?)` | numbered lines; at most 600 lines per call; files ≤ 2 MB |
 | `search_memory(query)` | at most 25 labels |
-| `read_memory(ids)` | the full description |
+| `read_memory(ids, environment?)` | full description or working wiki; with `environment`, only [eligible wiki revisions](06-memory.md#wiki-per-environment) for the target ref, not proof of deployment |
 | `read_thread(id)` | the full record of an earlier thread in this project (request, plan, tasks, reply) |
 | `git_status(path?)` | the current branch (ahead/behind upstream) and every staged, modified and untracked file; at most 300 entries |
 | `git_diff(path?, base?, staged?, stat?)` | a unified diff. Default: everything not committed yet (staged + unstaged) against `HEAD`; `staged` = the index only; `base` = a commit/branch/tag or a range (e.g. `main...HEAD`: this branch's changes since it split from `main`); `stat` = the file list + line counts only. Untracked files are not in the diff (see `git_status`) |

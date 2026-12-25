@@ -34,6 +34,8 @@ public sealed record OutsideFile(string Path, string Status, int? Added, int? Re
 // The files (at most MaxFiles, by path) and how many there are in all.
 public sealed record OutsideChangeSet(IReadOnlyList<OutsideFile> Files, int Total)
 {
+    // Before removing AIT's own edits, protected files or paths outside the displayed list. False also means unknown.
+    internal bool Clean { get; init; }
     public const int MaxFiles = 30;
 
     public static readonly OutsideChangeSet None = new([], 0);

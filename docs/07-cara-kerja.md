@@ -134,7 +134,7 @@ root**, supaya planner bisa mengecek folder atau project lain ketika Anda memint
 | `function_calls(path, name)` | panggilan satu function/method (`name` atau `Tipe.Member`) yang sudah dicatat [Panggilan function](#panggilan-function): baris, jenis, target, dan lokasi deklarasinya, plus **pemanggilnya** yang tercatat (maks 40). Belum tercatat atau isinya berubah → dimasukkan antrean Tools Node. Hanya file di dalam project; maks 5 overload |
 | `read_file(path, startLine?, endLine?)` | bernomor baris; maks 600 baris per panggilan; file ≤ 2 MB |
 | `search_memory(query)` | maks 25 label |
-| `read_memory(ids)` | deskripsi lengkap |
+| `read_memory(ids, environment?)` | deskripsi lengkap atau wiki kerja; dengan `environment`, hanya [revisi wiki yang memenuhi syarat](06-memory.md#wiki-per-environment) di ref tujuan, bukan bukti deployment |
 | `read_thread(id)` | catatan lengkap thread sebelumnya di project ini (permintaan, rencana, tugas, balasan) |
 | `git_status(path?)` | branch saat ini (ahead/behind upstream) dan setiap file staged, modified, dan untracked; maks 300 entri |
 | `git_diff(path?, base?, staged?, stat?)` | unified diff. Default: semua yang belum di-commit (staged + belum) terhadap `HEAD`; `staged` = hanya index; `base` = commit/branch/tag atau range (mis. `main...HEAD`: perubahan branch ini sejak berpisah dari `main`); `stat` = daftar file + jumlah baris saja. File untracked tidak ada di diff (lihat `git_status`) |

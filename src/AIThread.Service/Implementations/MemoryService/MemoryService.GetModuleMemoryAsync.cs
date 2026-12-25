@@ -15,15 +15,14 @@ public sealed partial class MemoryService
         if (projects.Find(projectId) is not { } scope) return [];
         var wanted = modules.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        var items = (await SafeShortAsync())
+        var shorts = (await SafeShortAsync())
             .Where(r => r.Type == MemoryType.Project && r.Kind is MemoryKind.Change or MemoryKind.Summary && scope.Owns(r.ProjectKey, r.ProjectId))
-            .Select(r => ToDto(r, projects))
-            .ToList();
+            .ToDictionary(r => r.Id);
+        var longs = new List<LongMemory>();
         try
         {
             await using var db = await longStore.CreateAsync(cancellationToken);
             var visible = WhereVisible(db.LongMemories.AsNoTracking(), scope, includeKnowledge: false);
-            var longs = new List<LongMemory>();
             if (wanted.Count > 0)
                 longs.AddRange(await visible.Where(m => m.Kind == MemoryKind.Summary && m.Module != null && wanted.Contains(m.Module)).ToListAsync(cancellationToken));
             if (changesPerModule > 0)
@@ -33,12 +32,18 @@ public sealed partial class MemoryService
                 if (wanted.Count > 0) changes = changes.Where(m => (m.Module != null && wanted.Contains(m.Module)) || m.ExtraModules != null);
                 longs.AddRange(await changes.OrderByDescending(m => m.CreatedAt).Take(MaxChangeRows).ToListAsync(cancellationToken));
             }
-            items.AddRange(longs.Select(m => ToDto(m, projects)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LongStoreFailed(ex, "Could not read the module memory");
         }
+
+        // Resolve overlapping copies before they can consume a module's recent-change quota.
+        if (shorts.Count > 0)
+            foreach (var row in longs) shorts.Remove(row.Id);
+        var items = new List<MemoryItemDto>(shorts.Count + longs.Count);
+        foreach (var record in shorts.Values) items.Add(ToDto(record, projects));
+        foreach (var row in longs) items.Add(ToDto(row, projects));
 
         var entries = items.Where(i => i.Kind == MemoryKind.Change).OrderByDescending(i => i.CreatedAt).ToList();
         // Git is asked only about the entries that can be shown (a few more per module, for those that drop out because

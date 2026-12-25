@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
+using AIThread.Service.Orchestration;
 using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Implementations;
@@ -17,7 +18,7 @@ public sealed partial class NodeBenchmarkService
             .Take(10)
             .Select(t => new PlannerBenchmarkThreadDto(t.Id, t.CompletedAt!.Value, t.Status, t.PlannerModel!,
                 t.PlannerSteps, t.PlannerTokens, t.PlanningMs!.Value, t.PlanningModelMs!.Value,
-                t.PlanningToolMs!.Value, t.PlanningQueueMs!.Value, t.TotalMs))
+                t.PlanningToolMs!.Value, t.PlanningQueueMs!.Value, t.TotalMs, ThreadBenchmark.Read(t.BenchmarkJson)))
             .ToListAsync(cancellationToken);
     }
 }

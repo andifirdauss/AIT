@@ -30,7 +30,7 @@ public sealed partial class PlannerToolRunner
                 Str(args, "query") is not null ? $"\"{Query("query")}\"" : null
             }.Where(s => s is not null)),
             PlannerTools.SetModule => $"`{Path("path")}` → {Str(args, "module")}" + (Str(args, "layer") is { } setLayer ? $" · {setLayer}" : string.Empty),
-            PlannerTools.ReadMemory => $"{(args["ids"] as JsonArray)?.Count ?? 0} item",
+            PlannerTools.ReadMemory => $"{(args["ids"] as JsonArray)?.Count ?? 0} item" + (Query("environment") is { } env ? $" · `{env}`" : string.Empty),
             PlannerTools.ReadThread => $"`{Str(args, "id")}`",
             PlannerTools.GitStatus => Path("path") is { } statusOf ? $"`{statusOf}`" : string.Empty,
             PlannerTools.GitDiff => string.Join(" ", new[]

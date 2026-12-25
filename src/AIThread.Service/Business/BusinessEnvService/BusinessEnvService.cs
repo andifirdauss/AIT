@@ -10,9 +10,9 @@ namespace AIThread.Service.Business;
 // The business wiki per environment. A page of an environment is the newest revision of the working page whose source
 // threads (every revision up to it) have all reached that environment (ChangePresence); a revision without threads (a
 // manual edit) holds wherever the ones before it hold. A thread git knows nothing of (no ThreadChange: older, or not a
-// repository) and a change thrown away or lost do not hold a page back. Pages are copied, never written by a model, so an
-// environment page says exactly what the wiki said once. Compare shows two sides (environments or the working wiki) page
-// by page, with the changes that are on one side only.
+// repository) does not hold a page back. Every tracked change requires presence in the target ref, even when discarded
+// or lost in its author's clone. Pages are copied, never written by a model. Compare shows two sides (environments or
+// the working wiki) page by page, with the changes that are on one side only.
 public sealed partial class BusinessEnvService(
     IDbContextFactory<AIThreadDbContext> dbFactory,
     BusinessMemoryStore store,

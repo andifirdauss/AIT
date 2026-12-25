@@ -15,5 +15,4 @@ public sealed partial class BusinessMemoryService(
     IEventBus eventBus,
     IActivityLogService activityLog) : IBusinessMemoryService
 {
-    private const int PlannerContentMaxChars = 15_000;
 }

@@ -154,6 +154,139 @@ public class ChangeLogTests
         Assert.Contains("Kelola user tanpa deskripsi", (await SummaryAsync(harness, "User")).Description);
     }
 
+    [Theory]
+    [InlineData(GitChangeState.Lost)]
+    [InlineData(GitChangeState.Discarded)]
+    public async Task Restoring_a_skipped_change_replays_it_before_later_changes_in_each_module(GitChangeState missing)
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await SetKeyAsync(harness, "k");
+        await harness.AddNodeAsync(NodeRole.ToolsNode, "tools-model");
+        using var backup = new TempWorkspace();
+        MemoryRelabeler.BackupDirectory = backup.Root;
+        var t0 = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        var thread = Guid.NewGuid();
+        await using (var db = await harness.CreateDbAsync())
+        {
+            db.ThreadChanges.Add(new ThreadChange { Id = thread, ProjectKey = "k", State = missing });
+            await db.SaveChangesAsync();
+        }
+        var fact = await AddAsync(harness, "Order", MemoryKind.Rule, "Email wajib unik", t0);
+        await AddAsync(harness, "Order", MemoryKind.Change, "### A batas 10", t0.AddMinutes(1), "User", thread);
+        await AddAsync(harness, "User", MemoryKind.Change, "### B batas 20", t0.AddMinutes(2), "Order");
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"validation":["Email wajib unik","B saja"]}"""));
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"validation":["B saja"]}"""));
+
+        Assert.Equal(2, await NewWriter(harness).RunAsync(default));
+        Assert.Null(await FindAsync(harness, fact));
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        var first = harness.Router.CallsTo(ScriptedAgent.ModuleSummary);
+        Assert.Equal(2, first.Count);
+        Assert.All(first, call =>
+        {
+            Assert.DoesNotContain("### A", call.LastUser);
+            Assert.Contains("### B batas 20", call.LastUser);
+        });
+
+        await using (var db = await harness.CreateDbAsync())
+            await db.ThreadChanges.Where(c => c.Id == thread).ExecuteUpdateAsync(u => u.SetProperty(c => c.State, GitChangeState.Committed));
+
+        // No new promotion. An unusable answer must not consume the gap or replace the published summary.
+        for (var i = 0; i < 2; i++) harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":[]}"""));
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        Assert.Contains("B saja", (await SummaryAsync(harness, "Order")).Description);
+        for (var i = 0; i < 2; i++)
+            harness.Router.On(ScriptedAgent.ModuleSummary, call =>
+            {
+                var order = call.LastUser.Contains("# Module\nOrder\n", StringComparison.Ordinal);
+                if (order) Assert.Contains("Email wajib unik", call.LastUser);
+                return ScriptedRouter.Text(order
+                    ? """{"validation":["Email wajib unik","A dan B batas 20"]}"""
+                    : """{"validation":["A dan B batas 20"]}""");
+            });
+        Assert.Equal(2, await NewWriter(harness).RunAsync(default));
+        foreach (var module in new[] { "Order", "User" })
+        {
+            var summary = await SummaryAsync(harness, module);
+            Assert.Equal(t0.AddMinutes(2), summary.PromotedAt);
+            Assert.Contains("A dan B batas 20", summary.Description);
+            Assert.Null(summary.SummaryReplayJson);
+        }
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        var calls = harness.Router.CallsTo(ScriptedAgent.ModuleSummary);
+        Assert.Equal(6, calls.Count);
+        Assert.All(calls.Skip(2), call =>
+        {
+            Assert.Contains("# Replay", call.LastUser);
+            Assert.Contains("### A batas 10\n\n## 2026-11-01\n### B batas 20", call.LastUser);
+        });
+    }
+
+    [Fact]
+    public async Task A_long_replay_resumes_in_bounded_batches_without_publishing_an_older_state()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await SetKeyAsync(harness, "k");
+        await harness.AddNodeAsync(NodeRole.ToolsNode, "tools-model");
+        var t0 = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        var thread = Guid.NewGuid();
+        await using (var db = await harness.CreateDbAsync())
+        {
+            db.ThreadChanges.Add(new ThreadChange { Id = thread, ProjectKey = "k", State = GitChangeState.Lost });
+            await db.SaveChangesAsync();
+        }
+        await AddAsync(harness, "User", MemoryKind.Change, "### A", t0, sourceThreadId: thread);
+        for (var i = 1; i <= 15; i++)
+            await AddAsync(harness, "User", MemoryKind.Change, $"### B{i}", t0.AddMinutes(i));
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":["Published"]}"""));
+        Assert.Equal(1, await NewWriter(harness).RunAsync(default));
+        await using (var db = await harness.CreateDbAsync())
+            await db.ThreadChanges.Where(c => c.Id == thread).ExecuteUpdateAsync(u => u.SetProperty(c => c.State, GitChangeState.Pushed));
+
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":["Private draft"]}"""));
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        var draftInput = harness.Router.CallsTo(ScriptedAgent.ModuleSummary)[1].LastUser;
+        Assert.Contains("### A\n", draftInput);
+        Assert.Contains("### B14\n", draftInput);
+        Assert.DoesNotContain("### B15\n", draftInput);
+        Assert.Contains("Published", (await SummaryAsync(harness, "User")).Description);
+
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":[]}"""));
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        Assert.Contains("Published", (await SummaryAsync(harness, "User")).Description);
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":["Complete"]}"""));
+        Assert.Equal(1, await NewWriter(harness).RunAsync(default));
+        Assert.Equal(0, await NewWriter(harness).RunAsync(default));
+        var calls = harness.Router.CallsTo(ScriptedAgent.ModuleSummary);
+        Assert.Equal(4, calls.Count);
+        Assert.All(calls.Skip(2), call =>
+        {
+            Assert.Contains("Private draft", call.LastUser);
+            Assert.Contains("### B15\n", call.LastUser);
+            Assert.DoesNotContain("### A\n", call.LastUser);
+        });
+        var summary = await SummaryAsync(harness, "User");
+        Assert.Equal(t0.AddMinutes(15), summary.PromotedAt);
+        Assert.Contains("Complete", summary.Description);
+        Assert.Null(summary.SummaryReplayJson);
+    }
+
+    [Fact]
+    public async Task An_existing_external_long_store_gets_the_replay_column()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        using var workspace = new TempWorkspace();
+        var connection = new MemoryStoreConnection(MemoryStoreProvider.Sqlite,
+            Database: Path.Combine(workspace.Root, "long.db"), Options: "Pooling=False");
+        var store = harness.Service<LongMemoryStore>();
+        await using (var db = await store.OpenAsync(connection))
+            await ((DbContext)db).Database.ExecuteSqlRawAsync("ALTER TABLE \"LongMemories\" DROP COLUMN \"SummaryReplayJson\"");
+
+        store.Configure(connection);
+        await using var upgraded = await store.CreateAsync();
+        Assert.Empty(await upgraded.LongMemories.Select(m => m.SummaryReplayJson).ToListAsync());
+    }
+
     [Fact]
     public async Task Migration_progress_survives_a_restart_and_the_rest_continues()
     {
@@ -277,12 +410,13 @@ public class ChangeLogTests
     }
 
     private static async Task<Guid> AddAsync(OrchestrationHarness harness, string module, MemoryKind kind, string description, DateTime promotedAt,
-        string? extraModules = null)
+        string? extraModules = null, Guid? sourceThreadId = null)
     {
         await using var db = await harness.CreateDbAsync();
         var row = new LongMemory
         {
             Id = Guid.NewGuid(), ProjectId = harness.ProjectId, ProjectKey = "k", ProjectName = "demo", Type = MemoryType.Project, Description = description,
+            SourceThreadId = sourceThreadId,
             Module = module, ExtraModules = extraModules, Kind = kind, Keywords = "Kw", LabelVersion = MemoryLabels.CurrentVersion,
             Label = MemoryLabels.Compose(MemoryLabels.Display(null, module, [], kind), ["Kw"]), CreatedAt = promotedAt, PromotedAt = promotedAt
         };

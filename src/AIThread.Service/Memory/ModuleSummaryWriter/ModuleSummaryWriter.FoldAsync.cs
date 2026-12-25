@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
@@ -25,22 +26,29 @@ public sealed partial class ModuleSummaryWriter
         var current = summaries.FirstOrDefault();
         var others = summaries.Skip(1).ToList();
         var watermark = summaries.Count == 0 ? NoWatermark : summaries.Max(s => s.PromotedAt);
+        var replay = ReadReplay(summaries.Select(m => m.SummaryReplayJson));
+        var earliest = pending.Earliest ?? watermark;
 
         var due = (await db.LongMemories.AsNoTracking()
-                .Where(m => m.Type == MemoryType.Project && m.ProjectKey == key && m.Kind == MemoryKind.Change && m.PromotedAt > watermark
+                .Where(m => m.Type == MemoryType.Project && m.ProjectKey == key && m.Kind == MemoryKind.Change
+                    && (m.PromotedAt > watermark || m.PromotedAt >= earliest)
                     && m.LabelVersion != null && m.ReviewReason == null)
                 .ToListAsync(cancellationToken))
             .Where(m => MemoryLabels.HasModule(m.Module, m.ExtraModules, module))
             .OrderBy(m => m.PromotedAt)
             .ThenBy(m => m.Id)
             .ToList();
-        // A change thrown away or lost in git is not part of the module's state. It stays due, so it is folded in after
-        // all if it comes back (stash pop, a branch restored).
         var gone = await GoneThreadsAsync(due.Select(m => m.SourceThreadId), cancellationToken);
-        var changes = Batch(due.Where(m => m.SourceThreadId is not { } thread || !gone.Contains(thread)).ToList());
+        if (gone is null) return null;
+        var batch = Batch(due, gone, watermark, replay);
+        var offset = batch.Previous?.Processed.Length ?? 0;
+        var changes = offset == 0 && batch.Entries.Count <= MaxChangesPerCall
+            ? batch.Entries : batch.Entries.Skip(offset).Take(MaxChangesPerCall).ToList();
+        var processed = offset + changes.Count;
+        var partialReplay = processed < batch.Entries.Count;
 
         // Kind is stored as text, so the facts are named one by one rather than compared as a range.
-        var facts = !withFacts ? [] : (await db.LongMemories
+        var facts = !withFacts || partialReplay ? [] : (await db.LongMemories
                 .Where(m => m.Type == MemoryType.Project && m.ProjectKey == key && (m.Kind == MemoryKind.Pitfall || m.Kind == MemoryKind.Rule
                     || m.Kind == MemoryKind.Flow || m.Kind == MemoryKind.Convention || m.Kind == MemoryKind.Architecture || m.Kind == MemoryKind.Pattern)
                     && m.LabelVersion != null && m.ReviewReason == null && m.Module != null)
@@ -54,7 +62,7 @@ public sealed partial class ModuleSummaryWriter
         if (changes.Count + facts.Count + others.Count == 0 && !foreign) return null;
 
         var language = await LanguageAsync(db, key, changes.Concat(facts).Select(m => m.Description), current, cancellationToken);
-        var input = BuildInput(module, language, current, others, changes, facts);
+        var input = BuildInput(module, language, batch.Previous?.Description ?? current?.Description, others, changes, facts, batch.Replaying);
         var (json, _) = await ai.AskJsonAsync(AgentPrompts.ModuleSummary, input, MaxTokens, cancellationToken);
         var state = ChangeLog.ParseState(json as JsonObject);
         if (ChangeLog.IsEmpty(state)) return null;
@@ -67,7 +75,18 @@ public sealed partial class ModuleSummaryWriter
             return null;
         }
 
-        var sources = changes.Concat(facts).Concat(summaries).ToList();
+        // Do not expose an older state while the newer entries are still waiting. A failed model call or save
+        // leaves the old summary and the last good draft intact. Resume only if the processed prefix still matches.
+        if (partialReplay)
+        {
+            var draft = new Draft(batch.Entries.Take(processed).Select(m => m.Id).ToArray(), description);
+            current!.SummaryReplayJson = JsonSerializer.Serialize(replay with { Draft = draft });
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        if (batch.Replaying) replay.Skipped.ExceptWith(batch.Entries.Select(m => m.Id));
+
+        var sources = batch.Entries.Concat(facts).Concat(summaries).ToList();
         var layers = sources.SelectMany(m => MemoryLabels.ParseLayers(m.Layers)).Distinct().Order().ToList();
         var keywords = MemoryLabels.Keywords(MemoryAi.Strings(json?["keywords"]), module);
         if (keywords.Count == 0) keywords = MemoryLabels.Keywords(sources.SelectMany(m => MemoryLabels.SplitCsv(m.Keywords)), module);
@@ -91,13 +110,14 @@ public sealed partial class ModuleSummaryWriter
         summary.Label = MemoryLabels.Compose(MemoryLabels.Display(null, name, layers, MemoryKind.Summary), keywords);
         summary.Description = name == module ? description : ChangeLog.Render(name, state, english);
         summary.LabelVersion = MemoryLabels.CurrentVersion;
-        summary.PromotedAt = changes.Count == 0 ? watermark : changes[^1].PromotedAt;
+        summary.PromotedAt = batch.Replaying || changes.Count == 0 ? watermark : changes[^1].PromotedAt;
+        summary.SummaryReplayJson = replay.Skipped.Count == 0 ? null : JsonSerializer.Serialize(replay with { Draft = null });
         if (current is null) db.LongMemories.Add(summary);
         foreach (var other in others) db.LongMemories.Remove(other);
         // The facts live on in the summary now (and in the backup). One save: a process stopped halfway never leaves
         // a summary that holds facts still waiting to be folded again.
         db.LongMemories.RemoveRange(facts);
         await db.SaveChangesAsync(cancellationToken);
-        return new Folded(summary, changes.Count, facts.Count);
+        return new Folded(summary, batch.Entries.Count, facts.Count);
     }
 }

@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
+using AIThread.Service.Orchestration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -14,12 +15,13 @@ public sealed partial class MemoryService
         try
         {
             await using var db = await businessStore.CreateAsync(cancellationToken);
+            ThreadBenchmark.Current?.IndexRead(business: true);
             var rows = await db.BusinessPages.AsNoTracking()
                 .Where(p => p.ProjectKey == key)
                 .Select(p => new { p.Id, p.Module, p.Title, p.Labels, p.CreatedAt, p.UpdatedAt })
                 .ToListAsync(cancellationToken);
             return rows.Select(p => new MemoryIndexEntry(p.Id, MemoryLevel.Business, MemoryType.Business,
-                $"{p.Module} — {p.Title} (business wiki): {p.Labels.Replace(",", ", ")}", p.UpdatedAt ?? p.CreatedAt, p.Module)).ToList();
+                $"{p.Module} — {p.Title} (working business wiki): {p.Labels.Replace(",", ", ")}", p.UpdatedAt ?? p.CreatedAt, p.Module)).ToList();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

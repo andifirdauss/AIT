@@ -1,7 +1,10 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
+using Microsoft.Extensions.DependencyInjection;
 using static AIThread.Tests.ThreadOrchestratorTests;
 
 namespace AIThread.Tests;
@@ -75,6 +78,125 @@ public class NodeFallbackTests
         Assert.Equal(ThreadTaskStatus.Succeeded, task.Status);
         Assert.Equal("executor-backup", task.Model);
         Assert.Equal(backup.Id, task.NodeId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Saturated_backup_frees_the_original_executor_and_limits_corrections(bool cancelWhileQueued)
+    {
+        var slots = new NodeConcurrencyLimiter();
+        var observed = new ObservedLimiter(slots);
+        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: services =>
+            services.AddSingleton<INodeConcurrencyLimiter>(observed));
+        harness.Project.Write(GreeterFile, Greeter);
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
+        var backup = await AddExecutorAsync("Backup");
+        var main = await AddExecutorAsync("Main", backup.Id);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = cancellation.Token;
+        using var busy = await slots.AcquireAsync(backup, token);
+        Task<NodeSlot>? otherTask = null;
+        var router = harness.Router;
+        router
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+            {
+                Summary = "Sapaan jadi Halo.",
+                Tasks = [Step("T1", GreeterFile, "Return Halo.")]
+            }))
+            .OnExecutor(GreeterFile, _ => throw new NineRouterException("Too many requests", 429))
+            .OnExecutor(GreeterFile, _ =>
+            {
+                // Another task is already waiting when the invalid answer gives back the backup slot.
+                otherTask = slots.AcquireAsync(backup, token);
+                return ScriptedRouter.Text("Not an edit.");
+            })
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."));
+
+        var run = harness.RunAsync("Sapaan jadi Halo", cancellationToken: token);
+        Assert.Equal(backup.Id, await observed.Waiting.Task.WaitAsync(token));
+        Assert.Equal([main.Model], router.CallsTo(ScriptedAgent.Executor).Select(c => c.Model));
+        Assert.Equal(1, slots.Available(main));
+        using var reused = await slots.AcquireAsync(main, token);
+        Assert.Equal(0, slots.Available(backup));
+
+        if (cancelWhileQueued)
+        {
+            cancellation.Cancel();
+            Assert.Equal(ThreadStatus.Cancelled, (await run).Result.Status);
+            Assert.Single(router.CallsTo(ScriptedAgent.Executor));
+            Assert.Equal(0, slots.Available(backup));
+            busy.Dispose();
+        }
+        else
+        {
+            observed.Waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            busy.Dispose();
+            Assert.Equal(backup.Id, await observed.Waiting.Task.WaitAsync(token));
+            Assert.Equal([main.Model, backup.Model], router.CallsTo(ScriptedAgent.Executor).Select(c => c.Model));
+            using (await otherTask!.WaitAsync(token)) Assert.Equal(0, slots.Available(backup));
+
+            var (result, _) = await run;
+            Assert.Equal(ThreadStatus.Completed, result.Status);
+            Assert.Equal([main.Model, backup.Model, backup.Model], router.CallsTo(ScriptedAgent.Executor).Select(c => c.Model));
+            var task = Assert.Single((await harness.LoadThreadAsync(result.ThreadId)).Tasks);
+            Assert.Equal(2, task.Attempts);
+            Assert.Equal(backup.Id, task.NodeId);
+            Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
+        }
+
+        Assert.Equal(0, slots.Available(main)); // The original task must not release the new holder's slot.
+        reused.Dispose();
+        Assert.Equal(1, slots.Available(main));
+        Assert.Equal(1, slots.Available(backup));
+
+        var sample = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync()).Measurement!;
+        var source = Assert.Single(sample.Usage, row => row.Role == NodeRole.Executor && row.Model == main.Model);
+        var target = Assert.Single(sample.Usage, row => row.Role == NodeRole.Executor && row.Model == backup.Model);
+        Assert.Equal((0, 0L, 1, 0), (source.Replies, source.Tokens, source.Fallbacks, source.Corrections));
+        Assert.Equal(cancelWhileQueued ? (0, 0L, 0, 0) : (2, 40L, 0, 1),
+            (target.Replies, target.Tokens, target.Fallbacks, target.Corrections));
+
+        async Task<AiNode> AddExecutorAsync(string name, Guid? fallback = null)
+        {
+            var saved = await harness.Nodes.CreateAsync(Save(name, NodeRole.Executor, fallback) with { MaxConcurrency = 1 });
+            return (await harness.Nodes.GetNodeAsync(saved.Id))!;
+        }
+    }
+
+    [Fact]
+    public async Task Rate_limit_after_a_delta_releases_the_reservation_without_switching()
+    {
+        await using var harness = await CreateAsync(addNodes: false);
+        var backup = await harness.AddNodeAsync(NodeRole.Executor, "backup");
+        var main = await harness.AddNodeAsync(NodeRole.Executor, "main", fallbackNodeId: backup.Id);
+        var slots = harness.Service<INodeConcurrencyLimiter>();
+        using var reserved = await slots.AcquireAsync(main, CancellationToken.None);
+        harness.Router.On(ScriptedAgent.Other, ScriptedRouter.Text("Partial answer"));
+        var caller = harness.Service<INodeCaller>();
+        var error = await Assert.ThrowsAsync<NineRouterException>(() => caller.ChatAsync(main,
+            node => Task.FromResult(new ChatCompletionRequest { Model = node.Model, Messages = [ChatMessages.User("Hello")] }),
+            CancellationToken.None, onDelta: _ => throw new NineRouterException("Too many requests", 429), initialSlot: reserved));
+
+        Assert.Equal(429, error.StatusCode);
+        Assert.Equal(main.Model, Assert.Single(harness.Router.Calls).Model);
+        Assert.Equal(main.MaxConcurrency, slots.Available(main));
+        Assert.Equal(backup.MaxConcurrency, slots.Available(backup));
+    }
+
+    [Fact]
+    public async Task Request_failure_returns_the_reserved_slot_before_the_engine_disposes_it()
+    {
+        await using var harness = await CreateAsync(addNodes: false);
+        var main = await harness.AddNodeAsync(NodeRole.Executor, "main");
+        var slots = harness.Service<INodeConcurrencyLimiter>();
+        using var reserved = await slots.AcquireAsync(main, CancellationToken.None);
+        var caller = harness.Service<INodeCaller>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => caller.ChatAsync(main,
+            _ => throw new InvalidOperationException("Cannot build request"), CancellationToken.None, initialSlot: reserved));
+
+        Assert.Empty(harness.Router.Calls);
+        Assert.Equal(main.MaxConcurrency, slots.Available(main));
     }
 
     [Fact]
@@ -220,6 +342,21 @@ public class NodeFallbackTests
 
         Assert.Equal(1, await nodes.SetFallbackForRoleAsync(a.Id, null));
         Assert.Null((await nodes.GetAsync(b.Id))!.FallbackNodeId);
+    }
+
+    // Observe actual, pending waits rather than guessing when another task reached the semaphore.
+    private sealed class ObservedLimiter(INodeConcurrencyLimiter slots) : INodeConcurrencyLimiter
+    {
+        public TaskCompletionSource<Guid> Waiting { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Available(AiNode node) => slots.Available(node);
+
+        public Task<NodeSlot> AcquireAsync(AiNode node, CancellationToken cancellationToken)
+        {
+            var pending = slots.AcquireAsync(node, cancellationToken);
+            if (!pending.IsCompleted) Waiting.TrySetResult(node.Id);
+            return pending;
+        }
     }
 
     private static SaveNodeRequest Save(string name, NodeRole role, Guid? fallbackNodeId = null) =>

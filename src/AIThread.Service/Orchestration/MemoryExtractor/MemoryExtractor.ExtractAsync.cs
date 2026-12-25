@@ -31,7 +31,9 @@ public sealed partial class MemoryExtractor
             // back like it.
             // The words of the request when they tell, else the UI language.
             var language = TextLanguage.Guess([thread.Prompt, plan.Summary]) ?? TextLanguage.Ui;
-            var input = BuildInput(thread, plan, execution, finalText, changed, map, modules, existing, language);
+            var evidence = ChangeEvidence.From((execution?.Results ?? []).Select(r => (r.TaskKey, r.Status)), thread.RolledBackAt is not null,
+                thread.VerificationJson, thread.VerificationMs, thread.UnitTestJson, thread.UnitTestMs, thread.TestingJson, thread.TestingMs);
+            var input = BuildInput(thread, plan, execution, finalText, changed, map, modules, existing, language, evidence);
             var reply = await caller.ChatAsync(node, candidate => Task.FromResult(new ChatCompletionRequest
             {
                 Model = candidate.Model,
@@ -66,6 +68,8 @@ public sealed partial class MemoryExtractor
             var areas = fromMap.Select(h => h.Area).Distinct().ToList();
             var area = areas is [{ } single] ? single : null;
             var entry = extracted.Entry with { Files = ChangeLog.MergeFiles(changed, extracted.Entry.Files) };
+            if (evidence.NeedsConfirmation)
+                entry = QualifyEntry(entry, evidence, execution, language);
             var keywords = extracted.Keywords.Count > 0 ? extracted.Keywords : MemoryLabels.Tokens(entry.Title, 8);
             var description = ChangeLog.Render(entry, language == TextLanguage.English);
             if (TextLanguage.IsForeign(description))

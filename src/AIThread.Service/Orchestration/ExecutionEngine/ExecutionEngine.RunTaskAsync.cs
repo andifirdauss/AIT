@@ -23,7 +23,9 @@ public sealed partial class ExecutionEngine
         try
         {
             var node = PickExecutor(request.Executors);
-            using var lease = await limiter.AcquireAsync(node, cancellationToken);
+            // Reserve immediately so the next task sees the updated capacity, before any recorder or file I/O.
+            using var slot = await limiter.AcquireAsync(node, cancellationToken);
+            ThreadBenchmark.Current?.Queue(node, slot.Queued);
 
             var stopwatch = Stopwatch.StartNew();
             await recorder.UpdateTaskAsync(entity, e =>
@@ -39,7 +41,7 @@ public sealed partial class ExecutionEngine
             var outcome = await executor.ExecuteAsync(new ExecutorJob(
                 plan,
                 task,
-                node,
+                slot,
                 request.Scope,
                 request.Settings.ExecutorMaxRetries,
                 delta =>

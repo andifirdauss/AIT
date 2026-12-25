@@ -169,6 +169,9 @@ thread selesai ─► entri Change (model wrapper) ─► short memory (Garnet)
 
 - Memory dipindah oleh worker, bukan oleh kedaluwarsa (TTL) — jadi tidak ada yang hilang walau aplikasi mati saat
   sebuah memory berumur 24 jam. Id tetap sama sehingga pemindahan aman diulang.
+- Jika Planner membaca ID yang sama di kedua tempat saat pemindahan, ia memakai salinan long. Hasil pencarian dan
+  daftar perubahan tidak berulang, dan setiap modul terkait menghitung entri itu sekali. Jika store long tidak
+  bisa dibaca, salinan short yang masih tersedia tetap dipakai.
 - Short memory bertahan saat AIT di-restart atau crash: Garnet mencatat setiap penulisan ke disk
   (`%LOCALAPPDATA%\AIThread\garnet\<port>`) sebelum dikonfirmasi.
 - **Short memory tidak tersedia** (mis. Garnet gagal start, atau server short memory eksternal mati): memory baru
@@ -241,9 +244,10 @@ Status git perubahan thread dibagi ke tim lewat tabel `ThreadChanges` di databas
   | Dibuang atau commit-nya hilang | Tidak dibaca |
   | Tidak diketahui (knowledge, memory lama, bukan repository git) | Dibaca seperti biasa |
 
-- **Ringkasan modul** tidak memasukkan catatan perubahan yang dibuang atau commit-nya hilang. Catatan itu tetap
-  menunggu, jadi ikut dirangkum bila perubahannya kembali (mis. `stash pop`, branch dipulihkan). Catatan yang sudah
-  terlanjur masuk ringkasan sebelum dibuang tidak dikeluarkan lagi.
+- **Ringkasan modul** melewati perubahan `Discarded` atau `Lost`. Jika A dilewati lalu B yang lebih baru sudah
+  dirangkum, AIT menyimpan ID A per modul, termasuk modul tambahan. Saat A kembali, worker memproses ulang A sampai B
+  menurut urutan promosi, tanpa menunggu perubahan baru. Entri yang sudah dirangkum sebelum dibuang tidak otomatis
+  dikeluarkan. Entri yang terlewat sebelum fitur ini aktif belum memiliki penanda pemulihan.
 
 ## Penyimpanan memory
 
@@ -299,6 +303,13 @@ Setelah thread selesai (minimal satu tugas berhasil, atau planner menjawab langs
    menyimpannya sebagai short memory. Modul dari model (dari daftar modul) atau, bila kosong, modul terbanyak dari file
    yang berubah; layer dan area dari peta kode.
 
+**Selesai bukan berarti terverifikasi.** Ekstraksi dan penulis wiki menerima jumlah tugas utama yang berhasil,
+status pembatalan, verifikasi, build, review, unit test, dan pengujian API/UI. Label verifikasi lulus tanpa pemeriksaan
+nyata tidak cukup. AIT membedakan gagal, terhambat, dilewati, terhenti, belum dijalankan, dan hasil tidak diketahui.
+Jika hanya API berhasil, catatan menyebut file yang berubah dan tugas UI yang belum selesai, bukan fitur lengkap.
+Wiki memberi tanda *Perlu konfirmasi* pada isi dan ringkasan yang memakai bukti terbatas. Perubahan yang sudah
+dibatalkan tidak dipakai untuk menulis halaman. Diskusi tetap dapat mencatat keputusan tanpa harus lulus build.
+
 Thread yang **tidak mengubah file** (tanya-jawab, investigasi, review) hanya dicatat bila model menilai ada temuan
 yang perlu diingat thread berikutnya — penyebab bug, keputusan, aturan atau flow yang tadinya tidak jelas. Selain itu
 tidak ada entri. Thread tanpa project (project dihapus saat thread berjalan) tidak dicatat.
@@ -315,6 +326,10 @@ dipindah ke long memory, AIT memperbarui `Summary` setiap modul yang punya entri
 - `Summary` punya id tetap per project key + modul, jadi beberapa mesin yang berbagi store tidak membuat ringkasan
   ganda. Kolom *dipindah ke DB* pada ringkasan berarti **waktu entri terakhir yang sudah dilipat**; entri setelahnya
   diproses di putaran berikutnya.
+- Pemulihan yang memerlukan lebih dari 15 entri dilanjutkan per putaran. Ringkasan yang bisa dibaca tetap versi
+  terakhir sampai seluruh pemulihan selesai. Kolom `LongMemories.SummaryReplayJson` menyimpan penanda dan draf
+  internal agar proses bisa dilanjutkan setelah restart. Skema DB utama diperbarui lewat migrasi `ModuleSummaryReplay`;
+  store eksternal menambahkan kolom saat dibuka.
 - Entri `Change` tetap disimpan (riwayat); ringkasan hanya tambahan di atasnya.
 - Modul yang digabung membawa ringkasannya masing-masing; keduanya dilebur menjadi satu pada putaran berikutnya.
 - Maks 30 modul per putaran; sisanya menunggu putaran berikutnya. Tanpa node model aktif, ringkasan menunggu.
@@ -392,12 +407,18 @@ read_memory                        → baru deskripsinya dibaca
      tanggal dan judulnya, mis. `User · UI/Logic · Change "Tambah kolom Deskripsi di User" — Description, Deskripsi`): memory modul dari peta kode atau yang disebut prompt (nama
      atau alias modul), diurutkan berdasarkan keyword; ditambah short memory terbaru. Halaman wiki bisnis punya jatah
      sendiri (maks 8), memory lama yang belum berlabel juga (tanda `unlabeled`).
+     Peta memory dan kedua ranking (20 relevan, 10 terbaru sebelum digabung) memakai satu pembacaan indeks long dan
+     satu indeks wiki per brief bila tersedia. Detail modul dibaca terpisah; indeks tidak di-cache antar-thread.
 3. `search_memory` menerima `module`, `layer`, `kind` (`Change`, `Summary`, atau jenis lama), dan `keywords`. Tanpa modul,
    modul yang disebut di keyword dipakai; bila lapis 2 kosong, seluruh isi lapis 1 dikembalikan supaya planner tidak buta.
    Untuk riwayat yang lebih lama dari 3 entri di brief, planner mencari `kind: Change` + keyword fitur; hasilnya juga
    memuat tanggal dan judul tiap entri.
 4. `read_memory` membaca deskripsi (atau isi halaman wiki, gambar diganti keterangannya, maks 15.000 karakter); planner
    diminta membaca halaman modul sebelum mengubah perilakunya dan mengikuti aturannya.
+   Secara bawaan halaman berasal dari **wiki kerja** lintas branch. Untuk pertanyaan tentang ref tertentu, Planner
+   dapat memanggil `read_memory(ids, environment)` dengan ID halaman bisnis dan nama environment, branch remote,
+   ref, atau `production` untuk satu environment yang ditandai produksi. Bila target tidak jelas, ref tidak ditemukan,
+   atau revisi belum memenuhi syarat, AIT tidak menggantinya dengan halaman kerja.
 5. Setiap kali long memory dibaca, kolom *Dipakai* bertambah — penanda memory yang bernilai.
 
 Pencocokan keyword **per token**, bukan substring: `UserValidator` cocok dengan `user`, `validator`, dan
@@ -528,8 +549,11 @@ thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
 - Penulis wiki diminta mempertahankan isi lama (termasuk tulisan manual), hanya menulis fakta yang didukung thread,
   menandai yang meragukan dengan *(perlu konfirmasi)* atau *(needs confirmation)*, dan memakai bahasa halaman (halaman
   baru: bahasa permintaan developer, bawaan bahasa tampilan).
-- Thread ditandai *sudah dirangkum* hanya bila semua halaman yang ia sentuh berhasil disimpan; yang gagal dicoba lagi
-  di jalan berikutnya.
+- AIT memeriksa seluruh pilihan halaman sebelum menulis. Jika respons bukan JSON yang valid, struktur target salah,
+  ID halaman tidak dikenal, atau label thread tidak ada di batch, AIT mencatat peringatan. Tidak ada halaman yang
+  ditulis untuk batch itu. Semua sumber tetap mengantre untuk proses berikutnya dan lampiran tetap mengikuti masa retensi.
+- Pilihan kosong yang eksplisit (`{"pages":[]}`) sah untuk pekerjaan teknis. Halaman terkunci dilewati. Jika penulisan
+  halaman gagal, hanya thread yang menjadi sumber halaman gagal yang tetap mengantre.
 - **Banyak developer**: setiap AIT merangkum thread miliknya sendiri ke store yang sama. Setiap halaman punya
   nomor versi; penyimpanan atas versi yang sudah berubah ditolak (penulis wiki membaca ulang lalu menulis ulang sekali,
   editor di menu Memori menampilkan pesan *sudah diubah …*). Setiap simpan membuat revisi baru yang bisa dipulihkan.
@@ -551,8 +575,9 @@ selain wiki kerja (versi terbaru dari semua branch). Halaman sebuah environment 
 yang semua thread sumbernya (di revisi itu dan sebelumnya) sudah masuk environment itu:
 
 - revisi manual (tanpa thread) ikut berlaku bila revisi sebelumnya berlaku;
-- thread yang tidak dikenal git (thread lama, bukan repository) dan perubahan yang dibuang/commit-nya hilang tidak
-  menahan halaman;
+- thread tanpa pelacakan Git (thread lama atau bukan repository) tidak menahan halaman. Setiap sumber yang terlacak,
+  termasuk `Discarded` dan `Lost`, wajib punya catatan `ChangePresence` di environment tujuan. Bila revisi pertama
+  belum memenuhi syarat, halaman tidak tampil. Kehadiran yang pernah tercatat di Git bukan bukti deployment aktual;
 - isi halaman **disalin** dari revisi itu, tidak ditulis ulang model — jadi persis yang pernah ditulis wiki. Bila
   thread revisi lebih lama belum masuk, halaman tertahan di revisi sebelumnya walau revisi lebih baru sudah masuk.
 

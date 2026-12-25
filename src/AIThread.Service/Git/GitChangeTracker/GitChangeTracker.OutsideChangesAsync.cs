@@ -39,7 +39,7 @@ public sealed partial class GitChangeTracker
 
             // "M\0path\0", relative to root and only below it (--relative); fails before the first commit.
             var timeout = TimeSpan.FromSeconds(10);
-            var status = await GitProcess.RunAsync(root, ["diff", "HEAD", "--name-status", "-z", "--no-renames", "--relative"], cancellationToken, timeout: timeout);
+            var status = await GitProcess.RunAsync(root, ["diff", "HEAD", "--name-status", "-z", "--no-renames", "--relative", "--ignore-submodules=none"], cancellationToken, timeout: timeout);
             if (!status.Ok) return OutsideChangeSet.None;
             var changes = new List<(string Path, string Status)>();
             var entries = GitProcess.Entries(status.Output);
@@ -70,7 +70,10 @@ public sealed partial class GitChangeTracker
                 (int? Added, int? Removed) counted = lines.TryGetValue(path, out var numbers) ? numbers : (change == "new" ? CountLines(full) : null, null);
                 files.Add(new OutsideFile(path, change, counted.Added, counted.Removed, afterAit));
             }
-            return new OutsideChangeSet(files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(OutsideChangeSet.MaxFiles).ToList(), files.Count);
+            return new OutsideChangeSet(files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(OutsideChangeSet.MaxFiles).ToList(), files.Count)
+            {
+                Clean = status.Output.Length == 0 && untracked.Ok && untracked.Output.Length == 0
+            };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

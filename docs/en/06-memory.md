@@ -176,6 +176,9 @@ thread done ─► Change entry (wrapper model) ─► short memory (Garnet)
 
 - Memory is moved by a worker, not by expiry (TTL) — so nothing is lost even when the application is down when a memory
   turns 24 hours old. The id stays the same, so the move is safe to repeat.
+- If the planner reads the same ID from both stores during the move, it uses the long copy. Search results and
+  recent changes list the entry once, and each related module counts it once. If the long store is unavailable,
+  the planner still uses any available short copy.
 - Short memory survives an AIT restart or crash: Garnet records every write on disk
   (`%LOCALAPPDATA%\AIThread\garnet\<port>`) before it is confirmed.
 - **Short memory not available** (e.g. Garnet failed to start, or the external short memory server is down): new memory
@@ -249,9 +252,10 @@ database (see [Git state of a thread's change](07-cara-kerja.md#git-state-of-a-t
   | Discarded or its commit lost | Not read |
   | Unknown (knowledge, older memory, not a git repository) | Read as usual |
 
-- The **module summary** leaves out change entries whose change was discarded or whose commit was lost. Such an entry
-  keeps waiting, so it is summarized after all when the change comes back (e.g. `stash pop`, a branch restored). An
-  entry already summarized before it was discarded is not taken out again.
+- The **module summary** skips `Discarded` and `Lost` changes. If A was skipped and a newer B was summarized,
+  AIT records A's ID for each affected module, including extra modules. When A returns, the worker replays A through
+  B in promotion order without waiting for a new change. Entries already summarized before being discarded are not
+  automatically removed. Entries missed before this feature was enabled have no recovery marker.
 
 ## Memory storage
 
@@ -308,6 +312,13 @@ After a thread finishes (at least one task succeeded, or the planner answered di
    memory. The module comes from the model (from the module list) or, when empty, the most common module of the changed
    files; layers and area come from the code map.
 
+**Completed does not mean verified.** The extractor and wiki writer receive the number of successful planned tasks,
+rollback status, verification, build, review, unit test and API/UI test outcomes. A passing label without an actual
+check is insufficient. AIT distinguishes failures, blocked, skipped, interrupted, unrun and unknown checks. If only
+the API edit succeeded, the entry records the actual files and the unfinished UI work, not a complete feature.
+The wiki marks content and summaries based on limited evidence as *Needs confirmation*. Rolled-back changes do not
+feed page updates. Discussions can still record decisions without a passing build.
+
 A thread that **does not change files** (questions, investigation, review) is only recorded when the model judges there
 is a finding the next threads should remember — the cause of a bug, a decision, a rule or flow that was unclear.
 Otherwise there is no entry. A thread without a project (the project was deleted while the thread ran) is not recorded.
@@ -324,6 +335,9 @@ memory is moved to long memory, AIT updates the `Summary` of every module that h
 - A `Summary` has a fixed id per project key + module, so several machines sharing a store do not create duplicate
   summaries. The *moved to DB* column of a summary means **the time of the last entry already folded in**; later entries
   are processed in the next pass.
+- Recovery spanning more than 15 entries resumes over successive passes. Readers see the last published summary
+  until recovery is complete. `LongMemories.SummaryReplayJson` stores recovery markers and an internal draft across
+  restarts. The main database uses the `ModuleSummaryReplay` migration; external stores add the column on opening.
 - `Change` entries are kept (history); the summary is only an addition on top of them.
 - Merged modules bring their own summaries; both are folded into one in the next pass.
 - At most 30 modules per pass; the rest waits for the next pass. Without an active model node, the summary waits.
@@ -408,6 +422,8 @@ read_memory                        → only then is the description read
      `User · UI/Logic · Change "Add a Description column to User" — Description, Deskripsi`): the memory of the modules
      from the code map or named in the prompt (the module name or alias), sorted by keywords; plus the latest short
      memories. Business wiki pages have their own quota (at most 8), so do old unlabeled memories (marked `unlabeled`).
+     The memory map and both rankings (20 relevant, 10 recent before merging) share one long and one wiki index read
+     per brief when available. Module details are read separately; indexes are not cached across threads.
 3. `search_memory` takes `module`, `layer`, `kind` (`Change`, `Summary`, or an old kind), and `keywords`. Without a
    module, the modules named in the keywords are used; when layer 2 is empty, the whole of layer 1 is returned so the
    planner is not blind. For history older than the 3 entries in the brief, the planner searches `kind: Change` + the
@@ -415,6 +431,10 @@ read_memory                        → only then is the description read
 4. `read_memory` reads the description (or the content of a wiki page, with images replaced by their captions, at most
    15,000 characters); the planner is asked to read a module's page before changing its behaviour and to follow its
    rules.
+   Pages default to the cross-branch **working wiki**. For ref-specific questions the planner can call
+   `read_memory(ids, environment)` with business page IDs and an environment name, remote branch, ref or `production`
+   for a single environment marked as production. An ambiguous target, missing ref or ineligible revision never
+   falls back to the working page.
 5. Every time a long memory is read, its *Used* column goes up — a marker of valuable memories.
 
 Keywords are matched **per token**, not as substrings: `UserValidator` matches `user`, `validator` and `uservalidator`;
@@ -549,8 +569,11 @@ thread done (each developer) ──► waiting to be summarized (local)
 - The wiki writer is asked to keep the old content (including hand-written text), to write only facts the threads
   support, to mark uncertain ones with *(perlu konfirmasi)* or *(needs confirmation)*, and to use the page's language
   (for a new page, that of the developer requests, by default the display language).
-- A thread is marked *summarized* only when every page it touches was saved; failed ones are tried again in the next
-  run.
+- AIT checks the entire page selection before writing. Invalid JSON, a malformed target, an unknown page ID or a
+  thread label outside the batch triggers a warning. AIT writes no pages for that batch and keeps all sources queued
+  for the next run. The usual retention period still applies to attachments.
+- An explicit empty selection (`{"pages":[]}`) is valid for technical work. Locked pages are skipped. If a page write
+  fails, only the threads that supplied a failed page stay queued.
 - **Many developers**: each AIT summarizes its own threads into the same store. Every page has a version number; saving
   over a version that already changed is refused (the wiki writer reads it again and rewrites it once, the editor in the
   Memory menu shows a *already changed …* message). Every save makes a new revision that can be restored.
@@ -572,8 +595,9 @@ environment** besides the working wiki (the newest version from every branch). A
 revision** of the working page whose source threads (of that revision and the ones before) all reached that environment:
 
 - a manual revision (no thread) holds when the one before it holds;
-- a thread git knows nothing of (older threads, not a repository) and a change discarded or with its commit lost do not
-  hold a page back;
+- untracked threads (older threads or non-repositories) do not hold a page back. Every tracked source, including
+  `Discarded` and `Lost`, requires a `ChangePresence` record for the target environment. If even the first revision
+  is ineligible, the page is absent. Recorded Git presence is not proof of actual deployment;
 - the content is **copied** from that revision, never rewritten by a model — exactly what the wiki once said. When an
   older revision's thread has not arrived, the page stays at the revision before it even if a newer one has.
 

@@ -261,6 +261,9 @@ public sealed class RecordingMemoryService : IMemoryService
     public Task<IReadOnlyList<MemoryModuleSummary>> GetModuleSummaryAsync(Guid? projectId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<MemoryModuleSummary>>([]);
 
+    public Task<BriefMemoryIndex> GetBriefIndexAsync(MemorySearch search, int recentTake, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new BriefMemoryIndex([], [], []));
+
     // What GetModuleMemoryAsync returns (summaries and change entries), whatever the modules asked for.
     public List<MemoryItemDto> ModuleMemory { get; } = [];
 

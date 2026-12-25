@@ -50,6 +50,7 @@ public sealed partial class PlannerAgent
                 var watching = WatchSlowStepAsync(recorder, step, current.Model, input.Settings.RequestTimeoutSeconds, watch.Token);
                 try
                 {
+                    if (step == 1) ThreadBenchmark.Current?.BeforePlanner();
                     reply = await caller.ChatAsync(current, async candidate =>
                     {
                         if (candidate.Id != current.Id) messages[0] = await SystemMessageAsync(candidate, run.Groups, run.DirectRead, input.AutoTesting, input.UnitTests?.Settings.Authoring, input.Stream, cancellationToken);

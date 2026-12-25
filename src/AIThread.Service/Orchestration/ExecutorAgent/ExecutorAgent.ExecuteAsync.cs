@@ -14,9 +14,10 @@ public sealed partial class ExecutorAgent
             return new ExecutorOutcome(false, null, null, pathError, 0, 0);
 
         var initial = await TextFileIo.ReadAsync(fullPath, cancellationToken);
+        var node = job.InitialSlot.Node;
         var messages = new JsonArray
         {
-            ChatMessages.System(await prompts.BuildAsync(AgentPrompts.Executor, job.Node, cancellationToken)),
+            ChatMessages.System(await prompts.BuildAsync(AgentPrompts.Executor, node, cancellationToken)),
             ChatMessages.User(await BuildTaskMessageAsync(job, initial, cancellationToken))
         };
         // Every attempt's raw output and AIT's answer to it: the companion files of the incident when the task fails.
@@ -25,7 +26,6 @@ public sealed partial class ExecutorAgent
         var tokens = 0;
         var maxAttempts = 1 + Math.Max(0, job.MaxRetries);
         string? lastError = null;
-        var node = job.Node;
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -46,7 +46,7 @@ public sealed partial class ExecutorAgent
                         MaxTokens = candidate.MaxTokens,
                         PromptCacheKey = job.CacheKey
                     };
-                }, cancellationToken, job.OnOutput, job.OnSwitch, slotHeld: current.Id == job.Node.Id);
+                }, cancellationToken, job.OnOutput, job.OnSwitch, initialSlot: attempt == 1 ? job.InitialSlot : null, isCorrection: attempt > 1);
                 node = reply.Node;
                 result = reply.Result;
             }
@@ -101,7 +101,7 @@ public sealed partial class ExecutorAgent
         }
 
         var error = lastError ?? Lang.T("Executor gagal.", "Executor failed.");
-        if (RecordFailure(job, messages, attempts, error) is { } incident)
+        if (RecordFailure(job, node, messages, attempts, error) is { } incident)
             error += Lang.T($" Detail: menu Log → insiden {incident}.", $" Details: Log menu → incident {incident}.");
         return new ExecutorOutcome(false, null, null, error, tokens, maxAttempts);
     }

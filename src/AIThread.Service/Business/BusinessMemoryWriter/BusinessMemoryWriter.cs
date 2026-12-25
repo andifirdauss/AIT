@@ -1,3 +1,4 @@
+using AIThread.Common.Entities;
 using AIThread.Data.Memory;
 using AIThread.Service.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -20,7 +21,7 @@ public sealed partial class BusinessMemoryWriter(
     private const int RouterMaxTokens = 2_000;
     private const int WriterMaxTokens = 8_000;
 
-    private sealed record PageTarget(Guid? PageId, string Module, string Title, IReadOnlyList<string> Threads);
+    private sealed record PageTarget(BusinessPage? Page, string Module, string Title, IReadOnlyList<ThreadDigest> Threads);
 
     private sealed record WriterAnswer(string Content, string? Summary, string? Labels, string? ChangeNote);
 }

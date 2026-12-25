@@ -28,8 +28,6 @@ public sealed partial class MemoryService(
     IOptions<AIThreadOptions> options,
     ILogger<MemoryService> logger) : IMemoryService
 {
-    private const int PlannerPageMaxChars = 15_000;
-
     // Change entries read from long memory per GetModuleMemoryAsync call: enough for the newest ones of a few modules.
     private const int MaxChangeRows = 300;
 

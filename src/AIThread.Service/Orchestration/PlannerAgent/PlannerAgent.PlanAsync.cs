@@ -14,7 +14,9 @@ public sealed partial class PlannerAgent
         input = await WithAccountsAsync(input, recorder, cancellationToken);
         var tools = new WorkspaceTools(input.Scope, secrets);
         var build = input.Settings.BuildEnabled ? BuildCommandResolver.Resolve(input.Project.RootPath, input.Project.Modules, null, out _) : null;
+        ThreadBenchmark.Current?.BeginBrief();
         var (brief, relevant) = await BuildBriefAsync(input, tools, build, cancellationToken);
+        ThreadBenchmark.Current?.EndBrief(input, brief, recorder.Thread.GitBaseCommit);
         await progress.StepAsync(LabelLine(input.CodeMap, relevant, input.LabelsFromSession), cancellationToken, hang: 3);
         var canGit = GitTools.IsRepository(input.Scope.Root);
         var groups = await ToolsNodeGroupsAsync(input.Nodes[0], build is not null, canGit, input.Settings.CommandToolEnabled, input.Settings.WebFetchEnabled, cancellationToken);

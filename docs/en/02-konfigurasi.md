@@ -189,6 +189,29 @@ details and shows status, last model, turns, tokens, total Planner time, the mod
 total thread time. Model time includes waiting for the response, not just reasoning; tool time includes Tools Nodes.
 Time spent waiting for the user's reply is excluded. Loading history does not start a thread or call a model.
 
+Open **Model breakdown** for brief assembly time, long and wiki index reads, and time from the start of thread
+execution to the first Planner call. `Threads.BenchmarkJson` (`ThreadBenchmark` migration) captures the initial
+answer, including turns before a pause, not manual retries or background catalog work. Older threads without these
+measurements retain their history. For each role and model:
+
+- Replies, tokens and reply time belong to the answering model. Cached tokens are part of the total. Router model
+  or combo names do not establish the underlying provider. Tokens are not charges.
+- Queue time sums node slot waits, including parallel waits, not wall time. Fallbacks count against the source model;
+  edit retries follow unreadable or unappliable Executor output. Fix rounds count verification rounds that ran fixes.
+
+**Matched change comparisons** use up to 200 recent measured threads that ended with a plan (including rollbacks,
+excluding cancellations). AIT pairs different configurations only for the same project and clean Git commit, with
+matching prompt, brief, images, work type and check scope. Case and configuration identifiers do not contain prompt
+text. Local changes, a pause for input or different memory context may prevent a match. *API + UI* is inferred from
+`Entry` and `UI` layers of planned files; single-file edits are separate. To compare, use the same clean test project,
+restore the code and context to the initial state, change the node configuration and repeat the request and checks.
+Opening the report does not repeat the work.
+
+**First pass** = changes whose planned tasks all succeeded and checks passed without a fix round, divided by changes
+with conclusive checks. The unit is a change, not a file: a shared build or review does not give a verdict per file.
+Inconclusive changes are separate, not zero percent. Consider sample size, fix rounds, node waits, time to the initial
+answer and tokens. Results do not automatically change Executor selection.
+
 **Run synthetic test** is still available to estimate model time for a small change without starting a thread. Each
 model and context size is called 3 times (about 30,000 tokens for the Planner and Tools Node, 6,000 for other nodes).
 The median is multiplied by the estimated calls per node. Prompt caching is deliberately bypassed; build, tests, and
@@ -228,6 +251,8 @@ Each node can be given one **fallback node** in the node form (optional). The fl
    the chain is followed further. Each node is tried at most once per call.
 4. The switch is recorded in the activity log and the progress, e.g. *Executor T2 `model-a` not available (rate limit
    429), switching to `model-b`…*. The executor column of the task table shows the node that really did the work.
+   The original Executor slot is released before waiting for the fallback. Each edit retry acquires a slot on the
+   last answering node. Node and thread concurrency limits still apply. No switch occurs after the first streamed delta.
 
 The rules:
 

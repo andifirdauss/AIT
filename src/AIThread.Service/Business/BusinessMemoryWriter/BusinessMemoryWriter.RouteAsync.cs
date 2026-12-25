@@ -1,17 +1,17 @@
-using System.Text.Json.Nodes;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AIThread.Common.Entities;
-using AIThread.Common.Localization;
 using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 using AIThread.Service.Skills;
-using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Business;
 
 public sealed partial class BusinessMemoryWriter
 {
-    private async Task<List<PageTarget>> RouteAsync(
+    // Only an explicit empty pages array means no business changes. Null rejects the entire batch.
+    private async Task<List<PageTarget>?> RouteAsync(
         string model, string projectName, IReadOnlyList<BusinessPage> existing, IReadOnlyDictionary<string, ThreadDigest> threads, CancellationToken cancellationToken)
     {
         var input = new StringBuilder();
@@ -30,17 +30,39 @@ public sealed partial class BusinessMemoryWriter
             MaxTokens = RouterMaxTokens
         }, cancellationToken: cancellationToken);
 
-        var json = SkillAi.ParseObject(reply.Content)
-                   ?? throw new OrchestrationException(Lang.T("Model business memory tidak menjawab JSON yang bisa dibaca saat memilih halaman.", "The business memory model did not answer with readable JSON while choosing pages."));
-        var targets = new List<PageTarget>();
-        foreach (var item in json["pages"] as JsonArray ?? [])
+        JsonNode? json;
+        try
         {
-            var module = SkillAi.Text(item?["module"]);
-            var title = SkillAi.Text(item?["title"]);
-            var threadLabels = (item?["threads"] as JsonArray ?? []).Select(SkillAi.Text).OfType<string>().Distinct().ToList();
-            if (module is null || title is null || threadLabels.Count == 0) continue;
-            var id = Guid.TryParse(SkillAi.Text(item?["id"]), out var pageId) ? pageId : (Guid?)null;
-            targets.Add(new PageTarget(id, module, title, threadLabels));
+            json = JsonNode.Parse(reply.Content, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false });
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (json is not JsonObject root || root["pages"] is not JsonArray routes) return null;
+
+        var targets = new List<PageTarget>(routes.Count);
+        foreach (var item in routes)
+        {
+            if (item is not JsonObject route || !route.TryGetPropertyValue("id", out var id)
+                || SkillAi.Text(route["module"]) is not { } module || SkillAi.Text(route["title"]) is not { } title
+                || route["threads"] is not JsonArray { Count: > 0 } labels) return null;
+
+            BusinessPage? page = null;
+            if (id is not null)
+            {
+                if (!Guid.TryParse(SkillAi.Text(id), out var pageId)) return null;
+                page = existing.FirstOrDefault(p => p.Id == pageId);
+                if (page is null) return null;
+            }
+
+            var sources = new List<ThreadDigest>(labels.Count);
+            foreach (var label in labels)
+            {
+                if (SkillAi.Text(label) is not { } key || !threads.TryGetValue(key, out var source)) return null;
+                if (source.Evidence is not { RolledBack: true } && !sources.Contains(source)) sources.Add(source);
+            }
+            if (sources.Count > 0) targets.Add(new PageTarget(page, module, title, sources));
         }
         return targets;
     }

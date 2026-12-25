@@ -81,6 +81,10 @@ public class ThreadSpeedTests
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Single(harness.Router.CallsTo(ScriptedAgent.Reviewer));
         Assert.Contains(VerificationReport.Passed, (await harness.LoadThreadAsync(result.ThreadId)).VerificationJson);
+        var sample = Assert.Single(await harness.Benchmark.GetPlannerThreadsAsync()).Measurement!;
+        Assert.True(sample.FirstPass);
+        Assert.Equal(0, sample.FixRounds);
+        Assert.Equal(1, Assert.Single(sample.Usage, row => row.Role == NodeRole.Wrapper).Replies);
     }
 
     [Fact]

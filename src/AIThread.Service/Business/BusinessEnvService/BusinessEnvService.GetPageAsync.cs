@@ -15,7 +15,7 @@ public sealed partial class BusinessEnvService
             // A remote branch: worked out for this page.
             var key = await db.BusinessPages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.ProjectKey).FirstOrDefaultAsync(cancellationToken);
             if (key is null || await IsRegisteredAsync(key, environment, cancellationToken)) return null;
-            page = (await ComputedPagesAsync(db, key, environment, pageId, cancellationToken)).FirstOrDefault();
+            page = (await ComputedPagesAsync(db, key, environment, [pageId], cancellationToken)).FirstOrDefault();
             if (page is null) return null;
         }
         var working = await db.BusinessPages.AsNoTracking().Where(p => p.Id == pageId).Select(p => (int?)p.Version).FirstOrDefaultAsync(cancellationToken);
