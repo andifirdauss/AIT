@@ -44,8 +44,16 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
         ApiResponse<HubProjectDto>.Ok(await hub.EnableAsync(projectId, options, HttpContext.Connection.LocalPort, ct));
 
     [HttpDelete]
-    public async Task<ApiResponse<HubProjectDto>> Disable(Guid projectId, CancellationToken ct) =>
-        ApiResponse<HubProjectDto>.Ok(await hub.DisableAsync(projectId, ct));
+    public async Task<ApiResponse<HubProjectDto>> Disable(Guid projectId, [FromQuery] bool? confirmed, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.DisableAsync(projectId, ct, confirmed ?? true));
+
+    [HttpPost("preview")]
+    public async Task<ApiResponse<HubPreviewDto>> Preview(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
+        ApiResponse<HubPreviewDto>.Ok(await hub.PreviewAsync(projectId, options, ct));
+
+    [HttpPost("test")]
+    public async Task<ApiResponse<HubConnectionTestDto>> Test(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
+        ApiResponse<HubConnectionTestDto>.Ok(await hub.TestAsync(projectId, options, ct));
 
     [HttpGet("context")]
     public async Task<ApiResponse<string>> Context(Guid projectId, [FromQuery] string? query, CancellationToken ct) =>

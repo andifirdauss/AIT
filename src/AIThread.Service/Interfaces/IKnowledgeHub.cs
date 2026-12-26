@@ -10,7 +10,9 @@ public interface IKnowledgeHub
     Task<IReadOnlyList<HubWatchTarget>> TargetsAsync(CancellationToken ct);
     Task<HubProjectDto> GetAsync(Guid projectId, CancellationToken ct);
     Task<HubProjectDto> EnableAsync(Guid projectId, HubEnableRequest options, int port, CancellationToken ct);
-    Task<HubProjectDto> DisableAsync(Guid projectId, CancellationToken ct);
+    Task<HubProjectDto> DisableAsync(Guid projectId, CancellationToken ct, bool confirmed = true);
+    Task<HubPreviewDto> PreviewAsync(Guid projectId, HubEnableRequest options, CancellationToken ct);
+    Task<HubConnectionTestDto> TestAsync(Guid projectId, HubEnableRequest options, CancellationToken ct);
     Task ObserveAsync(Guid projectId, IReadOnlyList<string> files, string? commit, CancellationToken ct);
     Task RefreshAsync(Guid projectId, CancellationToken ct);
     Task<string> IdentityAsync(Guid projectId, string source, CancellationToken ct);

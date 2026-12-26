@@ -1,7 +1,7 @@
 // Shared by Setup (project picker) and Project detail (fixed project).
 (() => {
   'use strict';
-  const { api, toast, escapeHtml: esc, fmt, t, isEn, debounce } = window.AIThread;
+  const { api, toast, recoveryError, escapeHtml: esc, fmt, t, isEn, debounce } = window.AIThread;
   const el = id => document.getElementById(id);
   const picker = el('hubProject');
   const controls = el('hubControls');
@@ -64,7 +64,7 @@
     selectProject('');
     picker.replaceChildren();
     picker.disabled = true;
-    message('hubError', error);
+    message('hubError', recoveryError(error, t('Daftar Knowledge Hub tidak dapat dimuat.', 'Knowledge Hub projects could not be loaded.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')));
   }
 
   function filesHtml(files) {
@@ -145,7 +145,7 @@
     } catch (error) {
       if (request !== revision) return;
       if (!state) badge(t('Gagal memuat', 'Load failed'));
-      message('hubError', error.message);
+      message('hubError', recoveryError(error, t('Knowledge Hub tidak dapat dimuat.', 'Knowledge Hub could not be loaded.'), t('Periksa koneksi, lalu tekan Muat ulang.', 'Check the connection, then press Refresh.')));
     }
   }
 
@@ -161,8 +161,9 @@
       if (request === revision && result) render(result.state, result.resetOptions);
     } catch (error) {
       if (request === revision) {
-        message('hubError', error.message);
-        toast(error.message, 'error');
+        const detail = recoveryError(error, t('Perubahan Knowledge Hub tidak tersimpan.', 'Knowledge Hub changes were not saved.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.'));
+        message('hubError', detail);
+        toast(detail, 'error');
       }
     } finally {
       busy = el('hubRefresh').disabled = false;
@@ -188,6 +189,16 @@
     });
   }
 
+  el('hubTest').addEventListener('click', () => run(async url => {
+    const result = await api.post(`${url}/test`, Object.fromEntries(Object.entries(options).map(([key, box]) => [key, box.checked])));
+    toast(result.success ? t('Koneksi siap.', 'Connection ready.') : result.warnings.join(' '), result.success ? 'success' : 'warning');
+  }));
+  el('hubPreview').addEventListener('click', () => run(async url => {
+    const result = await api.post(`${url}/preview`, Object.fromEntries(Object.entries(options).map(([key, box]) => [key, box.checked])));
+    const target = el('hubPreviewResult');
+    target.innerHTML = `<strong>${t('Perubahan yang akan dipakai', 'Changes to apply')}</strong><br>${t('File', 'Files')}: ${result.files.length ? result.files.map(esc).join(', ') : t('Tidak ada file', 'No files')}<br>${t('Pengaturan', 'Settings')}: ${result.settings.length ? result.settings.map(esc).join(', ') : t('Tidak ada pengaturan', 'No settings')}<br>${t('Cadangan lokal', 'Local backup')}: ${result.backupAvailable ? t('tersedia', 'available') : t('belum ada', 'not found')}`;
+    target.hidden = false;
+  }));
   el('hubSave').addEventListener('click', () => configure(false));
   el('hubDisable').addEventListener('click', () => configure(true));
   el('hubRefresh').addEventListener('click', () => {

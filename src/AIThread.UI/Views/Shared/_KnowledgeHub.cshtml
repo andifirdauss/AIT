@@ -35,8 +35,11 @@
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <button class="btn btn-primary btn-sm" type="button" id="hubSave" aria-describedby="hubConsent"></button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="hubTest">@Lang.T("Uji koneksi", "Test connection")</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="hubPreview">@Lang.T("Pratinjau perubahan", "Preview changes")</button>
                 <button class="btn btn-outline-danger btn-sm" type="button" id="hubDisable" hidden>@Lang.T("Nonaktifkan Hub", "Disable Hub")</button>
                 <span class="text-secondary" id="hubActivity"></span>
+                <div id="hubPreviewResult" class="hub-consent mt-2" role="status" hidden></div>
             </div>
             <p class="mt-2 mb-0 text-secondary">@Lang.T("AIT tidak membaca kredensial atau riwayat chat. Aktivitas prompt hanya bisa diperkirakan dari hook atau panggilan MCP, bukan dari setiap pesan desktop.", "AIT does not read credentials or chat history. Prompt activity can only be inferred from hooks or MCP calls, not detected for every desktop message.")</p>
             <div id="hubWorkspace" hidden>

@@ -93,6 +93,27 @@ public sealed class KnowledgeHubTests
     }
 
     [Fact]
+    public async Task Preview_test_and_disable_require_explicit_safe_actions()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        var options = new HubEnableRequest(Cursor: true, Claude: false, Files: true);
+        var preview = await hub.PreviewAsync(id, options, default);
+        Assert.Contains(".aithread/context/CONTEXT.md", preview.Files);
+        Assert.Contains(".cursor/mcp.json", preview.Settings);
+        Assert.False(preview.BackupAvailable);
+        var test = await hub.TestAsync(id, options, default);
+        Assert.False(test.Success);
+        await hub.EnableAsync(id, options, 5225, default);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.DisableAsync(id, default, false));
+        Assert.True((await hub.GetAsync(id, default)).Enabled);
+        var disabled = await hub.DisableAsync(id, default, true);
+        Assert.False(disabled.Enabled);
+    }
+
+    [Fact]
     public async Task Codex_opt_in_keeps_config_local_and_revokes_access_on_unlink_or_conflict()
     {
         using var state = new TempWorkspace();

@@ -14,4 +14,7 @@ public sealed record HubProjectDto(Guid ProjectId, string ProjectName, bool Enab
     bool Codex, bool CursorLinked, bool ClaudeLinked, bool CodexLinked, bool FilesReady);
 
 public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true, bool Codex = false);
+public sealed record HubPreviewDto(string[] Files, string[] Settings, bool BackupAvailable, bool CanTest, string[] Warnings);
+public sealed record HubConnectionTestDto(bool Success, string[] Warnings);
+public sealed record HubDisableRequest(bool Confirmed = false);
 public sealed record HubNoticeDto(Guid ProjectId, string ProjectName, string Kind, string Text);
