@@ -182,13 +182,8 @@ thread done ─► Change entry (wrapper model) ─► short memory (Garnet)
   the planner still uses any available short copy.
 - Short memory survives an AIT restart or crash: Garnet records every write on disk
   (`%LOCALAPPDATA%\AIThread\garnet\<port>`) before it is confirmed.
-- **Short memory not available** (e.g. Garnet failed to start, or the external short memory server is down): new memory
-  is stored directly as long memory (logged as a warning). An external database store is checked again every 15 seconds
-  and used again automatically as soon as it is back.
-- **Long memory not available** (e.g. the external PostgreSQL server is down): threads still run, the planner just does
-  not see long memory. The activity log records `Long memory (…) cannot be reached` at most once every 10 minutes.
-  Consolidation postpones the move: short memories that are due stay in short memory until the database is back, and
-  the Memory menu statistics show the long memory store as *not connected*.
+- **Redis or the external memory database is unavailable**: AIT uses its [local copy](#working-offline).
+  Consolidation waits for sync. New short memories remain short instead of moving directly to long memory.
 - Short memory of a project that has been deleted becomes knowledge memory when it is moved.
 
 ## Sharing memory between developers (project key)
@@ -290,6 +285,7 @@ without a restart.
 - **Copy the existing memory** (on by default) copies memory from the old store to the new store by id, so it is safe to
   repeat and does not duplicate. The unit test catalog is copied along with long memory. The old store is not deleted or
   changed. Without a copy, the old memory is not visible until the provider is switched back.
+- See [Working offline](#working-offline) for local copies and recovery.
 - Passwords are stored encrypted (ASP.NET Core Data Protection) and never sent back to the browser.
 - Short, long and business memory may use the same database; each has its own tables.
 - Long memory in an external database has no foreign key to `Projects`: memory is bound to the project key and stores
@@ -297,6 +293,25 @@ without a restart.
   happens when a project is deleted.
 - Copying business memory to a store that already holds another developer's wiki skips pages whose title already exists
   there (reported as a warning), so there are no duplicate pages.
+
+### Working offline
+
+AIT automatically keeps local copies of short memory (including Garnet/Redis), external long memory, the module list,
+code map and merge history under `%LOCALAPPDATA%\AIThread\memory-replicas`. Built-in long memory is already in the main
+AIT database. SQLite copies are separate per AIT database, target and account. They may contain internal information;
+protect your Windows profile and do not share the folder or delete it while changes are pending.
+
+- If you lose connectivity or VPN access, the planner and **Memory** page use local data. Changes, including deletes,
+  survive restarts. Before the first successful sync, only data created on this computer is available.
+- AIT attempts sync at startup, on switching storage, and about a minute after each pass. Team changes appear after sync.
+  Divergent changes to the same item remain separate. See **Settings → Memory storage** for the conflict count.
+  Compare both versions with your team; do not remove the local copy to force synchronization.
+- Look for **Local copy** on the Memory or Settings page. Restore network access and permissions to the same server.
+  **Test connection** always checks the actual endpoint. Changing targets without copying data does not forward pending
+  edits to a different store; select the original target again to resume sync.
+- The main AIT database (`ConnectionStrings:Default`, usually LocalDB) is still required for projects and threads.
+  The business wiki, shared Git data, unit-test catalog and test accounts are not replicated. To export memory without
+  the test server, use `includeUnitTests=false&includeTestAccounts=false`. Model access still depends on your nodes.
 
 ## When memory is made
 
@@ -702,8 +717,7 @@ the same machine, use *Copy the existing memory* in [Memory storage](#memory-sto
 - Memory ids are kept: a memory whose id already exists is **skipped** (default) or **overwritten** (type, project,
   label, description from the file). A memory with the same content (project, type, label, description — case and spaces
   ignored) but another id is skipped too. An import is safe to repeat.
-- Short memory stays short with its original creation time, then the worker moves it to long memory according to its
-  age. When the short memory store is not connected, short memory from the file is stored directly as long memory.
+- Short memory stays short with its original creation time. While offline, local copies await sync before consolidation.
 - A project not registered yet: the memory is still stored under its key and shows up as soon as that project is added.
   Project memory without a key and without a registered project becomes knowledge memory. A **local** key (`local:…`)
   from another machine will not match any project — give the project a shared key on the source machine before

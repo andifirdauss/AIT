@@ -47,8 +47,10 @@ public static class DependencyInjection
 
         // Where short, long and business memory live is a runtime setting (menu Setting); all start on the built-in stores
         // and are switched by the service layer once the setting is loaded.
+        services.AddSingleton(_ => MemoryReplicaPaths.ForMainDatabase(connectionString));
         services.AddSingleton(sp => new SwitchableShortMemoryStore(
-            sp.GetRequiredService<RedisConnectionProvider>(), redisConnectionString, sp.GetRequiredService<ILoggerFactory>()));
+            sp.GetRequiredService<RedisConnectionProvider>(), redisConnectionString, sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetRequiredService<MemoryReplicaPaths>()));
         services.AddSingleton<IShortMemoryStore>(sp => sp.GetRequiredService<SwitchableShortMemoryStore>());
         services.AddSingleton<LongMemoryStore>();
         services.AddSingleton<BusinessMemoryStore>();

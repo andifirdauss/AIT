@@ -10,17 +10,27 @@ namespace AIThread.Data.Memory;
 public sealed class SwitchableShortMemoryStore(
     RedisConnectionProvider defaultRedis,
     string defaultRedisConnectionString,
-    ILoggerFactory loggerFactory) : IShortMemoryStore, IDisposable
+    ILoggerFactory loggerFactory,
+    MemoryReplicaPaths? replicas = null) : IShortMemoryStore, IDisposable
 {
     private readonly Lock _gate = new();
-    private volatile Backend _current = new(MemoryStoreConnection.Default, new RedisShortMemoryStore(defaultRedis), null);
+    private volatile Backend _current = WithReplica(
+        new Backend(MemoryStoreConnection.Default, new RedisShortMemoryStore(defaultRedis), null), replicas, defaultRedisConnectionString);
 
     public MemoryStoreConnection Connection => _current.Connection;
 
     // The store in use, named without credentials.
     public string Description => _current.Connection.Provider == MemoryStoreProvider.Default
-        ? Lang.T($"Garnet bawaan · {defaultRedisConnectionString.Split(',')[0]}", $"Built-in Garnet · {defaultRedisConnectionString.Split(',')[0]}")
+        ? Lang.T($"Garnet bawaan · {DefaultEndpoint}", $"Built-in Garnet · {DefaultEndpoint}")
         : _current.Connection.Describe();
+
+    private string DefaultEndpoint => defaultRedisConnectionString.Split(',').FirstOrDefault(s => !s.Contains('=')) ?? "Redis";
+
+    public bool HasReplica => _current.Store is ShortMemoryReplica;
+    public bool RemoteConnected => _current.Store is ShortMemoryReplica replica ? replica.RemoteConnected : IsConnected;
+    public int SyncConflicts => (_current.Store as ShortMemoryReplica)?.SyncConflicts ?? 0;
+    public Task SyncAsync(CancellationToken cancellationToken) =>
+        (_current.Store as ShortMemoryReplica)?.SyncAsync(cancellationToken) ?? Task.CompletedTask;
 
     public bool IsConnected => _current.Store.IsConnected;
 
@@ -37,7 +47,7 @@ public sealed class SwitchableShortMemoryStore(
         {
             if (connection == _current.Connection) return;
 
-            var next = Create(connection);
+            var next = WithReplica(Create(connection, live: replicas is not null), replicas, defaultRedisConnectionString);
             var previous = _current;
             _current = next;
 
@@ -60,7 +70,15 @@ public sealed class SwitchableShortMemoryStore(
         lock (_gate) _current.OwnedRedis?.Dispose();
     }
 
-    private Backend Create(MemoryStoreConnection connection)
+    private static Backend WithReplica(Backend backend, MemoryReplicaPaths? paths, string defaultRedis)
+    {
+        if (paths is null) return backend;
+        var local = paths.Local("short", backend.Connection,
+            backend.Connection.Provider == MemoryStoreProvider.Default ? defaultRedis : null);
+        return backend with { Store = new ShortMemoryReplica(local, backend.Store) };
+    }
+
+    private Backend Create(MemoryStoreConnection connection, bool live = false)
     {
         switch (connection.Provider)
         {
@@ -70,7 +88,7 @@ public sealed class SwitchableShortMemoryStore(
                 var redis = new RedisConnectionProvider(connection.BuildRedisConfiguration(), loggerFactory.CreateLogger<RedisConnectionProvider>());
                 return new Backend(connection, new RedisShortMemoryStore(redis), redis);
             default:
-                return new Backend(connection, new SqlShortMemoryStore(connection, loggerFactory.CreateLogger<SqlShortMemoryStore>()), null);
+                return new Backend(connection, new SqlShortMemoryStore(connection, loggerFactory.CreateLogger<SqlShortMemoryStore>(), live), null);
         }
     }
 

@@ -10,6 +10,8 @@ public sealed partial class MemoryRelabeler
     // One full pass. modulesOnly: only the duplicate check of modules created since the last pass.
     public async Task RunAsync(bool modulesOnly, CancellationToken cancellationToken)
     {
+        // Claims must be made on the shared store, never independently on each developer's replica.
+        if (longStore.HasReplica && !longStore.RemoteConnected) return;
         if (!await _gate.WaitAsync(TimeSpan.Zero, cancellationToken)) return;
         try
         {
@@ -37,6 +39,7 @@ public sealed partial class MemoryRelabeler
                         .Select(p => new RegisteredProject(p.Key, p.Value.Key!, p.Value.Name))
                         .ToList();
                     var (labeled, reviewed) = await MigrateAsync(projects, registered, pendingByKey, relabeledKeys, cancellationToken);
+                    if (longStore.HasReplica) await longStore.SyncAsync(cancellationToken);
                     if (labeled + reviewed > 0)
                     {
                         _lastMessage = Lang.T($"{labeled} memory dilabeli ulang, {reviewed} perlu review.", $"{labeled} memories relabeled, {reviewed} need review.");

@@ -12,6 +12,8 @@ public sealed class RedisConnectionProvider(string connectionString, ILogger<Red
         {
             var options = ConfigurationOptions.Parse(connectionString);
             options.AbortOnConnectFail = false;
+            options.ConnectRetry = 1;
+            options.BacklogPolicy = BacklogPolicy.FailFast;
             options.ConnectTimeout = 2000;
             options.SyncTimeout = 3000;
             options.AsyncTimeout = 3000;
@@ -19,7 +21,8 @@ public sealed class RedisConnectionProvider(string connectionString, ILogger<Red
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Redis configuration is invalid: {ConnectionString}", connectionString);
+            // Parser exceptions can quote the offending option, including credentials.
+            logger.LogWarning("Could not initialize Redis ({ErrorType}).", ex.GetType().Name);
             return null;
         }
     });

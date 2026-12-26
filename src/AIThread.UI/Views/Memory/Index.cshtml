@@ -20,6 +20,7 @@
     </li>
 </ul>
 
+<div class="alert alert-warning small" id="memorySyncNotice" role="status" hidden></div>
 <div class="alert alert-info d-none small" id="changelogBanner" role="status">
     <div id="changelogText"></div>
     <div class="progress mt-2" id="changelogProgress" style="height: 6px;" role="progressbar" aria-label="@Lang.T("Memory lama yang sudah dimigrasi", "Older memory migrated so far")" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -46,7 +47,7 @@
         <div class="stat-label">Short memory</div><div class="stat-value" id="statShort">–</div><div class="stat-hint" id="statRedis">&nbsp;</div>
     </div></div></div>
     <div class="col-6 col-lg"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">Long · Database</div><div class="stat-value" id="statLong">–</div><div class="stat-hint">@Html.Raw(Lang.T("hasil dump short &gt; 1 hari", "dumped from short &gt; 1 day"))</div>
+        <div class="stat-label">Long · Database</div><div class="stat-value" id="statLong">–</div><div class="stat-hint text-break" id="statLongStore"></div>
     </div></div></div>
     <div class="col-6 col-lg"><div class="card stat-card h-100"><div class="card-body">
         <div class="stat-label">Project memory</div><div class="stat-value" id="statProject">–</div><div class="stat-hint">@Lang.T("bisnis, validasi, flow", "business, validation, flow")</div>

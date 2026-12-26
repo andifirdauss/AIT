@@ -29,6 +29,30 @@ public sealed class RedisShortMemoryStore(RedisConnectionProvider connection) : 
         await db.SortedSetAddAsync(TimelineKey, record.Id.ToString("N"), ToScore(record.CreatedAt));
     }
 
+    // Compare the decoded record (legacy JSON may omit fields) but WATCH the exact bytes we read.
+    // Keep the timeline and the item in the same transaction, including on embedded Garnet.
+    internal async Task<bool> TryApplyAsync(Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next)
+    {
+        var db = connection.GetDatabase();
+        var key = ItemKey(id);
+        var value = await db.StringGetAsync(key);
+        var current = value.IsNull ? null : JsonSerializer.Deserialize<ShortMemoryRecord>(value.ToString(), JsonOptions);
+        if (current == next) return true;
+        if (current != expected) return false;
+
+        var transaction = db.CreateTransaction();
+        transaction.AddCondition(value.IsNull ? Condition.KeyNotExists(key) : Condition.StringEqual(key, value));
+        var item = next is null
+            ? transaction.KeyDeleteAsync(key)
+            : transaction.StringSetAsync(key, JsonSerializer.Serialize(next, JsonOptions));
+        var timeline = next is null
+            ? transaction.SortedSetRemoveAsync(TimelineKey, id.ToString("N"))
+            : transaction.SortedSetAddAsync(TimelineKey, id.ToString("N"), ToScore(next.CreatedAt));
+        if (!await transaction.ExecuteAsync()) return false;
+        await Task.WhenAll(item, timeline);
+        return true;
+    }
+
     public async Task<ShortMemoryRecord?> GetAsync(Guid id)
     {
         var value = await connection.GetDatabase().StringGetAsync(ItemKey(id));

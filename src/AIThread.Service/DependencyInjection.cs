@@ -206,6 +206,7 @@ public static class DependencyInjection
         // First, so every text shown after it is in the chosen language and memory is read from the configured stores.
         services.AddHostedService<LanguageInitializer>();
         services.AddHostedService<MemoryStorageInitializer>();
+        services.AddHostedService<MemoryReplicaWorker>();
         services.AddHostedService<ProjectKeyBackfill>();
         services.AddHostedService<ActivityLogWriter>();
         services.AddHostedService<NineRouterAutoStartWorker>();

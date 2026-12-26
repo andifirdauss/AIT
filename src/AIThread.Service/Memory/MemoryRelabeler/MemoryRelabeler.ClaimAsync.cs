@@ -15,7 +15,7 @@ public sealed partial class MemoryRelabeler
         var claimed = new List<Candidate>();
         try
         {
-            await using var db = await longStore.CreateAsync(cancellationToken);
+            await using var db = await longStore.OpenAsync(longStore.Connection, cancellationToken);
             var query = db.LongMemories.AsNoTracking()
                 .Where(m => m.LabelVersion == null && m.ReviewReason == null && (m.RelabelAttempts == null || m.RelabelAttempts < MaxAttempts));
             if (onlyKey is not null) query = query.Where(m => m.ProjectKey == onlyKey);

@@ -125,6 +125,14 @@ public sealed record MemoryStoreConnection(
         return configuration;
     }
 
+    // Settings validate and create a new target explicitly. A live store must never create a replacement for a missing share.
+    internal MemoryStoreConnection ExistingSqlite()
+    {
+        var sqlite = new SqliteConnectionStringBuilder(BuildConnectionString()) { Pooling = false };
+        if (sqlite.Mode == SqliteOpenMode.ReadWriteCreate) sqlite.Mode = SqliteOpenMode.ReadWrite;
+        return this with { Options = sqlite.ConnectionString };
+    }
+
     public DbContextOptions<TContext> BuildDbContextOptions<TContext>() where TContext : DbContext
     {
         var connectionString = BuildConnectionString();

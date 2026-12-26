@@ -34,9 +34,7 @@ public sealed class EmbeddedRedisServer(
     {
         if (!TryGetLoopbackPort(redisConnectionString, out _port))
         {
-            logger.LogInformation(
-                "ConnectionStrings:Redis ({ConnectionString}) is not a local address; embedded Garnet is not started.",
-                redisConnectionString);
+            logger.LogInformation("ConnectionStrings:Redis is not a local address; embedded Garnet is not started.");
             return Task.CompletedTask;
         }
 
@@ -63,7 +61,7 @@ public sealed class EmbeddedRedisServer(
         {
             _server?.Dispose();
             _server = null;
-            logger.LogError(ex, "Embedded Garnet failed to start on port {Port}; new memories go straight to the database.", _port);
+            logger.LogError(ex, "Embedded Garnet failed to start on port {Port}.", _port);
             return Task.CompletedTask;
         }
 

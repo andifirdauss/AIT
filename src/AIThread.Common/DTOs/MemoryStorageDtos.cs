@@ -12,8 +12,8 @@ public record MemoryStoreDto(
     bool HasPassword,
     string? Options);
 
-// Connected is the live state of the store currently in use; Description names it without secrets.
-public record MemoryStoreStatusDto(bool Connected, string Description);
+// Connected describes the configured endpoint, not the availability of its local replica.
+public record MemoryStoreStatusDto(bool Connected, string Description, bool LocalReplica = false, int SyncConflicts = 0);
 
 // BusinessMemory is where the business wiki is kept (relational stores only).
 public record MemoryStorageSettingsDto(

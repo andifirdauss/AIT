@@ -19,6 +19,7 @@ public sealed partial class MemoryService
                 .FirstOrDefaultAsync(cancellationToken);
             if (thread is not null) return thread;
         }
+        if (longStore.HasReplica && !longStore.RemoteConnected) return null;
         try
         {
             await using var git = await longStore.CreateGitAsync(cancellationToken);

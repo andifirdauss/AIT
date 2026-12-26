@@ -48,10 +48,11 @@
 
   function renderSummary(summary) {
     renderRouter(summary.router);
-    setState('redis', summary.redisConnected, summary.redisConnected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected'),
-      summary.redisConnected ? (isEn ? `${summary.memory.shortCount} active short memories · ${summary.memory.shortStore || ''}` : `${summary.memory.shortCount} short memory aktif · ${summary.memory.shortStore || ''}`) : t('Memory baru disimpan langsung ke long memory.', 'New memory is saved straight to long memory.'));
+    const { shortOffline, longOffline } = summary.memory;
+    setState('redis', summary.redisConnected || shortOffline, shortOffline ? t('Salinan lokal', 'Local copy') : summary.redisConnected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected'),
+      shortOffline ? t('Perubahan disimpan lokal sampai sinkronisasi berhasil.', 'Changes are saved locally until sync succeeds.') : summary.redisConnected ? (isEn ? `${summary.memory.shortCount} active short memories · ${summary.memory.shortStore || ''}` : `${summary.memory.shortCount} short memory aktif · ${summary.memory.shortStore || ''}`) : t('Memory baru disimpan langsung ke long memory.', 'New memory is saved straight to long memory.'), shortOffline);
     setState('db', summary.databaseConnected, summary.databaseConnected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected'),
-      summary.databaseConnected ? (isEn ? `${summary.memory.longCount} long memories · ${summary.threadsTotal} threads` : `${summary.memory.longCount} long memory · ${summary.threadsTotal} thread`) : t('Periksa ConnectionStrings:Default.', 'Check ConnectionStrings:Default.'));
+      !summary.databaseConnected ? t('Periksa ConnectionStrings:Default.', 'Check ConnectionStrings:Default.') : longOffline ? t('Long memory memakai salinan lokal.', 'Long memory is using the local copy.') : (isEn ? `${summary.memory.longCount} long memories · ${summary.threadsTotal} threads` : `${summary.memory.longCount} long memory · ${summary.threadsTotal} thread`), longOffline);
 
     const p = summary.pipeline;
     setState('pipeline', p.isReady, p.isReady ? (isEn ? 'Ready' : 'Siap') : t('Belum lengkap', 'Not complete yet'),

@@ -8,9 +8,11 @@ namespace AIThread.Service.Implementations;
 public sealed partial class MemoryService
 {
     // Idempotent: the long row keeps the short memory id, so a retried consolidation never duplicates.
-    private async Task<LongMemory> InsertLongAsync(ShortMemoryRecord record, CancellationToken cancellationToken)
+    private async Task<LongMemory> InsertLongAsync(ShortMemoryRecord record, CancellationToken cancellationToken, bool promote = false)
     {
-        await using var db = await longStore.CreateAsync(cancellationToken);
+        await using var db = promote && longStore.HasReplica
+            ? await longStore.OpenAsync(longStore.Connection, cancellationToken)
+            : await longStore.CreateAsync(cancellationToken);
         var existing = await db.LongMemories.FirstOrDefaultAsync(m => m.Id == record.Id, cancellationToken);
         if (existing is not null) return existing;
 

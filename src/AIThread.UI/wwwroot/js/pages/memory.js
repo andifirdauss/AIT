@@ -139,6 +139,7 @@
     </tr>`);
   }
 
+  let longOffline = false;
   async function loadStats() {
     try {
       const s = await api.get('/api/memory/stats');
@@ -155,9 +156,19 @@
       el('reviewSummaryCount').textContent = fmt.number(s.reviewCount || 0);
       // Nothing to review: the part hides, unless it is open (its lists then show they are empty).
       reviewSection.classList.toggle('d-none', !s.reviewCount && !reviewSection.open);
-      el('statRedis').innerHTML = s.redisConnected
-        ? (isEn ? `<span class="text-success">Connected</span> · ${escapeHtml(s.shortStore || '')}` : `<span class="text-success">Terhubung</span> · ${escapeHtml(s.shortStore || '')}`)
-        : (isEn ? `<span class="text-danger">${escapeHtml(s.shortStore || 'Short memory')} not connected — new memory goes straight to long memory</span>` : `<span class="text-danger">${escapeHtml(s.shortStore || 'Short memory')} tidak terhubung — memory baru langsung ke long memory</span>`);
+      const local = t('Salinan lokal · menunggu sinkronisasi', 'Local copy · awaiting sync');
+      el('statRedis').textContent = s.shortOffline ? local : s.redisConnected ? s.shortStore : t('Short memory tidak tersedia', 'Short memory unavailable');
+      el('statLongStore').textContent = s.longOffline ? local : s.longStore;
+      el('statRedis').classList.toggle('text-warning-emphasis', s.shortOffline);
+      el('statLongStore').classList.toggle('text-warning-emphasis', s.longOffline);
+      longOffline = s.longOffline;
+      const offline = s.shortOffline || s.longOffline;
+      const notes = [];
+      if (offline) notes.push(t('Konsolidasi menunggu sinkronisasi. Perubahan tetap tersimpan di komputer ini.', 'Consolidation is waiting for sync. Changes remain on this computer.'));
+      if (s.syncConflicts) notes.push(isEn ? `${s.syncConflicts} sync conflicts. Local and server versions are separate. See Settings → Memory storage.` : `${s.syncConflicts} konflik sinkronisasi. Versi lokal dan server terpisah. Lihat Pengaturan → Penyimpanan memory.`);
+      el('memorySyncNotice').hidden = !notes.length;
+      el('memorySyncNotice').textContent = notes.join(' ');
+      el('btnConsolidate').disabled = offline;
     } catch (error) {
       toast(error.message, 'error');
     }
@@ -551,7 +562,7 @@
   el('btnConsolidate').addEventListener('click', async () => {
     try {
       const moved = await api.post('/api/memory/consolidate');
-      toast(moved ? (isEn ? `${moved} memories moved to long memory.` : `${moved} memory dipindah ke long memory.`) : t('Tidak ada short memory yang sudah lewat 1 hari.', 'No short memory older than 1 day.'), 'info');
+      toast(moved ? (isEn ? `${moved} memories moved to long memory.` : `${moved} memory dipindah ke long memory.`) : t('Belum ada short memory yang siap dipindahkan.', 'No short memory is ready to move.'), 'info');
       refreshAll();
     } catch (error) {
       toast(error.message, 'error');
@@ -678,7 +689,13 @@
   el('btnExport').addEventListener('click', async () => {
     let response;
     try {
-      response = await fetch(`/api/memory/export?${filterParams()}`);
+      const params = filterParams();
+      if (longOffline) {
+        if (!confirm(t('Database eksternal belum tersinkron. Ekspor memori lokal tanpa katalog unit test dan akun uji?', 'The external database is not in sync. Export local memory without the unit-test catalog and test accounts?'))) return;
+        params.set('includeUnitTests', 'false');
+        params.set('includeTestAccounts', 'false');
+      }
+      response = await fetch(`/api/memory/export?${params}`);
     } catch {
       toast(t('Tidak dapat menghubungi server AIT.', 'Cannot reach the AIT server.'), 'error');
       return;

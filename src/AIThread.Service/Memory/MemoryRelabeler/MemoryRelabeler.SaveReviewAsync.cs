@@ -18,7 +18,7 @@ public sealed partial class MemoryRelabeler
                 return true;
             }
 
-            await using var db = await longStore.CreateAsync(cancellationToken);
+            await using var db = await longStore.OpenAsync(longStore.Connection, cancellationToken);
             var id = candidate.Id;
             return await db.LongMemories.Where(m => m.Id == id && m.LabelVersion == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.ReviewReason, clipped), cancellationToken) > 0;

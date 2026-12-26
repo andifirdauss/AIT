@@ -227,9 +227,10 @@
   }
 
   function memoryStatusHtml(status) {
-    return status.connected
-      ? (isEn ? `<span class="badge text-bg-success">Connected</span> <span class="text-secondary">${escapeHtml(status.description)}</span>` : `<span class="badge text-bg-success">Terhubung</span> <span class="text-secondary">${escapeHtml(status.description)}</span>`)
-      : (isEn ? `<span class="badge text-bg-danger">Not connected</span> <span class="text-secondary">${escapeHtml(status.description)}</span>` : `<span class="badge text-bg-danger">Tidak terhubung</span> <span class="text-secondary">${escapeHtml(status.description)}</span>`);
+    const local = !status.connected && status.localReplica;
+    const color = local || status.syncConflicts ? 'warning' : status.connected ? 'success' : 'danger';
+    const label = local ? t('Salinan lokal', 'Local copy') : status.connected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected');
+    return `<span class="badge text-bg-${color}">${label}</span> <span class="text-secondary">${escapeHtml(status.description)}</span>`;
   }
 
   function fillMemoryStorage(m) {
@@ -247,7 +248,13 @@
       memEl(prefix, 'PasswordHint').textContent = store.hasPassword ? t('Password tersimpan terenkripsi.', 'Password stored encrypted.') : t('Belum ada password tersimpan.', 'No password stored yet.');
       memEl(prefix, 'Options').value = store.options || '';
       memEl(prefix, 'Status').innerHTML = memoryStatusHtml(status);
-      memEl(prefix, 'Status').title = `${status.connected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected')} · ${status.description || ''}`;
+      memEl(prefix, 'Status').title = memEl(prefix, 'Status').textContent;
+      const notice = memEl(prefix, 'Sync');
+      const details = [];
+      if (status.localReplica && !status.connected) details.push(t('Sinkronisasi tertunda. AIT tetap membaca dan menyimpan memori di komputer ini. Periksa VPN atau izin akses.', 'Sync delayed. AIT still reads and saves memory on this computer. Check your VPN or permissions.'));
+      if (status.syncConflicts) details.push(isEn ? `${status.syncConflicts} sync conflicts. Local and server changes have been kept separate.` : `${status.syncConflicts} konflik sinkronisasi. Perubahan lokal dan server disimpan terpisah.`);
+      notice.hidden = !details.length;
+      notice.textContent = details.join(' ');
       applyMemoryProvider(prefix);
     }
   }

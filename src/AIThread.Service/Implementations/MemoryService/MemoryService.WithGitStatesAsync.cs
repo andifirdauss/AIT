@@ -10,7 +10,7 @@ public sealed partial class MemoryService
     private async Task<List<MemoryItemDto>> WithGitStatesAsync(List<MemoryItemDto> items, CancellationToken cancellationToken)
     {
         var ids = items.Select(i => i.SourceThreadId).OfType<Guid>().Distinct().ToList();
-        if (ids.Count == 0) return items;
+        if (ids.Count == 0 || longStore.HasReplica && !longStore.RemoteConnected) return items;
         try
         {
             await using var db = await longStore.CreateGitAsync(cancellationToken);

@@ -235,24 +235,21 @@ A failed task writes nothing to a file (edits are all-or-nothing).
 
 ## Redis & database
 
-**The Redis card is *Not connected***
+**The Redis card shows *Local copy* or *Not connected***
 Short memory uses Garnet inside AIT. Look for the `Embedded Garnet` line in the AIThread log: when Garnet failed to start,
 its cause is recorded there. When `AIThread:EmbeddedRedis:Enabled` = `false`, make sure the external Redis in
-`ConnectionStrings:Redis` is alive. While short memory is not available, new memory goes straight into long memory; no
-data is lost.
+`ConnectionStrings:Redis` is alive. AIT keeps changes in local short memory while Redis is unavailable.
 
 **The log `Port 6379 is already in use … short memory uses that server`**
 Another program (usually an old `aithread-redis` Docker container) uses the short memory port, so AIT uses it instead of
 Garnet. First move the short memories you want to keep (Memory menu → **→ DB**), then `docker rm -f aithread-redis` and
 restart AIT. See [Installation](01-instalasi.md#1-short-memory-garnet).
 
-**An external memory storage is *Not connected*** (Setting menu → Memory storage)
-Click **Test connection** on its card: the server's error message (host not found, login failed, database does not exist)
-is shown as it is. While an external short memory is down, new memory goes into long memory and the store is checked again
-every 15 seconds. When an external long memory is down, threads still run without long memory (the activity log records
-*Long memory … cannot be reached*), and consolidation waits until the server is back; or switch the provider back to
-*Built-in*. The log `The saved short/long memory store is invalid` on start means the stored setting is invalid, and AIT
-uses the built-in store.
+**An external memory store shows *Local copy*** (Settings → Memory storage)
+Select **Test connection**. Check your VPN, server address and read/write permissions. Short and long memory edits remain
+on this computer and synchronization resumes automatically. Conflicting local and server versions are kept separate.
+See [Working offline](06-memory.md#working-offline). The log `The saved short/long memory store is invalid` at startup
+means the saved configuration was invalid and AIT is using the built-in store.
 
 **Saving the memory storage is refused with `permission denied` / `CREATE DATABASE`**
 AIT creates the memory database and tables itself. Create the database by hand, then give the user the right to create

@@ -34,7 +34,10 @@ public sealed partial class MemoryService
         var knowledgeCount = shorts.Count(r => r.Type == MemoryType.Knowledge) + longByType.GetValueOrDefault(MemoryType.Knowledge);
         var unlabeled = shorts.Count(r => !IsLabeled(r.LabelVersion, r.Module, r.Kind)) + longUnlabeled;
         var review = shorts.Count(r => r.ReviewReason is not null) + longReview;
-        return new MemoryStatsDto(shorts.Count, longCount, projectCount, knowledgeCount, shortStore.IsConnected,
-            shortStore.Description, longDescription, unlabeled, review);
+        var shortConnected = shortStore.RemoteConnected;
+        return new MemoryStatsDto(shorts.Count, longCount, projectCount, knowledgeCount, shortConnected,
+            shortStore.Description, longDescription, unlabeled, review,
+            shortStore.HasReplica && !shortConnected, longStore.HasReplica && !longStore.RemoteConnected,
+            shortStore.SyncConflicts + longStore.SyncConflicts);
     }
 }

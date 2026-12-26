@@ -175,13 +175,8 @@ thread selesai ─► entri Change (model wrapper) ─► short memory (Garnet)
   bisa dibaca, salinan short yang masih tersedia tetap dipakai.
 - Short memory bertahan saat AIT di-restart atau crash: Garnet mencatat setiap penulisan ke disk
   (`%LOCALAPPDATA%\AIThread\garnet\<port>`) sebelum dikonfirmasi.
-- **Short memory tidak tersedia** (mis. Garnet gagal start, atau server short memory eksternal mati): memory baru
-  langsung disimpan sebagai long memory (tercatat di log sebagai peringatan). Store database eksternal dicek ulang
-  tiap 15 detik dan otomatis dipakai lagi begitu kembali hidup.
-- **Long memory tidak tersedia** (mis. server PostgreSQL eksternal mati): thread tetap berjalan, planner hanya tidak
-  melihat long memory. Log aktivitas mencatat `Long memory (…) tidak dapat dihubungi` paling sering sekali per 10
-  menit. Konsolidasi menunda pemindahan: short memory yang sudah jatuh tempo tetap di short memory sampai database
-  kembali, dan statistik menu Memori menampilkan store long memory sebagai *tidak terhubung*.
+- **Redis atau database memory eksternal tidak tersedia**: AIT memakai [salinan lokal](#bekerja-tanpa-koneksi-ke-penyimpanan-memory).
+  Konsolidasi menunggu sinkronisasi; memory baru tetap short, bukan langsung menjadi long.
 - Short memory dari project yang sudah dihapus berubah menjadi knowledge memory saat dipindah.
 
 ## Berbagi memory antar developer (project key)
@@ -288,6 +283,26 @@ berlaku tanpa restart.
   apa yang terjadi saat project dihapus.
 - Menyalin business memory ke store yang sudah berisi wiki developer lain melewati halaman yang judulnya sudah ada di
   sana (dilaporkan sebagai peringatan), agar tidak ada halaman ganda.
+
+### Bekerja tanpa koneksi ke penyimpanan memory
+
+AIT otomatis menyimpan short memory (termasuk Garnet/Redis) serta long memory eksternal, daftar modul, peta kode,
+dan riwayat merge di `%LOCALAPPDATA%\AIThread\memory-replicas`. Long memory bawaan sudah berada di database utama AIT.
+Salinan SQLite dipisahkan menurut database AIT, tujuan, dan akun. Isinya dapat memuat informasi internal; lindungi profil
+Windows ini dan jangan membagikan folder atau menghapusnya saat masih ada perubahan yang belum tersinkron.
+
+- Saat koneksi atau VPN terputus, pencarian planner dan menu **Memori** memakai data lokal. Tambah, edit, dan hapus
+  tetap tersimpan setelah restart. Komputer yang belum pernah tersinkron hanya memiliki data yang dibuat di komputer itu.
+- AIT mencoba sinkronisasi saat mulai, setelah mengganti penyimpanan, lalu sekitar satu menit setelah tiap putaran.
+  Perubahan tim terlihat setelah sinkronisasi. Bila entri yang sama berubah berbeda di kedua sisi, AIT mempertahankan
+  versi masing-masing. Jumlah konflik ada di **Pengaturan → Penyimpanan memory**. Bandingkan kedua versi bersama tim;
+  jangan menghapus salinan lokal untuk memaksa sinkronisasi.
+- Cek **Salinan lokal** di Memori atau Pengaturan. Kembalikan akses jaringan dan izin ke server yang sama. **Test koneksi**
+  selalu menguji server asli. Mengganti tujuan tanpa menyalin data tidak mengirim perubahan tertunda ke tujuan lain;
+  pilih lagi tujuan semula untuk melanjutkan sinkronisasi.
+- Database utama AIT (`ConnectionStrings:Default`, biasanya LocalDB) tetap diperlukan untuk proyek dan thread.
+  Wiki bisnis, data Git tim, katalog unit test dan akun uji tidak ikut disalin. Untuk ekspor memory tanpa server
+  tes, gunakan `includeUnitTests=false&includeTestAccounts=false`. Akses model tetap mengikuti konfigurasi node.
 
 ## Kapan memory dibuat
 
@@ -678,8 +693,7 @@ mesin yang sama, pakai *Salin memory yang ada* di [Penyimpanan memory](#penyimpa
 - Id memory dipertahankan: memory yang id-nya sudah ada **dilewati** (default) atau **ditimpa** (tipe, project, label,
   deskripsi dari file). Memory dengan isi sama (project, tipe, label, deskripsi — huruf besar/kecil dan spasi
   diabaikan) tapi id lain juga dilewati. Import aman diulang.
-- Short memory tetap short dengan waktu dibuat aslinya, lalu dipindah worker ke long memory sesuai umurnya. Bila store
-  short memory tidak terhubung, short memory dari file langsung disimpan sebagai long memory.
+- Short memory tetap short dengan waktu dibuat aslinya. Saat offline, salinan lokal menunggu sinkronisasi sebelum konsolidasi.
 - Project yang belum terdaftar: memory tetap disimpan di bawah key-nya dan muncul begitu project itu ditambahkan.
   Project memory tanpa key dan tanpa project terdaftar menjadi knowledge memory. Key **lokal** (`local:…`) dari mesin
   lain tidak akan cocok dengan project mana pun — beri project key bersama di mesin asal sebelum mengekspor.

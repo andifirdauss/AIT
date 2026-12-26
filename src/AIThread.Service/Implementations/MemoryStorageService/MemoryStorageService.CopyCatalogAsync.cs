@@ -17,7 +17,7 @@ public sealed partial class MemoryStorageService
             List<ProjectModule> modules;
             List<CodeMapEntry> entries;
             List<ModuleMergeLog> merges;
-            await using (var source = await longStore.OpenCatalogAsync(from, cancellationToken))
+            await using (var source = from == longStore.Connection ? await longStore.CreateCatalogAsync(cancellationToken) : await longStore.OpenCatalogAsync(from, cancellationToken))
             {
                 modules = await source.ProjectModules.AsNoTracking().ToListAsync(cancellationToken);
                 entries = await source.CodeMapEntries.AsNoTracking().ToListAsync(cancellationToken);

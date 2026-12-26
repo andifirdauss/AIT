@@ -15,7 +15,7 @@ public sealed partial class MemoryStorageService
         try
         {
             List<LongMemory> rows;
-            await using (var source = await longStore.OpenAsync(from, cancellationToken))
+            await using (var source = from == longStore.Connection ? await longStore.CreateAsync(cancellationToken) : await longStore.OpenAsync(from, cancellationToken))
                 rows = await source.LongMemories.AsNoTracking().ToListAsync(cancellationToken);
             if (rows.Count == 0) return 0;
 
@@ -43,6 +43,8 @@ public sealed partial class MemoryStorageService
                         Label = row.Label,
                         Description = row.Description,
                         Module = row.Module,
+                        ExtraModules = row.ExtraModules,
+                        SummaryReplayJson = row.SummaryReplayJson,
                         Layers = row.Layers,
                         Kind = row.Kind,
                         Area = row.Area,

@@ -122,7 +122,10 @@ public record MemoryStatsDto(
     string? ShortStore = null,
     string? LongStore = null,
     int UnlabeledCount = 0,
-    int ReviewCount = 0);
+    int ReviewCount = 0,
+    bool ShortOffline = false,
+    bool LongOffline = false,
+    int SyncConflicts = 0);
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 

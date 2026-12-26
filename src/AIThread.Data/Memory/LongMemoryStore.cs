@@ -3,14 +3,21 @@ using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Data.Context;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace AIThread.Data.Memory;
 
-// Opens the database that holds long memory: the main database (Default, migrated with the rest of AIThread) or an
-// external one chosen in the Setting menu, whose LongMemories table is created on first use.
-public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFactory)
+// Live memory and its module catalog use the local replica for an external store. Explicit Open* calls
+// still address the actual target, as do the independent git, testing and unit-test features.
+public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFactory, MemoryReplicaPaths? replicas = null,
+    ILogger<LongMemoryStore>? logger = null)
 {
     private volatile Backend _current = Backend.Create(MemoryStoreConnection.Default);
+    private readonly SemaphoreSlim _sync = new(1, 1);
+
+    public bool HasReplica => _current.Replica is not null;
+    public bool RemoteConnected => _current.Connected;
+    public int SyncConflicts => _current.Conflicts;
 
     public MemoryStoreConnection Connection => _current.Connection;
 
@@ -21,10 +28,10 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
         ? Lang.T("Database utama AIT", "Main AIT database")
         : _current.Connection.Describe();
 
-    public Task<ILongMemoryDb> CreateAsync(CancellationToken cancellationToken = default) => _current.OpenAsync(mainFactory, cancellationToken);
+    public Task<ILongMemoryDb> CreateAsync(CancellationToken cancellationToken = default) => _current.Live.OpenAsync(mainFactory, cancellationToken);
 
     // The module registry, code map and merge log, kept in the same database as long memory.
-    public Task<IMemoryCatalogDb> CreateCatalogAsync(CancellationToken cancellationToken = default) => _current.OpenCatalogAsync(mainFactory, cancellationToken);
+    public Task<IMemoryCatalogDb> CreateCatalogAsync(CancellationToken cancellationToken = default) => _current.Live.OpenCatalogAsync(mainFactory, cancellationToken);
 
     // The unit test catalog of the projects, kept in the same database as long memory.
     public Task<IUnitTestDb> CreateUnitTestsAsync(CancellationToken cancellationToken = default) => _current.OpenUnitTestsAsync(mainFactory, cancellationToken);
@@ -39,24 +46,70 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
     public void Configure(MemoryStoreConnection connection)
     {
         if (connection == _current.Connection) return;
-        _current = Backend.Create(connection);
+        var next = Backend.Create(connection, live: replicas is not null);
+        if (replicas is not null && connection.IsRelational)
+        {
+            next.Replica = Backend.Create(replicas.Local("long", connection));
+            next.Connected = false;
+        }
+        _current = next;
+    }
+
+    public async Task SyncAsync(CancellationToken cancellationToken)
+    {
+        if (!HasReplica) return;
+        await _sync.WaitAsync(cancellationToken);
+        try
+        {
+            // Capture both endpoints as one binding: a settings change must not replay A's edits into B.
+            var remote = _current;
+            if (remote.Replica is not { } local) return;
+            try
+            {
+                int conflicts;
+                await using (var source = await remote.OpenAsync(mainFactory, cancellationToken))
+                await using (var copy = await local.OpenAsync(mainFactory, cancellationToken))
+                    conflicts = await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, cancellationToken);
+                await using (var source = await remote.OpenCatalogAsync(mainFactory, cancellationToken))
+                await using (var copy = await local.OpenCatalogAsync(mainFactory, cancellationToken))
+                    conflicts += await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, cancellationToken);
+
+                remote.Conflicts = conflicts;
+                remote.Connected = true;
+                remote.ReportedDown = false;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && MemoryReplicaPaths.IsStoreFailure(ex))
+            {
+                remote.Connected = false;
+                if (!remote.ReportedDown)
+                    logger?.LogWarning("Long memory sync interrupted ({Provider}, {Reason}); using local replica.", remote.Connection.Provider, ex.GetBaseException().GetType().Name);
+                remote.ReportedDown = true;
+            }
+        }
+        finally { _sync.Release(); }
     }
 
     // A database for the given settings that is not put in use, e.g. to copy memories into it.
     public Task<ILongMemoryDb> OpenAsync(MemoryStoreConnection connection, CancellationToken cancellationToken = default) =>
-        (connection == _current.Connection ? _current : Backend.Create(connection)).OpenAsync(mainFactory, cancellationToken);
+        Target(connection).OpenAsync(mainFactory, cancellationToken);
 
     // The catalog next to long memory in a database that is not put in use, e.g. to copy it there.
     public Task<IMemoryCatalogDb> OpenCatalogAsync(MemoryStoreConnection connection, CancellationToken cancellationToken = default) =>
-        (connection == _current.Connection ? _current : Backend.Create(connection)).OpenCatalogAsync(mainFactory, cancellationToken);
+        Target(connection).OpenCatalogAsync(mainFactory, cancellationToken);
 
     // The unit test catalog next to long memory in a database that is not put in use, e.g. to copy it there.
     public Task<IUnitTestDb> OpenUnitTestsAsync(MemoryStoreConnection connection, CancellationToken cancellationToken = default) =>
-        (connection == _current.Connection ? _current : Backend.Create(connection)).OpenUnitTestsAsync(mainFactory, cancellationToken);
+        Target(connection).OpenUnitTestsAsync(mainFactory, cancellationToken);
 
     // The testing data next to long memory in a database that is not put in use, e.g. to copy it there.
     public Task<ITestingDb> OpenTestingAsync(MemoryStoreConnection connection, CancellationToken cancellationToken = default) =>
-        (connection == _current.Connection ? _current : Backend.Create(connection)).OpenTestingAsync(mainFactory, cancellationToken);
+        Target(connection).OpenTestingAsync(mainFactory, cancellationToken);
+
+    private Backend Target(MemoryStoreConnection connection)
+    {
+        var current = _current;
+        return connection == current.Connection ? current : Backend.Create(connection);
+    }
 
     private sealed class Backend(
         MemoryStoreConnection connection,
@@ -75,12 +128,28 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
 
         public MemoryStoreConnection Connection => connection;
         public DbContextOptions<LongMemoryDbContext>? Options => options;
+        public Backend? Replica { get; set; }
+        public Backend Live => Replica ?? this;
+        public volatile bool Connected = true;
+        public volatile int Conflicts;
+        public bool ReportedDown;
 
-        public static Backend Create(MemoryStoreConnection connection) => connection.Provider == MemoryStoreProvider.Default
-            ? new Backend(connection, null, null, null, null, null)
-            : new Backend(connection, connection.BuildDbContextOptions<LongMemoryDbContext>(), connection.BuildDbContextOptions<MemoryCatalogDbContext>(),
-                connection.BuildDbContextOptions<UnitTestDbContext>(), connection.BuildDbContextOptions<TestingDbContext>(),
-                connection.BuildDbContextOptions<GitTrackingDbContext>());
+        public static Backend Create(MemoryStoreConnection connection, bool live = false)
+        {
+            if (connection.Provider == MemoryStoreProvider.Default) return new Backend(connection, null, null, null, null, null);
+            var target = live && connection.Provider == MemoryStoreProvider.Sqlite ? connection.ExistingSqlite() : connection;
+            return new Backend(connection, target.BuildDbContextOptions<LongMemoryDbContext>(), target.BuildDbContextOptions<MemoryCatalogDbContext>(),
+                target.BuildDbContextOptions<UnitTestDbContext>(), target.BuildDbContextOptions<TestingDbContext>(),
+                target.BuildDbContextOptions<GitTrackingDbContext>());
+        }
+
+        private async Task EnsureAsync<T>(T db, Func<T, CancellationToken, Task> probe, CancellationToken ct) where T : DbContext
+        {
+            // Guard every feature using this file, not just memory. A Git worker must not recreate a missing store.
+            if (Replica is not null && connection.Provider == MemoryStoreProvider.Sqlite)
+                await db.Database.OpenConnectionAsync(ct);
+            await MemorySchema.EnsureAsync(connection, db, probe, ct);
+        }
 
         // A context of its own, so an external store made by a release without git tracking gets the table on first use.
         // Rows written before a switch of store are not copied: each AIT writes its threads again when it next looks at them.
@@ -96,7 +165,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
             {
                 if (!_gitReady)
                 {
-                    await MemorySchema.EnsureAsync(connection, db, (c, ct) => c.ThreadChanges.AnyAsync(ct), cancellationToken);
+                    await EnsureAsync(db, (c, ct) => c.ThreadChanges.AnyAsync(ct), cancellationToken);
                     await MemorySchema.EnsureTablesAsync(db, cancellationToken, "ProjectEnvironments", "ChangePresences", "CommitIngestSettings", "IngestedCommits", "TeamActivities", "DeploymentEvents");
                     await MemorySchema.EnsureColumnsAsync<ThreadChange>(db, cancellationToken, nameof(ThreadChange.Ingested));
                     await MemorySchema.EnsureColumnsAsync<CommitIngestSettings>(db, cancellationToken, nameof(CommitIngestSettings.IgnoreWorkingBranch));
@@ -131,7 +200,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                 if (!_testingReady)
                 {
                     // The tables are created together, so probing one tells whether they exist.
-                    await MemorySchema.EnsureAsync(connection, db, (c, ct) => c.TestAccounts.AnyAsync(ct), cancellationToken);
+                    await EnsureAsync(db, (c, ct) => c.TestAccounts.AnyAsync(ct), cancellationToken);
                     _testingReady = true;
                 }
                 return db;
@@ -162,7 +231,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                 if (!_unitTestsReady)
                 {
                     // The three tables are created together, so probing one tells whether they exist.
-                    await MemorySchema.EnsureAsync(connection, db, (c, ct) => c.UnitTestCases.AnyAsync(ct), cancellationToken);
+                    await EnsureAsync(db, (c, ct) => c.UnitTestCases.AnyAsync(ct), cancellationToken);
                     _unitTestsReady = true;
                 }
                 return db;
@@ -191,7 +260,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                 if (!_catalogReady)
                 {
                     // The three tables are created together, so probing one tells whether they exist.
-                    await MemorySchema.EnsureAsync(connection, db, (c, ct) => c.ProjectModules.AnyAsync(ct), cancellationToken);
+                    await EnsureAsync(db, (c, ct) => c.ProjectModules.AnyAsync(ct), cancellationToken);
                     _catalogReady = true;
                 }
                 return db;
@@ -219,7 +288,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
             {
                 if (!_schemaReady)
                 {
-                    await MemorySchema.EnsureAsync(connection, db, (c, ct) => c.LongMemories.AnyAsync(ct), cancellationToken);
+                    await EnsureAsync(db, (c, ct) => c.LongMemories.AnyAsync(ct), cancellationToken);
                     await MemorySchema.EnsureColumnsAsync<LongMemory>(db, cancellationToken,
                         [nameof(LongMemory.ProjectKey), nameof(LongMemory.ProjectName), nameof(LongMemory.SummaryReplayJson),
                             .. MemorySchema.LabelColumns, .. MemorySchema.GitColumns]);

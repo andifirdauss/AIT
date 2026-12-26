@@ -44,9 +44,12 @@ public sealed partial class MemoryStorageService
                 int copiedShort = 0, copiedLong = 0, copiedBusiness = 0;
                 if (request.CopyExistingData)
                 {
-                    if (targetShort is not null) copiedShort = await CopyShortAsync(oldShort, targetShort, warnings);
-                    if (newLong != oldLong)
+                    // Password rotation keeps the same replica. Never copy pending changes over the live remote in that case.
+                    if (targetShort is not null && (oldShort with { Password = newShort.Password }) != newShort)
+                        copiedShort = await CopyShortAsync(oldShort, targetShort, warnings);
+                    if ((oldLong with { Password = newLong.Password }) != newLong)
                     {
+                        if (longStore.HasReplica) await longStore.SyncAsync(cancellationToken);
                         copiedLong = await CopyLongAsync(oldLong, newLong, warnings, cancellationToken);
                         await CopyCatalogAsync(oldLong, newLong, warnings, cancellationToken);
                         await CopyUnitTestsAsync(oldLong, newLong, warnings, cancellationToken);
@@ -64,6 +67,8 @@ public sealed partial class MemoryStorageService
                 shortStore.Configure(newShort);
                 longStore.Configure(newLong);
                 businessStore.Configure(newBusiness);
+                if (newShort != oldShort) await shortStore.SyncAsync(cancellationToken);
+                if (newLong != oldLong) await longStore.SyncAsync(cancellationToken);
                 logger.LogInformation("Memory storage: short = {Short}, long = {Long}, business = {Business}.",
                     shortStore.Description, longStore.Description, businessStore.Description);
 

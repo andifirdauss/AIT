@@ -229,23 +229,21 @@ Tugas yang gagal tidak menulis apa pun ke file (edit bersifat all-or-nothing).
 
 ## Redis & database
 
-**Kartu Redis *Tidak terhubung***
+**Kartu Redis *Salinan lokal* atau *Tidak terhubung***
 Short memory memakai Garnet di dalam AIT. Cari baris `Embedded Garnet` di log AIThread: bila Garnet gagal
 start, penyebabnya tercatat di situ. Bila `AIThread:EmbeddedRedis:Enabled` = `false`, pastikan Redis eksternal di
-`ConnectionStrings:Redis` hidup. Selama short memory tidak tersedia, memory baru langsung masuk long memory; tidak
-ada data hilang.
+`ConnectionStrings:Redis` hidup. AIT tetap menyimpan perubahan di short memory lokal selama Redis tidak tersedia.
 
 **Log `Port 6379 is already in use … short memory uses that server`**
 Program lain (biasanya container Docker `aithread-redis` lama) memakai port short memory, sehingga AIT
 memakainya alih-alih Garnet. Pindahkan dulu short memory yang ingin disimpan (menu Memori → **→ DB**), lalu
 `docker rm -f aithread-redis` dan restart AIT. Lihat [Instalasi](01-instalasi.md#1-short-memory-garnet).
 
-**Penyimpanan memory eksternal *Tidak terhubung*** (menu Pengaturan → Penyimpanan memory)
-Klik **Test koneksi** pada kartunya: pesan error dari server (host tidak ditemukan, login gagal, database tidak ada)
-ditampilkan apa adanya. Selama short memory eksternal mati, memory baru masuk long memory dan store dicek ulang tiap
-15 detik. Bila long memory eksternal mati, thread tetap berjalan tanpa long memory (log aktivitas mencatat *Long
-memory … tidak dapat dihubungi*), dan konsolidasi menunggu sampai server kembali; atau kembalikan provider ke *Bawaan*. Log `The saved short/long memory store is invalid` saat start berarti pengaturan
-tersimpan tidak valid, dan AIT memakai store bawaan.
+**Penyimpanan memory eksternal *Salinan lokal*** (Pengaturan → Penyimpanan memory)
+Klik **Test koneksi**. Periksa VPN, alamat server dan hak baca/tulis. Perubahan short dan long memory tetap tersimpan
+lokal dan sinkronisasi dilanjutkan otomatis. Jika muncul konflik, versi lokal dan versi server tidak saling menimpa.
+Lihat [Bekerja tanpa koneksi](06-memory.md#bekerja-tanpa-koneksi-ke-penyimpanan-memory). Log `The saved short/long memory store is invalid`
+saat start berarti pengaturan tersimpan tidak valid, dan AIT memakai store bawaan.
 
 **Simpan penyimpanan memory ditolak dengan `permission denied` / `CREATE DATABASE`**
 AIT membuat database dan tabel memory sendiri. Buat database-nya secara manual lalu beri user hak membuat tabel

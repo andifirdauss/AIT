@@ -10,8 +10,8 @@ public sealed partial class MemoryStorageService
         return new MemoryStorageSettingsDto(
             ToDto(entity.ShortMemoryStore),
             ToDto(entity.LongMemoryStore),
-            new MemoryStoreStatusDto(shortStore.IsConnected, shortStore.Description),
-            new MemoryStoreStatusDto(await LongConnectedAsync(cancellationToken), longStore.Description),
+            new MemoryStoreStatusDto(shortStore.RemoteConnected, shortStore.Description, shortStore.HasReplica, shortStore.SyncConflicts),
+            new MemoryStoreStatusDto(await LongConnectedAsync(cancellationToken), longStore.Description, longStore.HasReplica, longStore.SyncConflicts),
             ToDto(entity.BusinessMemoryStore),
             new MemoryStoreStatusDto(await BusinessConnectedAsync(cancellationToken), businessStore.Description));
     }

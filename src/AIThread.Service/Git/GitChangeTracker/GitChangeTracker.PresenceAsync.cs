@@ -33,7 +33,7 @@ public sealed partial class GitChangeTracker
             }
 
             var others = threadIds.Where(id => !result.ContainsKey(id)).ToList();
-            if (others.Count == 0) return result;
+            if (others.Count == 0 || longStore.HasReplica && !longStore.RemoteConnected) return result;
             await using var shared = await longStore.CreateGitAsync(cancellationToken);
             var rows = await shared.ThreadChanges.AsNoTracking().Where(c => others.Contains(c.Id)).ToListAsync(cancellationToken);
             if (rows.Count == 0) return result;

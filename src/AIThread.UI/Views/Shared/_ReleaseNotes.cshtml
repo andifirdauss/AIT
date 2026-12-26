@@ -6,6 +6,22 @@
 @{
     var releases = new Release[]
     {
+        new("1.27.0",
+            Lang.T("Tetap gunakan memori proyek saat Redis atau database memori eksternal tidak terjangkau.",
+                "Keep using project memory when Redis or the external memory database is unreachable."),
+            Lang.T("Saat VPN terputus, Planner tidak bisa membaca long memory di server tim.",
+                "When the VPN disconnected, the Planner could not read long memory on the team server."),
+            Lang.T("AIT memakai salinan lokal short dan long memory. Perubahan tersimpan meski AIT dimulai ulang dan disinkronkan saat koneksi pulih.",
+                "AIT uses local copies of short and long memory. Changes survive restarts and sync when the connection returns."),
+            Lang.T("Hubungkan ke server untuk sinkronisasi pertama. Lihat status salinan lokal dan jumlah konflik di Pengaturan → Penyimpanan memory.",
+                "Connect to the server for the first sync. Check local copies and conflict counts under Settings → Memory storage."),
+            [
+                Lang.T("Jika entri yang sama diubah berbeda di kedua sisi, AIT menyimpan kedua versi secara terpisah.",
+                    "If the same entry changes differently on both sides, AIT keeps the two versions separate."),
+                Lang.T("Database utama AIT tetap diperlukan untuk proyek dan thread. Wiki bisnis tidak ikut disalin.",
+                    "The main AIT database is still required for projects and threads. The business wiki is not replicated.")
+            ],
+            [new(Lang.T("Panduan memori offline", "Offline memory guide"), Lang.T("/Docs/06-memory#bekerja-tanpa-koneksi-ke-penyimpanan-memory", "/Docs/06-memory#working-offline"))]),
         new("1.26.0",
             Lang.T("Pindai repo Git lokal untuk mengisi memori proyek dan wiki bisnis.",
                 "Scan a local Git repository to populate project memory and the business wiki."),

@@ -9,7 +9,7 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MemoryService
 {
-    // Long memory may live in an external database too; an outage there only hides those memories, the thread still runs.
+    // The same index query runs against the local replica even when the shared database is unreachable.
     private async Task<IReadOnlyList<MemoryIndexEntry>> LongIndexAsync(ProjectScope? scope, CancellationToken cancellationToken)
     {
         try

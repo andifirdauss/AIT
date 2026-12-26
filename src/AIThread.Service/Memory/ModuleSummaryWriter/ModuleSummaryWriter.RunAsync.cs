@@ -11,6 +11,8 @@ public sealed partial class ModuleSummaryWriter
 {
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
+        // Do not fold and delete facts against an offline or divergent snapshot.
+        if (longStore.HasReplica && (!longStore.RemoteConnected || longStore.SyncConflicts > 0)) return 0;
         if (!await _gate.WaitAsync(TimeSpan.Zero, cancellationToken)) return 0;
         try
         {

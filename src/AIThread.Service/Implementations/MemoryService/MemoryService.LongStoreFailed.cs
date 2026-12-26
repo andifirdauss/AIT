@@ -9,7 +9,7 @@ public sealed partial class MemoryService
     private void LongStoreFailed(Exception ex, string what)
     {
         logger.LogStoreWarning(ex, what);
-        if (!StoreErrors.IsUnreachable(ex)) return;
+        if (longStore.HasReplica || !StoreErrors.IsUnreachable(ex)) return;
 
         var now = DateTime.UtcNow.Ticks;
         var last = Interlocked.Read(ref _longStoreNoticeTicks);

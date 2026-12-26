@@ -202,7 +202,7 @@ no key yet). Responses **never** hold the snapshot of a test file's content; onl
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/memory` | `level`, `type`, `projectId`, `search`, `module`, `layer`, `kind`, `labeled` (`true`/`false`), `needsReview`, `environment` (with `projectId`: only memory whose change reached that environment), `page`, `pageSize` (at most 200). Each memory holds `gitAuthor`, `gitBranch`, `gitCommit` (origin) and `gitState` (the state of its change in the author's clone, from `ThreadChanges`), `fromCommit` (summarized from a commit made outside AIT) |
-| `GET` | `/api/memory/stats` | — (+ `unlabeledCount`, `reviewCount`) |
+| `GET` | `/api/memory/stats` | `unlabeledCount`, `reviewCount`, `shortOffline`, `longOffline` (using an offline local copy), `syncConflicts` (total conflicts) |
 | `GET` | `/api/memory/{level}/{id}` | — |
 | `POST` | `/api/memory` | `{ "type": "Project", "projectId": "...", "module": "User", "extraModules": ["Invoice"], "kind": "Rule", "keywords": ["Description", "Deskripsi"], "layers": ["Logic"], "area": null, "description": "..." }` → a short memory. `module`, `kind`, at least one keyword (at most 16) and `description` are required; `extraModules` is optional (at most 3); knowledge only `Pitfall`/`Pattern`/`Architecture`. The module is matched to the module list (name/alias/plural) or added; everything is normalized to PascalCase (capitalized abbreviations in module names are kept: `MKPP`, `KlaimDF`). A memory response holds `extraModules[]`; the `module` filter of `GET /api/memory` matches the other modules too |
 | `PUT` | `/api/memory/{level}/{id}` | the same as POST; an unlabeled memory becomes labeled (its old label is kept in `legacyLabel`) |
@@ -221,7 +221,7 @@ no key yet). Responses **never** hold the snapshot of a test file's content; onl
 | `GET` | `/api/memory/relabel` | the label migration status: `running`, `phase`, `pending`, `labeled`, `needsReview`, `lastRunAt`, `lastMessage`, `backupPath`, `detail` (what that phase is working on, e.g. `KN2018_KCO (1/5) · 12/40 files named in memory`) |
 | `POST` | `/api/memory/relabel` | runs the label migration now (in the background) |
 | `GET` | `/api/memory/changelog` | the status of migrating old memory to module summaries: `running`, `pendingFacts`, `pendingModules`, `shortFacts` (still in short memory), `summaries`, `done`/`total`/`module` (the running pass), `lastRunAt`, `lastMessage`, `backupPath`, `aiAvailable`, `totalFacts`/`migratedFacts` (the overall progress, kept after a restart) |
-| `GET` | `/api/settings/memory-storage` | — (`shortMemory`, `longMemory`, `businessMemory` with the status of each; passwords are never returned) |
+| `GET` | `/api/settings/memory-storage` | `shortMemory`, `longMemory`, `businessMemory` with status per store: `connected` (original server), `description`, `localReplica`, `syncConflicts`. Passwords are never returned. |
 | `PUT` | `/api/settings/memory-storage` | `{ "shortMemory": {…}, "longMemory": {…}, "businessMemory": {…}, "copyExistingData": true }` — `businessMemory` may be left out (the store does not change). Result: `settings`, `copiedShort`, `copiedLong`, `copiedBusiness`, `warnings[]` |
 | `POST` | `/api/settings/memory-storage/test` | `{ "level": "Short"\|"Long"\|"Business", "store": {…} }` |
 

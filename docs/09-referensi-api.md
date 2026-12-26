@@ -202,7 +202,7 @@ punya key). Respons **tidak pernah** memuat snapshot isi file test; hanya `hasSn
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/memory` | `level`, `type`, `projectId`, `search`, `module`, `layer`, `kind`, `labeled` (`true`/`false`), `needsReview`, `environment` (dengan `projectId`: hanya memory yang perubahannya sudah masuk environment itu), `page`, `pageSize` (maks 200). Tiap memory memuat `gitAuthor`, `gitBranch`, `gitCommit` (asal-usul) dan `gitState` (status perubahannya di clone author, dari `ThreadChanges`), `fromCommit` (dirangkum dari commit di luar AIT) |
-| `GET` | `/api/memory/stats` | — (+ `unlabeledCount`, `reviewCount`) |
+| `GET` | `/api/memory/stats` | `unlabeledCount`, `reviewCount`, `shortOffline`, `longOffline` (salinan lokal sedang dipakai tanpa koneksi), `syncConflicts` (total konflik) |
 | `GET` | `/api/memory/{level}/{id}` | — |
 | `POST` | `/api/memory` | `{ "type": "Project", "projectId": "...", "module": "User", "extraModules": ["Invoice"], "kind": "Rule", "keywords": ["Description", "Deskripsi"], "layers": ["Logic"], "area": null, "description": "..." }` → short memory. `module`, `kind`, minimal satu keyword (maks 16), dan `description` wajib; `extraModules` opsional (maks 3); knowledge hanya `Pitfall`/`Pattern`/`Architecture`. Modul dicocokkan ke daftar modul (nama/alias/jamak) atau ditambahkan; semua dinormalisasi PascalCase (singkatan kapital pada nama modul dipertahankan: `MKPP`, `KlaimDF`). Respons memory memuat `extraModules[]`; filter `module` di `GET /api/memory` ikut mencocokkan modul lain |
 | `PUT` | `/api/memory/{level}/{id}` | sama dengan POST; memory yang belum berlabel jadi berlabel (label lama disimpan di `legacyLabel`) |
@@ -221,7 +221,7 @@ punya key). Respons **tidak pernah** memuat snapshot isi file test; hanya `hasSn
 | `GET` | `/api/memory/relabel` | status migrasi label: `running`, `phase`, `pending`, `labeled`, `needsReview`, `lastRunAt`, `lastMessage`, `backupPath`, `detail` (yang sedang dikerjakan fase itu, mis. `KN2018_KCO (1/5) · 12/40 file disebut memory`) |
 | `POST` | `/api/memory/relabel` | jalankan migrasi label sekarang (di belakang) |
 | `GET` | `/api/memory/changelog` | status migrasi memory lama ke ringkasan modul: `running`, `pendingFacts`, `pendingModules`, `shortFacts` (masih di short memory), `summaries`, `done`/`total`/`module` (putaran yang berjalan), `lastRunAt`, `lastMessage`, `backupPath`, `aiAvailable`, `totalFacts`/`migratedFacts` (progres keseluruhan, bertahan setelah restart) |
-| `GET` | `/api/settings/memory-storage` | — (`shortMemory`, `longMemory`, `businessMemory` beserta status masing-masing; password tidak pernah dikembalikan) |
+| `GET` | `/api/settings/memory-storage` | `shortMemory`, `longMemory`, `businessMemory` beserta status masing-masing: `connected` (server asal), `description`, `localReplica`, `syncConflicts`. Password tidak pernah dikembalikan. |
 | `PUT` | `/api/settings/memory-storage` | `{ "shortMemory": {…}, "longMemory": {…}, "businessMemory": {…}, "copyExistingData": true }` — `businessMemory` boleh dihilangkan (store tidak berubah). Hasil: `settings`, `copiedShort`, `copiedLong`, `copiedBusiness`, `warnings[]` |
 | `POST` | `/api/settings/memory-storage/test` | `{ "level": "Short"\|"Long"\|"Business", "store": {…} }` |
 

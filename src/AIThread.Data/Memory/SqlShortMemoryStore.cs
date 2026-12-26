@@ -1,3 +1,5 @@
+using System.Data;
+using AIThread.Common.Enums;
 using AIThread.Data.Cache;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -21,11 +23,17 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
     private long _lastProbeTicks;
     private int _probing;
 
-    public SqlShortMemoryStore(MemoryStoreConnection connection, ILogger logger)
+    private readonly bool _existingFile;
+
+    public SqlShortMemoryStore(MemoryStoreConnection connection, ILogger logger) : this(connection, logger, false) { }
+
+    internal SqlShortMemoryStore(MemoryStoreConnection connection, ILogger logger, bool live)
     {
         _connection = connection;
-        _options = connection.BuildDbContextOptions<ShortMemoryDbContext>();
         _logger = logger;
+        // Settings initialize the target through Open. A missing share is an outage, not an empty database.
+        _existingFile = live && connection.Provider == MemoryStoreProvider.Sqlite;
+        _options = (_existingFile ? connection.ExistingSqlite() : connection).BuildDbContextOptions<ShortMemoryDbContext>();
     }
 
     public bool IsConnected
@@ -61,6 +69,35 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
     public Task SaveAsync(ShortMemoryRecord record) => RunAsync(async db =>
     {
         var row = await db.ShortMemories.FirstOrDefaultAsync(r => r.Id == record.Id);
+        Save(db, row, record);
+        await db.SaveChangesAsync();
+        return true;
+    });
+
+    // Compare and write in one serializable transaction: never overwrite a change made after a pull.
+    internal async Task<(bool Accepted, ShortMemoryRecord? Stored)> TryApplyAsync(
+        Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next, CancellationToken ct)
+    {
+        await using var db = await OpenAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var row = await db.ShortMemories.FirstOrDefaultAsync(r => r.Id == id, ct);
+        var current = row is null ? null : ToRecord(row);
+        if (current == next) return (true, current);
+        if (current != expected) return (false, current);
+
+        if (next is null) db.ShortMemories.Remove(row!);
+        else Save(db, row, next);
+        await db.SaveChangesAsync(ct);
+        // Timestamp precision and empty string handling vary by server. Compare future edits with
+        // what the provider actually persisted, not the possibly higher precision client input.
+        if (next is not null && _connection.Provider is MemoryStoreProvider.PostgreSql or MemoryStoreProvider.MySql or MemoryStoreProvider.Oracle)
+            next = ToRecord(await db.ShortMemories.AsNoTracking().SingleAsync(r => r.Id == id, ct));
+        await transaction.CommitAsync(ct);
+        return (true, next);
+    }
+
+    private static void Save(ShortMemoryDbContext db, ShortMemoryRow? row, ShortMemoryRecord record)
+    {
         if (row is null)
         {
             row = new ShortMemoryRow { Id = record.Id };
@@ -85,9 +122,7 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
         row.LegacyLabel = record.LegacyLabel;
         row.ReviewReason = record.ReviewReason;
         row.RelabelAttempts = record.RelabelAttempts;
-        await db.SaveChangesAsync();
-        return true;
-    });
+    }
 
     public Task<ShortMemoryRecord?> GetAsync(Guid id) => RunAsync(async db =>
     {
@@ -132,7 +167,8 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
         {
             if (!_schemaReady)
             {
-                await MemorySchema.EnsureAsync(_connection, db, (c, ct) => c.ShortMemories.AnyAsync(ct), cancellationToken);
+                if (_existingFile) await db.Database.OpenConnectionAsync(cancellationToken);
+                else await MemorySchema.EnsureAsync(_connection, db, (c, ct) => c.ShortMemories.AnyAsync(ct), cancellationToken);
                 await MemorySchema.EnsureColumnsAsync<ShortMemoryRow>(db, cancellationToken,
                     [nameof(ShortMemoryRow.ProjectKey), nameof(ShortMemoryRow.ProjectName), .. MemorySchema.LabelColumns]);
                 _schemaReady = true;

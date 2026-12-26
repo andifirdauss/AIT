@@ -195,6 +195,7 @@
 <div class="tab-content">
     <div class="tab-pane" id="tab-memory" role="tabpanel" aria-labelledby="memory-tab" tabindex="0">
         <form id="memoryStorageForm" autocomplete="off" novalidate>
+            <p class="small text-secondary">@Lang.T("AIT menyimpan salinan short memory dan long memory eksternal di komputer ini agar tetap bisa dipakai tanpa jaringan. Sinkronisasi berjalan otomatis saat koneksi pulih. Wiki bisnis memakai penyimpanan terpisah.", "AIT keeps local copies of short memory and external long memory for offline use. Sync resumes automatically when the connection returns. The business wiki uses separate storage.")</p>
             <div class="row g-3 mb-3">
                 <partial name="_MemoryStoreCard" model='("stm", "Short memory", "Memory baru dari tiap thread. Dipindah ke long memory setelah jendela short memory (default 24 jam) lewat.", true)' />
                 <partial name="_MemoryStoreCard" model='("ltm", "Long memory", "Memory permanen hasil konsolidasi short memory. Dibaca planner di setiap thread. Arahkan semua developer ke database yang sama agar memory project terkumpul di satu tempat.", false)' />

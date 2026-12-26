@@ -59,7 +59,7 @@ public sealed partial class DashboardService
 
         return new DashboardSummaryDto(
             routerStatus,
-            shortMemoryStore.IsConnected,
+            memory.RedisConnected,
             databaseConnected,
             pipeline,
             threadsToday,
