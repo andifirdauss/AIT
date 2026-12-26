@@ -1,6 +1,7 @@
 {
     "name":  "aithread",
     "version":  "1.27.1",
+    "version":  "1.27.2",
     "description":  "AIT: proxy, planner, dan orkestrasi multi-agent untuk Claude Code, Codex CLI, Gemini CLI, opencode, dan Qwen Code (Windows x64)",
     "keywords":  [
                      "claude-code",
@@ -35,5 +36,6 @@
                      },
     "optionalDependencies":  {
                                  "aithread-win-x64":  "1.27.1"
+                                 "aithread-win-x64":  "1.27.2"
                              }
 }
