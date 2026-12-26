@@ -28,6 +28,7 @@ public sealed partial class RepoMemoryService
                 Files = batch.Select((item, index) => new { File = index + 1, Path = secrets.Redact(item.File.Path), item.Text })
             });
             var (model, _) = await ai.AskJsonAsync(AnalysisPrompt, input, 5_000, cancellationToken);
+            const string modelName = "unknown";
             if (model is not JsonObject answer || answer["modules"] is not JsonArray entries) throw InvalidAnalysis();
             foreach (var entry in entries)
             {
@@ -35,6 +36,7 @@ public sealed partial class RepoMemoryService
                     || MemoryLabels.Module(moduleName) is not { } module || Text(row["summary"]) is not { } summary
                     || row["findings"] is not JsonArray { Count: > 0 } findings) throw InvalidAnalysis();
                 var content = new List<string>(findings.Count);
+                var findingStates = new List<RepoMemoryFindingState>(findings.Count);
                 var sources = new HashSet<SourceFile>();
                 foreach (var finding in findings)
                 {
@@ -45,8 +47,13 @@ public sealed partial class RepoMemoryService
                     var source = batch[number - 1].File;
                     sources.Add(source);
                     content.Add($"- {secrets.Redact(text)} (`{secrets.Redact(source.Path).Replace('`', '\'')}:{line}`)");
+                    var findingId = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                        $"repo-finding\n{snapshot.Commit}\n{source.Path}\n{line}\n{text}"))[..16]);
+                    var confidence = Text(fact["confidence"]) ?? "unknown";
+                    findingStates.Add(new RepoMemoryFindingState(findingId, secrets.Redact(text), secrets.Redact(source.Path), line,
+                        snapshot.Commit, modelName, confidence));
                 }
-                output.Add(new Observation(module, secrets.Redact(summary), string.Join('\n', content), sources.ToArray()));
+                output.Add(new Observation(module, secrets.Redact(summary), string.Join('\n', content), sources.ToArray(), findingStates));
             }
         }
         return output;

@@ -2,7 +2,7 @@
   'use strict';
 
   document.addEventListener('aithread:startup-ready', () => {
-    const { api, lang, t, toast } = window.AIThread;
+    const { api, lang, t, toast, recoveryError } = window.AIThread;
     const endpoint = '/api/repo-memory';
     const language = '?language=' + lang;
     const storageKey = 'aithread.repoMemory.shown';
@@ -72,7 +72,7 @@
       const row = {
         element, header: part('header'), name: part('name'), state: part('state'), commits: part('commits'),
         current: part('current'), previous: part('previous'), select: part('select'),
-        button: part('scan'), buttonProject: part('button-project'), spinner: part('spinner'), error: part('scan-error')
+        button: part('scan'), buttonProject: part('button-project'), spinner: part('spinner'),         error: part('scan-error'), findings: part('findings'), findingsList: part('findings-list')
       };
       row.previousCommit = row.previous.querySelector('code');
       row.select.id = `repo-memory-select-${projectId}`;
@@ -124,6 +124,30 @@
         setCommit(row.current, status.currentCommit);
         row.previous.hidden = !status.scannedCommit;
         setCommit(row.previousCommit, status.scannedCommit ?? '');
+        row.findings.hidden = !status.findings?.length;
+        row.findingsList.replaceChildren();
+        for (const finding of status.findings || []) {
+          const item = document.createElement('div');
+          item.className = 'list-group-item px-0 small';
+          item.innerHTML = `<div>${escapeHtml(finding.text)}</div><code>${escapeHtml(finding.file)}:${finding.line}</code> · ${escapeHtml(finding.commit.slice(0, 12))} · ${escapeHtml(finding.model || 'unknown')} · ${escapeHtml(finding.confidence || 'unknown')}`;
+          const actions = document.createElement('div');
+          actions.className = 'btn-group btn-group-sm mt-1';
+          for (const [action, label] of [['approve', t('Setujui', 'Approve')], ['reject', t('Tolak', 'Reject')], ['edit', t('Edit', 'Edit')]]) {
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'btn btn-outline-secondary'; button.textContent = label;
+            button.disabled = finding.state !== 'pending';
+            button.addEventListener('click', async () => {
+              const text = action === 'edit' ? prompt(t('Ubah temuan', 'Edit finding'), finding.text) : null;
+              if (action === 'edit' && text === null) return;
+              try {
+                const updated = await api.post(endpoint + '/' + encodeURIComponent(status.projectId) + '/findings/' + finding.id + '/review' + language, { action, text });
+                finding.state = updated.state; finding.text = updated.text; render();
+              } catch (error) { toast(recoveryError(error, t('Temuan gagal diperbarui.', 'Could not update finding.')), 'error'); }
+            });
+            actions.append(button);
+          }
+          item.append(actions); row.findingsList.append(item);
+        }
         if (blocked) {
           restoreTitleFocus ||= row.button === document.activeElement;
           row.button.remove();
@@ -164,7 +188,7 @@
         render();
       } catch {
         if (revision === scanRevision && visible()) {
-          showError(statusError, t('Status pemindaian tidak dapat diperbarui.', 'Could not refresh scan status.'));
+          showError(statusError, recoveryError(null, t('Status pemindaian repositori tidak dapat diperbarui.', 'Repository scan status could not be refreshed.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')));
         }
       } finally {
         checking = false;
@@ -188,11 +212,12 @@
         toast(t('Pemindaian repositori selesai: ', 'Repository scan finished: ') + status.projectName);
       } catch (error) {
         const latest = statuses.get(projectId);
+        const detail = recoveryError(error, t('Pemindaian repositori gagal.', 'Repository scan failed.'), t('Periksa akses folder dan koneksi, lalu coba lagi.', 'Check folder access and connection, then try again.'));
         if (!shouldList(latest) || latest.blockedReason || row.key !== key || !row.element.isConnected) {
-          toast(error.message, 'error');
+          toast(detail, 'error');
         } else {
-          showError(row.error, error.message);
-          if (!visible() || docked()) toast(error.message, 'error');
+          showError(row.error, detail);
+          if (!visible() || docked()) toast(detail, 'error');
         }
       } finally {
         activeScan = undefined;

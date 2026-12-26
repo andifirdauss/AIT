@@ -11,7 +11,9 @@ public sealed partial class RepoMemoryService
             snapshot is not null && (snapshot.Commit != state.Commit || snapshot.Ref != state.Ref),
             Volatile.Read(ref slot.Scanning) != 0, state.ScannedAt)
         {
-            BlockedReason = inspection.BlockedReason
+            BlockedReason = inspection.BlockedReason,
+            Findings = state.Findings?.Select(f => new RepoMemoryFindingDto(f.Id, f.Text, f.File, f.Line, f.Commit, f.Model,
+                string.IsNullOrWhiteSpace(f.Confidence) ? "unknown" : f.Confidence, f.State)).ToArray() ?? []
         };
     }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -32,6 +33,16 @@ public sealed class RepoMemoryTests
         var fresh = await scan.ScanAsync(harness.ProjectId, Ct);
         Assert.False(fresh.IsStale);
         Assert.Equal(initial.CurrentCommit, fresh.ScannedCommit);
+        var finding = Assert.Single(fresh.Findings);
+        Assert.Equal("OrderService.cs", finding.File);
+        Assert.Equal(1, finding.Line);
+        Assert.Equal(fresh.ScannedCommit, finding.Commit);
+        Assert.Equal("unknown", finding.Model);
+        Assert.Equal("unknown", finding.Confidence);
+        Assert.Equal("pending", finding.State);
+        var approved = await scan.ReviewFindingAsync(harness.ProjectId, finding.Id,
+            new RepoMemoryFindingReviewRequest("approve"), Ct);
+        Assert.Equal("approve", approved.State);
         Assert.Contains("CommittedOrder", Assert.Single(ai.Inputs));
         Assert.DoesNotContain("only in working tree", ai.Inputs[0]);
         Assert.DoesNotContain("privateFixture", ai.Inputs[0]);

@@ -25,12 +25,16 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     }
 
     private sealed record RepoProject(Guid Id, string Name, string RootPath, string Key, ProjectKeySource KeySource);
-    private sealed record Checkpoint(string Key, string? Commit, string? Ref, DateTime? ScannedAt, DateTime? LastOfferAt);
+    private sealed record Checkpoint(string Key, string? Commit, string? Ref, DateTime? ScannedAt, DateTime? LastOfferAt,
+        IReadOnlyList<RepoMemoryFindingState>? Findings = null);
+    private sealed record RepoMemoryFindingState(Guid Id, string Text, string File, int Line, string Commit, string Model,
+        string Confidence, string State = "pending");
     private sealed record Snapshot(string Commit, string Ref);
     private sealed record Inspection(Snapshot? Snapshot, string? BlockedReason);
     private sealed record SourceFile(string Path, string Blob, int Size, MemoryLayer? Layer);
     private sealed record Evidence(SourceFile File, string Text, int LastLine);
-    private sealed record Observation(string Module, string Summary, string Content, IReadOnlyList<SourceFile> Sources);
+    private sealed record Observation(string Module, string Summary, string Content, IReadOnlyList<SourceFile> Sources,
+        IReadOnlyList<RepoMemoryFindingState> Findings);
 
     private static string LocalCheckoutRequired => Lang.T(
         "Pemindaian tertahan: folder, commit HEAD, atau objek Git belum tersedia secara lokal. Periksa lokasi proyek dan Git. Jika perlu, sambungkan VPN perusahaan, lalu clone atau sinkronkan repo ke komputer ini dan periksa lagi.",

@@ -51,7 +51,13 @@ public sealed partial class RepoMemoryService
             await slot.StateLock.WaitAsync(cancellationToken);
             try
             {
-                state = state with { Commit = snapshot.Commit, Ref = snapshot.Ref, ScannedAt = clock.GetUtcNow().UtcDateTime };
+                state = state with
+                {
+                    Commit = snapshot.Commit,
+                    Ref = snapshot.Ref,
+                    ScannedAt = clock.GetUtcNow().UtcDateTime,
+                    Findings = observations.SelectMany(o => o.Findings).ToArray()
+                };
                 await WriteStateAsync(projectId, state, cancellationToken);
             }
             finally { slot.StateLock.Release(); }

@@ -187,5 +187,7 @@ public class RepoMemoryProxyTests
         }
 
         public Task<IReadOnlyList<RepoMemoryStatusDto>> StatusesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<RepoMemoryFindingDto> ReviewFindingAsync(Guid projectId, Guid findingId, RepoMemoryFindingReviewRequest request,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
