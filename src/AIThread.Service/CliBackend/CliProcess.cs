@@ -38,6 +38,8 @@ public static class CliProcess
     public static readonly string WorkRoot =
         Path.Combine(AppStorage.Root, "cli-work");
 
+    // Tujuan: membuat folder kerja kosong unik untuk satu pemanggilan CLI.
+    // Edge case: folder dibuat langsung agar proses pemanggil tidak berbagi state antar panggilan.
     public static string NewWorkFolder()
     {
         var folder = Path.Combine(WorkRoot, Guid.NewGuid().ToString("N"));
@@ -47,6 +49,8 @@ public static class CliProcess
 
     // The configured path, else <command> on PATH or in one of the extra folders, else (Windows) the npm shim
     // <command>.cmd, resolved to the package's entry: a .cmd would need cmd.exe and its quoting.
+    // Tujuan: menemukan executable CLI dari konfigurasi, PATH, folder tambahan, atau npm shim Windows.
+    // Proses: npm shim diurai ke entry package agar tidak bergantung pada cmd.exe dan quoting-nya.
     public static CliLaunch? Resolve(string? configured, string command, string npmPackage, IEnumerable<string>? extraFolders = null)
     {
         if (!string.IsNullOrWhiteSpace(configured))
@@ -110,6 +114,8 @@ public static class CliProcess
 
     // `<cli> --version` only: whether it is logged in shows on the first call (the node test), not here, since asking
     // would spend a request on the account.
+    // Tujuan: memeriksa ketersediaan CLI dan versinya tanpa mengirim prompt atau menguji login.
+    // Edge case: timeout menghasilkan status tidak menjawab; kegagalan menjalankan proses menghasilkan status tidak tersedia.
     public static async Task<CliBackendStatusDto> ProbeAsync(string tool, string name, string command, CliLaunch? launch,
         Action<IDictionary<string, string?>> cleanEnvironment, ILogger logger, CancellationToken cancellationToken)
     {
@@ -159,6 +165,8 @@ public static class CliProcess
     // One headless run in the working folder: the input goes on stdin (no command-line length limit) and is closed,
     // every stdout line goes to onLine. Dropped after limits.Timeout in total or limits.Stall without a line.
     // finished: true once the answer is complete, so a CLI that takes its time to shut down is not waited for.
+    // Tujuan: menjalankan CLI headless dengan input stdin dan callback untuk setiap baris stdout.
+    // Proses: membatasi total waktu dan waktu tanpa output melalui RunStartedAsync.
     public static Task<CliExit> RunAsync(CliLaunch launch, IEnumerable<string> arguments, string workFolder, string? input,
         Action<IDictionary<string, string?>> cleanEnvironment, Func<string, Task> onLine, CliCallLimits limits, string name,
         Func<Exception, NineRouterException> notInstalled, CancellationToken cancellationToken, Func<bool>? finished = null) =>
@@ -199,6 +207,8 @@ public static class CliProcess
     }
 
     // The run of a CLI already started (RunAsync, or one waiting in a CliWarmPool). The process ends with it.
+    // Tujuan: mengonsumsi proses CLI yang sudah dimulai sampai selesai, timeout, stall, atau jawaban lengkap.
+    // Edge case: proses dihentikan setelah jawaban lengkap agar folder kerja dapat segera dibersihkan.
     public static async Task<CliExit> RunStartedAsync(Process started, string? input, Func<string, Task> onLine, CliCallLimits limits, string name,
         CancellationToken cancellationToken, Func<bool>? finished = null)
     {

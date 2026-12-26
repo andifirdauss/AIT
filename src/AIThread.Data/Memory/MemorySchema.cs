@@ -62,6 +62,8 @@ public static class MemorySchema
     // Columns added to a memory table after a release created it: a table made by an older version gets the missing
     // ones (nullable, or with the type's default when the value cannot be null) here, since external stores are not migrated. The SQL comes from the provider's own migrations
     // generator, so it is valid on every supported database.
+    // Tujuan: Menambahkan kolom yang diperkenalkan versi baru ke tabel memory eksternal lama.
+    // Edge case: tipe nullable memakai null; tipe non-nullable memakai default provider saat SQL dibuat.
     public static async Task EnsureColumnsAsync<TEntity>(DbContext db, CancellationToken cancellationToken, params string[] properties)
         where TEntity : class
     {
@@ -115,6 +117,8 @@ public static class MemorySchema
     // Tables added to a store after a release created it (the context's other tables exist, so CreateTables would fail):
     // only the missing ones are created, with their indexes, from the context's model by the provider's own migrations
     // SQL generator.
+    // Tujuan: Membuat hanya tabel eksternal yang belum ada beserta indeksnya dari model context.
+    // Edge case: tabel yang sudah ada dilewati agar tabel fitur lain tidak dibuat ulang.
     public static async Task EnsureTablesAsync(DbContext db, CancellationToken cancellationToken, params string[] tables)
     {
         var sql = db.GetService<ISqlGenerationHelper>();
@@ -142,6 +146,8 @@ public static class MemorySchema
             await db.Database.ExecuteSqlRawAsync(command.CommandText, cancellationToken);
     }
 
+    // Tujuan: Memastikan database dan skema context tersedia sebelum store dipakai.
+    // Proses: probe tabel; bila belum ada, pembuatan skema dilakukan oleh provider database.
     public static async Task EnsureAsync<TContext>(
         MemoryStoreConnection connection,
         TContext db,
@@ -165,6 +171,8 @@ public static class MemorySchema
 
     // True when the table can be read; false when the database or the table does not exist yet.
     // Connection errors (host, login) are thrown.
+    // Tujuan: Memeriksa keberadaan tabel tanpa menyamarkan error koneksi host atau login.
+    // Edge case: database/tabel belum ada menghasilkan false; kegagalan koneksi tetap dilempar.
     public static async Task<bool> TableExistsAsync<TContext>(
         MemoryStoreConnection connection,
         TContext db,

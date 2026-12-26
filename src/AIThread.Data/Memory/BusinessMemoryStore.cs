@@ -23,6 +23,8 @@ public sealed class BusinessMemoryStore(IDbContextFactory<AIThreadDbContext> mai
     public Task<IBusinessMemoryDb> CreateAsync(CancellationToken cancellationToken = default) => _current.OpenAsync(mainFactory, cancellationToken);
 
     // Invalid settings throw before anything changes.
+    // Tujuan: Mengganti database wiki bisnis yang aktif.
+    // Edge case: konfigurasi sama dipertahankan sehingga context dan status schema tidak dibuat ulang.
     public void Configure(MemoryStoreConnection connection)
     {
         if (connection == _current.Connection) return;
@@ -30,6 +32,8 @@ public sealed class BusinessMemoryStore(IDbContextFactory<AIThreadDbContext> mai
     }
 
     // A database for the given settings that is not put in use, e.g. to copy the wiki into it.
+    // Tujuan: Membuka context wiki untuk target tertentu tanpa mengubah target aktif.
+    // Contoh: dipakai saat menyalin wiki ke database lain.
     public Task<IBusinessMemoryDb> OpenAsync(MemoryStoreConnection connection, CancellationToken cancellationToken = default) =>
         (connection == _current.Connection ? _current : Backend.Create(connection)).OpenAsync(mainFactory, cancellationToken);
 

@@ -6,6 +6,8 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MemoryService
 {
+    // Tujuan: memindahkan satu entri short memory ke long memory secara manual.
+    // Edge case: operasi ditolak saat replika belum terhubung; short copy dipertahankan sampai sinkronisasi selesai.
     public async Task<bool> PromoteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         EnsureShortStore();

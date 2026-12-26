@@ -105,6 +105,8 @@ public sealed class ChatApiClient(int port) : IDisposable
 
     // Everything about one thread (thread., task. and approval. events) until the token is cancelled or the server
     // closes the stream.
+    // Tujuan: membuka SSE thread dan menghasilkan event sampai stream ditutup atau dibatalkan.
+    // Edge case: kegagalan HTTP diterjemahkan menjadi ChatApiException agar UI menampilkan pesan yang konsisten.
     public async IAsyncEnumerable<AppEvent> StreamAsync(Guid threadId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         HttpResponseMessage response;
@@ -131,6 +133,9 @@ public sealed class ChatApiClient(int port) : IDisposable
     // Server-sent events as /api/stream writes them: "event: <type>" and "data: {data, threadId, timestamp}", a blank
     // line ending each event. Several data lines are joined with a newline; comments (":") and unknown fields are
     // skipped, and an event whose data is not JSON keeps a null Data.
+    // Tujuan: mem-parsing format SSE menjadi AppEvent dari pasangan field event/data.
+    // Proses: gabungkan beberapa baris data, tutup event pada baris kosong, lalu parse JSON bila tersedia.
+    // Edge case: komentar dan field tidak dikenal dilewati; data non-JSON tetap menghasilkan event dengan Data null.
     public static async IAsyncEnumerable<AppEvent> ReadEventsAsync(TextReader reader, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         string? type = null;

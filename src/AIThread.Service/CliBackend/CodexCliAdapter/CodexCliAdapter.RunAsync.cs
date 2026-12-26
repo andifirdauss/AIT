@@ -2,6 +2,8 @@ namespace AIThread.Service.CliBackend;
 
 public sealed partial class CodexCliAdapter
 {
+    // Tujuan: menjalankan prompt melalui Codex CLI dalam folder kerja kosong dengan instruksi dan gambar sementara.
+    // Proses: membaca stream JSON, lalu meneruskan jawaban utuh karena Codex mengirim pesan sebagai satu bagian.
     public async Task<CliRunOutput> RunAsync(string model, CliPrompt prompt, CliCallLimits limits, Func<string, Task>? onDelta,
         CancellationToken cancellationToken = default)
     {

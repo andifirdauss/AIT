@@ -2,6 +2,8 @@ namespace AIThread.Service.CliBackend;
 
 public sealed partial class ClaudeCliAdapter
 {
+    // Tujuan: menjalankan prompt melalui Claude CLI, memakai warm process bila tersedia.
+    // Edge case: warm process tanpa output dibuang lalu panggilan dimulai dari process baru.
     public async Task<CliRunOutput> RunAsync(string model, CliPrompt prompt, CliCallLimits limits, Func<string, Task>? onDelta,
         CancellationToken cancellationToken = default)
     {

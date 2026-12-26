@@ -25,6 +25,9 @@ public class ProjectsController(IProjectService projectService, IMemoryCatalogSe
 
     // One pass now; the result message says what happened.
     [HttpPost("{id:guid}/git/ingest/run")]
+    // Tujuan: menjalankan satu putaran ingest commit eksternal untuk proyek.
+    // Proses: service merangkum commit, melewati commit yang tidak relevan, lalu mengembalikan statistik hasil.
+    // Edge case: masalah ingest dikirim sebagai pesan response tanpa menghilangkan statistik yang berhasil.
     public async Task<ActionResult<ApiResponse<CommitIngestResultDto>>> RunIngest(Guid id, CancellationToken cancellationToken)
     {
         var result = await ingestor.RunAsync(id, cancellationToken);
@@ -81,6 +84,8 @@ public class ProjectsController(IProjectService projectService, IMemoryCatalogSe
 
     // git fetch of every remote now, then the followed threads are looked at again.
     [HttpPost("{id:guid}/git/fetch")]
+    // Tujuan: mengambil perubahan semua remote Git lalu menyegarkan status environment dan proyek.
+    // Edge case: tidak ada remote, fetch gagal, atau proyek hilang masing-masing menghasilkan pesan status yang berbeda.
     public async Task<ActionResult<ApiResponse<ProjectGitDto>>> FetchGit(Guid id, CancellationToken cancellationToken)
     {
         var status = await gitChanges.FetchAsync(id, cancellationToken);

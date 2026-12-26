@@ -14,6 +14,8 @@ namespace AIThread.API.Controllers;
 public class ClaudeHooksController(ISessionHandoff handoff, ISecretGuard secrets, IActivityLogService activityLog) : ControllerBase
 {
     [HttpPost("session-end")]
+    // Tujuan: menyimpan lokasi transkrip sesi ketika CLI mengakhiri sesi melalui perintah clear.
+    // Edge case: payload tidak lengkap atau alasan bukan clear diabaikan dengan respons OK non-blocking.
     public async Task<IActionResult> SessionEnd([FromBody] JsonObject input, CancellationToken cancellationToken)
     {
         if (Str(input["reason"]) == "clear"
@@ -27,6 +29,8 @@ public class ClaudeHooksController(ISessionHandoff handoff, ISecretGuard secrets
     }
 
     [HttpPost("session-start")]
+    // Tujuan: mengambil konteks sesi yang sebelumnya disimpan untuk disisipkan saat sesi CLI dimulai.
+    // Edge case: sumber bukan clear atau konteks tidak ditemukan tetap menghasilkan respons OK kosong.
     public async Task<IActionResult> SessionStart([FromBody] JsonObject input, CancellationToken cancellationToken)
     {
         if (Str(input["source"]) != "clear" || Str(input["session_id"]) is not { } sessionId || Str(input["cwd"]) is not { } workingDirectory)

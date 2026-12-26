@@ -7,6 +7,8 @@ namespace AIThread.Service.Business;
 
 public sealed partial class BusinessMemoryWriter
 {
+    // Tujuan: merutekan digest thread ke halaman wiki bisnis lalu membuat atau memperbarui halaman tersebut.
+    // Edge case: halaman yang gagal ditulis dicatat sebagai peringatan dan thread-nya tetap menunggu batch berikutnya.
     public async Task<BusinessBatchResult> WriteAsync(string projectKey, string projectName, IReadOnlyList<ThreadDigest> threads, CancellationToken cancellationToken)
     {
         var model = await ResolveModelAsync(cancellationToken);

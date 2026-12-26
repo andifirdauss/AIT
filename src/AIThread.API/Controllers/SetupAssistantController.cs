@@ -32,6 +32,7 @@ public class SetupAssistantController(ISetupService setup, ISetupProfileService 
     }
 
     [HttpPost("preset")]
+    // Tujuan: menerapkan preset node setup dan melaporkan jumlah node baru versus diperbarui.
     public async Task<ActionResult<ApiResponse<SetupPresetResultDto>>> Preset(SetupPresetRequest request, CancellationToken cancellationToken)
     {
         var result = await setup.ApplyPresetAsync(request, cancellationToken);
@@ -49,6 +50,8 @@ public class SetupAssistantController(ISetupService setup, ISetupProfileService 
 
     // DryRun (the default) only reports what would change and which secrets the profile needs.
     [HttpPost("profile/import")]
+    // Tujuan: mengimpor profil setup tim melalui dry-run atau aksi nyata sesuai permintaan.
+    // Edge case: hasil parsial dan error tiap bagian dirangkum dalam pesan tanpa menyembunyikan perubahan yang berhasil.
     public async Task<ActionResult<ApiResponse<SetupProfileImportResultDto>>> ImportProfile(SetupProfileImportRequest request, CancellationToken cancellationToken)
     {
         var result = await profiles.ImportAsync(request, cancellationToken);

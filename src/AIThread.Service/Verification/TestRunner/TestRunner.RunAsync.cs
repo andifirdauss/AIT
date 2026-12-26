@@ -4,6 +4,8 @@ namespace AIThread.Service.Verification;
 
 public sealed partial class TestRunner
 {
+    // Tujuan: menjalankan suite test dengan report sementara dan batas konkurensi per root.
+    // Edge case: direktori report dihapus pada akhir proses; kegagalan penghapusan diabaikan bila runner masih memegang file.
     public async Task<TestRunResult> RunAsync(TestSuite suite, IReadOnlyList<TestTarget>? targets, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var gate = RootGates.For(suite.Root);

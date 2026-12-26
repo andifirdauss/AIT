@@ -99,6 +99,9 @@ public sealed class ChatThreadState(Guid threadId)
 
     // The stages to show: the ones reached (with their time: the thread's own once known, else measured here), the
     // running one, and while the thread runs the ones still ahead. A stage the thread passed without entering is left out.
+    // Tujuan: membentuk daftar fase yang ditampilkan beserta status dan durasinya.
+    // Proses: gabungkan fase yang tercatat dari event dengan durasi ringkasan thread; fase mendatang tetap Waiting saat berjalan.
+    // Edge case: fase yang dilewati tidak ditampilkan, sedangkan fase terakhir yang gagal/cancelled ditandai Stopped.
     public IReadOnlyList<PhaseInfo> Phases()
     {
         var reached = Enum.GetValues<ChatPhase>().Where(p => _phases.ContainsKey(p) || ThreadMs(p) is not null).ToList();
@@ -132,6 +135,8 @@ public sealed class ChatThreadState(Guid threadId)
         _ => null
     };
 
+    // Tujuan: menyelaraskan state lokal dengan detail thread terbaru, termasuk mengganti katalog task.
+    // Edge case: task yang hilang dari detail dihapus agar retry tidak menampilkan task lama.
     public ThreadChange? Apply(ThreadDetailDto detail)
     {
         // The detail holds every task of the thread: tasks it no longer has (a retry planned again) go.
@@ -141,6 +146,9 @@ public sealed class ChatThreadState(Guid threadId)
         return SetStatus(detail.Summary.Status, detail.Summary.PlanSummary);
     }
 
+    // Tujuan: menerapkan satu event SSE ke state chat dan menghasilkan perubahan yang perlu dirender.
+    // Proses: filter event milik thread lain, perbarui status/task/output/log/approval sesuai tipe event.
+    // Edge case: payload bukan objek JSON atau field tidak valid diabaikan tanpa merusak state.
     public ThreadChange? Apply(AppEvent evt)
     {
         if (evt.ThreadId is { } id && id != ThreadId) return null;

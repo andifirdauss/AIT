@@ -7,6 +7,8 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MemoryService
 {
+    // Tujuan: mencari memori yang terlihat dalam scope project serta halaman bisnis terkait.
+    // Proses: memuat indeks lokal dan bisnis, lalu meneruskan ranking ke pencarian internal.
     public async Task<IReadOnlyList<MemoryIndexEntry>> SearchAsync(MemorySearch search, CancellationToken cancellationToken = default)
     {
         var scope = (await LocalProjectsAsync(cancellationToken)).Find(search.ProjectId);

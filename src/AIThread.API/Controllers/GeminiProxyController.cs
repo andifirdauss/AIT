@@ -14,6 +14,8 @@ namespace AIThread.API.Controllers;
 public class GeminiProxyController(AgentProxyHandler handler, INineRouterService router) : ControllerBase
 {
     [HttpPost("v1beta/models/{**rest}")]
+    // Tujuan: memetakan URL Gemini ke model dan aksi, lalu meneruskan generateContent ke handler bersama.
+    // Edge case: URL tanpa pemisah model/aksi atau aksi selain generateContent/streamGenerateContent ditolak 404.
     public async Task Generate(string rest, CancellationToken cancellationToken)
     {
         var separator = rest.LastIndexOf(':');
@@ -41,6 +43,8 @@ public class GeminiProxyController(AgentProxyHandler handler, INineRouterService
     }
 
     [HttpGet("v1beta/models")]
+    // Tujuan: mengembalikan model router dalam format daftar Gemini.
+    // Edge case: router gagal dihubungi, endpoint tetap merespons daftar model kosong.
     public async Task<IActionResult> Models(CancellationToken cancellationToken)
     {
         IReadOnlyList<Common.DTOs.RouterModelDto> models;

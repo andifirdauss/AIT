@@ -5,6 +5,8 @@ namespace AIThread.Service.CliBackend;
 
 public sealed partial class AntigravityCliAdapter
 {
+    // Tujuan: menjalankan prompt melalui Antigravity CLI dan meneruskan delta setelah output valid diterima.
+    // Edge case: native function call yang malformed diulang maksimal tiga percobaan sebelum error diteruskan.
     // A run that agy ended because the model emitted a native function call is tried again right away, up to
     // MalformedCallAttempts in all (nothing was streamed yet, so a retry cannot repeat text). Other failures go to
     // NodeCaller's retry and fallback as they are.

@@ -43,6 +43,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
     public Task<IGitTrackingDb> CreateGitAsync(CancellationToken cancellationToken = default) => _current.OpenGitAsync(mainFactory, cancellationToken);
 
     // Invalid settings throw before anything changes.
+    // Tujuan: Mengganti backend memory aktif setelah validasi konfigurasi selesai.
+    // Edge case: konfigurasi sama tidak memicu pembuatan backend baru; replica lokal disiapkan untuk koneksi relasional.
     public void Configure(MemoryStoreConnection connection)
     {
         if (connection == _current.Connection) return;
@@ -55,6 +57,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
         _current = next;
     }
 
+    // Tujuan: Menyelaraskan replica lokal dengan store remote secara serial agar perubahan tidak tertukar antar endpoint.
+    // Edge case: kegagalan koneksi remote ditandai offline dan replica lokal tetap digunakan; pembatalan tidak ditelan.
     public async Task SyncAsync(CancellationToken cancellationToken)
     {
         if (!HasReplica) return;

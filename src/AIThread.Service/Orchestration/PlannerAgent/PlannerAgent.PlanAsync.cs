@@ -7,6 +7,8 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class PlannerAgent
 {
+    // Tujuan: menyusun dan menjalankan sesi perencanaan berdasarkan node, brief, tool, dan kemampuan project.
+    // Proses: memvalidasi node Planner, membangun brief, menentukan akses langsung, lalu memulai PlannerRun.
     public async Task<PlanningResult> PlanAsync(PlannerInput input, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)
     {
         if (input.Nodes.Count == 0) throw new OrchestrationException(Lang.T("Belum ada node Planner aktif. Tambahkan di menu Node.", "No active Planner node yet. Add one in the Node menu."));

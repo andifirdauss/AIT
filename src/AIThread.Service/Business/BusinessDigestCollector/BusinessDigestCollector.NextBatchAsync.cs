@@ -7,6 +7,8 @@ namespace AIThread.Service.Business;
 
 public sealed partial class BusinessDigestCollector
 {
+    // Tujuan: mengambil batch thread yang belum dirangkum menjadi digest untuk pemrosesan wiki.
+    // Proses: membatasi jumlah karakter dan gambar; jika ruang tersisa, menambahkan digest commit di luar AIT.
     public async Task<IReadOnlyList<ThreadDigest>> NextBatchAsync(string projectKey, CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);

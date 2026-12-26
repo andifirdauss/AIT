@@ -15,6 +15,8 @@ public class MemoryStorageController(IMemoryStorageService memoryStorage, IActiv
         ApiResponse<MemoryStorageSettingsDto>.Ok(await memoryStorage.GetAsync(cancellationToken));
 
     [HttpPut]
+    // Tujuan: mengganti provider short/long memory, menyalin data bila diminta service, dan mencatat peringatan.
+    // Edge case: hasil tanpa data yang disalin tidak menambahkan teks salinan pada pesan.
     public async Task<ActionResult<ApiResponse<MemoryStorageUpdateResultDto>>> Update(UpdateMemoryStorageRequest request, CancellationToken cancellationToken)
     {
         var result = await memoryStorage.UpdateAsync(request, cancellationToken);

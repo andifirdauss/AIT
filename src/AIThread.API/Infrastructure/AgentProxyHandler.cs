@@ -40,6 +40,9 @@ public sealed class AgentProxyHandler(
     private static readonly string[] InspectedHeaders =
         [ClaudeRequestInspector.ProjectHeader, ClaudeRequestInspector.LegacySolutionHeader, ClaudeRequestInspector.WorkingDirectoryHeader, .. ClaudeRequestInspector.SessionHeaders];
 
+    // Tujuan: menerima permintaan dari protokol klien, memilih orkestrasi AIT atau passthrough, lalu menulis respons sesuai protokol.
+    // Proses: baca dan validasi JSON, inspeksi sesi/proyek, jalankan thread bila memenuhi syarat; selain itu teruskan ke model.
+    // Edge case: sesi di luar proyek, body tidak valid, atau otorisasi gagal menghasilkan respons error tanpa menjalankan orkestrasi.
     public async Task HandleAsync(HttpContext http, ProxyCall call, CancellationToken cancellationToken)
     {
         var raw = await ReadBodyAsync(http.Request, cancellationToken);
@@ -83,6 +86,8 @@ public sealed class AgentProxyHandler(
         await PassthroughAsync(http, call, body, info, reason, settings, cancellationToken);
     }
 
+    // Tujuan: memeriksa kunci proxy AIT memakai konfigurasi runtime terbaru.
+    // Edge case: kunci tidak sah dikembalikan sebagai false dan controller dapat mengirim error autentikasi.
     public async Task<bool> AuthorizeAsync(HttpRequest request, CancellationToken cancellationToken) =>
         IsAuthorized(request, await settingService.GetRuntimeAsync(cancellationToken));
 

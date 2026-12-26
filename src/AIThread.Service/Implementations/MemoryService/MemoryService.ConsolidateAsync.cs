@@ -7,6 +7,8 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MemoryService
 {
+    // Tujuan: memindahkan short memory yang melewati umur konfigurasi ke long memory.
+    // Proses: menulis tujuan lebih dahulu, menyinkronkan replika, lalu menghapus salinan short yang aman dihapus.
     public async Task<int> ConsolidateAsync(CancellationToken cancellationToken = default)
     {
         if (!shortStore.IsConnected || longStore.HasReplica && !longStore.RemoteConnected) return 0;

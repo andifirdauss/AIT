@@ -24,6 +24,9 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
 
     // restarted: the thread had a final status and runs again (retry); its old status does not end the follow until
     // the thread moved, or after a short wait.
+    // Tujuan: mengikuti satu thread sampai selesai sambil menjaga progress tetap sinkron dengan SSE dan snapshot API.
+    // Proses: ambil detail awal, konsumsi event, polling berkala, lalu menunggu approval bila thread memintanya.
+    // Edge case: stream terputus tetap dipulihkan lewat snapshot detail; Esc dapat melepas UI tanpa membatalkan thread.
     public async Task<FollowResult> FollowAsync(Guid threadId, bool interactive, bool restarted, CancellationToken cancellationToken)
     {
         var state = new ChatThreadState(threadId);

@@ -67,6 +67,9 @@ public class MemoriesController(IMemoryService memoryService, IMemoryTransferSer
 
     // The body is an exported file. dryRun=true only reports what would happen.
     [HttpPost("import")]
+    // Tujuan: mengimpor arsip memory beserta katalog unit test dengan mode skip/overwrite yang dipilih.
+    // Proses: delegasikan validasi dan perubahan ke transfer service, lalu rangkum jumlah ditambah, ditimpa, dan dilewati.
+    // Edge case: dryRun hanya menghitung dampak dan tidak menulis data.
     public async Task<ActionResult<ApiResponse<MemoryImportResultDto>>> Import(MemoryExportFile file, [FromQuery] MemoryImportMode mode = MemoryImportMode.Skip,
         [FromQuery] bool dryRun = false, CancellationToken cancellationToken = default)
     {
@@ -90,6 +93,8 @@ public class MemoriesController(IMemoryService memoryService, IMemoryTransferSer
             : NotFound(ApiResponse<ProjectModuleDto>.Fail(Lang.T("Modul tidak ditemukan.", "Module not found.")));
 
     [HttpPost("modules/merge")]
+    // Tujuan: menggabungkan dua modul memory atau knowledge sesuai permintaan pengguna.
+    // Edge case: service menentukan validasi konflik dan mengembalikan hasil merge yang ditampilkan ke UI.
     public async Task<ActionResult<ApiResponse<ModuleMergeDto>>> MergeModules(MergeModulesRequest request, [FromQuery] bool knowledge = false,
         CancellationToken cancellationToken = default)
     {
@@ -153,6 +158,8 @@ public class MemoriesController(IMemoryService memoryService, IMemoryTransferSer
     }
 
     [HttpPost("consolidate")]
+    // Tujuan: memindahkan short memory yang melewati masa simpan ke long memory.
+    // Edge case: tidak ada memory yang memenuhi syarat menghasilkan jumlah nol dan pesan informatif.
     public async Task<ActionResult<ApiResponse<int>>> Consolidate(CancellationToken cancellationToken)
     {
         var moved = await memoryService.ConsolidateAsync(cancellationToken);

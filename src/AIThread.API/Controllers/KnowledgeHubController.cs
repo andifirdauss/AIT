@@ -13,6 +13,8 @@ namespace AIThread.API.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, IAsyncActionFilter
 {
+    // Tujuan: membatasi Hub ke klien lokal dan mewajibkan header khusus untuk operasi desktop atau UI.
+    // Edge case: alamat non-loopback, origin asing, atau header izin yang hilang dihentikan dengan 403.
     async Task IAsyncActionFilter.OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var address = HttpContext.Connection.RemoteIpAddress;

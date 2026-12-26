@@ -65,6 +65,9 @@ public class ThreadsController(IThreadService threadService, IThreadOrchestrator
     // limit fits six images of 6 MB as base64 (above Kestrel's default 30 MB).
     [HttpPost]
     [RequestSizeLimit(50_000_000)]
+    // Tujuan: memulai thread planner untuk prompt dashboard atau chat, termasuk konteks sesi dan gambar.
+    // Proses: validasi prompt/gambar/session, ambil konteks chat, lalu jalankan orchestrator di background.
+    // Edge case: prompt kosong, gambar tidak valid, atau SessionId salah dihentikan sebagai validation error.
     public async Task<ActionResult<ApiResponse<Guid>>> Start(StartThreadRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Prompt)) throw new AppValidationException(Lang.T("Prompt wajib diisi.", "A prompt is required."));
@@ -104,6 +107,8 @@ public class ThreadsController(IThreadService threadService, IThreadOrchestrator
     // Runs the thread's Auto Testing again from its stored test plan, with the login typed on the thread page (never
     // stored); progress arrives over SSE.
     [HttpPost("{id:guid}/test")]
+    // Tujuan: menjalankan ulang Auto Testing dari rencana test thread, dengan kredensial login sementara.
+    // Edge case: username/password harus diisi berpasangan; kredensial tidak disimpan.
     public async Task<ActionResult<ApiResponse<Guid>>> Retest(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RetestRequest? request,
         CancellationToken cancellationToken)
     {
@@ -127,6 +132,8 @@ public class ThreadsController(IThreadService threadService, IThreadOrchestrator
 
     // Undoes the thread's file changes; refused as a whole (400) when any file changed after the thread.
     [HttpPost("{id:guid}/rollback")]
+    // Tujuan: membatalkan perubahan file thread setelah service memastikan tidak ada perubahan luar yang bertabrakan.
+    // Edge case: konflik perubahan ditolak sebagai satu operasi, bukan rollback sebagian.
     public async Task<ActionResult<ApiResponse<RollbackResultDto>>> Rollback(Guid id, CancellationToken cancellationToken)
     {
         var result = await rollback.RollbackAsync(id, cancellationToken);

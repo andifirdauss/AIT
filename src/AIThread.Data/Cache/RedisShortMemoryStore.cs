@@ -21,6 +21,8 @@ public sealed class RedisShortMemoryStore(RedisConnectionProvider connection) : 
 
     public bool IsConnected => connection.IsConnected;
 
+    // Tujuan: Menyimpan record dan indeks timeline Redis tanpa TTL agar konsolidasi tidak kehilangan data.
+    // Proses: payload JSON ditulis ke item key, lalu timestamp dimasukkan ke sorted set timeline.
     public async Task SaveAsync(ShortMemoryRecord record)
     {
         var db = connection.GetDatabase();
@@ -53,6 +55,8 @@ public sealed class RedisShortMemoryStore(RedisConnectionProvider connection) : 
         return true;
     }
 
+    // Tujuan: Membaca dan mendeserialisasi satu record dari Redis.
+    // Edge case: key hilang atau payload kosong menghasilkan null.
     public async Task<ShortMemoryRecord?> GetAsync(Guid id)
     {
         var value = await connection.GetDatabase().StringGetAsync(ItemKey(id));
@@ -65,6 +69,8 @@ public sealed class RedisShortMemoryStore(RedisConnectionProvider connection) : 
     public Task<IReadOnlyList<ShortMemoryRecord>> GetCreatedBeforeAsync(DateTime cutoffUtc) =>
         LoadRangeAsync(double.NegativeInfinity, ToScore(cutoffUtc));
 
+    // Tujuan: Menghapus payload record beserta ID-nya dari timeline.
+    // Edge case: key yang tidak ada menghasilkan false.
     public async Task<bool> DeleteAsync(Guid id)
     {
         var db = connection.GetDatabase();

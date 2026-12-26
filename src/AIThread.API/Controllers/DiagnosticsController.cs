@@ -51,6 +51,9 @@ public class DiagnosticsController(IDiagnosticsService diagnostics) : Controller
 
     // The ZIP is built in a temporary file (ZipArchive writes synchronously, which Kestrel refuses on the response).
     [HttpGet("export")]
+    // Tujuan: membuat ZIP diagnostik sementara untuk diunduh tanpa menahan file hasil di memori.
+    // Proses: tulis arsip ke file temporary, reset posisi stream, lalu serahkan stream ke respons HTTP.
+    // Edge case: kegagalan export menutup stream agar file temporary tidak bocor.
     public async Task<IActionResult> Export([FromQuery] DiagnosticExportRequest request, CancellationToken cancellationToken)
     {
         var path = Path.Combine(AppStorage.CreateTempFolder("diagnostics"), $"{Guid.NewGuid():N}.zip");

@@ -35,6 +35,9 @@ public sealed class SkillInstaller(string home, string aitHome)
         _ => Path.Combine(home, ".omp")
     });
 
+    // Tujuan: memasang skill orkestrator dan hook AIT ke konfigurasi CLI yang dipilih.
+    // Proses: tulis resource skill/gate, lalu gabungkan hook sesuai format CLI tanpa menghapus hook milik pengguna.
+    // Edge case: CLI tertentu memakai adapter/plugin; Codex juga mengembalikan instruksi persetujuan hook.
     public SkillInstallResult Install(string cli)
     {
         Write(GatePath, Resource("ait.gate.mjs"));
@@ -61,6 +64,8 @@ public sealed class SkillInstaller(string home, string aitHome)
         }
     }
 
+    // Tujuan: menghapus hook dan skill AIT dari CLI tanpa menyentuh konfigurasi milik pengguna.
+    // Edge case: salinan skill bersama dipertahankan bila masih dipakai CLI lain.
     public SkillInstallResult Uninstall(string cli)
     {
         var hooks = HooksFile(cli);

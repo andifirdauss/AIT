@@ -43,6 +43,8 @@ public static partial class MemoryLabels
     private static readonly HashSet<MemoryKind> KnowledgeKinds = [MemoryKind.Pitfall, MemoryKind.Pattern, MemoryKind.Architecture];
 
     // Acronyms added in appsettings (AIThread:MemoryAcronyms) on top of the built-in list.
+    // Tujuan: Menambahkan singkatan konfigurasi ke daftar normalisasi label secara atomik.
+    // Edge case: null, kosong, atau nilai non-alfanumerik diabaikan.
     public static void AddAcronyms(IEnumerable<string>? acronyms)
     {
         if (acronyms is null) return;
@@ -58,8 +60,12 @@ public static partial class MemoryLabels
         }
     }
 
+    // Tujuan: Memeriksa apakah token termasuk daftar singkatan yang dipertahankan huruf kapitalnya.
+    // Edge case: pencocokan tidak peka huruf besar-kecil.
     public static bool IsAcronym(string word) => _acronyms.Contains(word);
 
+    // Tujuan: Menormalkan teks menjadi PascalCase untuk label memory.
+    // Contoh: "user dto" menjadi "UserDTO" setelah aturan singkatan diterapkan.
     public static string Pascal(string? text) => Pascal(text, keepCapitals: false);
 
     // keepCapitals: a word written in capitals stays so whatever its length (module codes such as "MKPP").
@@ -114,6 +120,8 @@ public static partial class MemoryLabels
     }
 
     // Main module first, then the extra ones.
+    // Tujuan: Menggabungkan modul utama dan modul tambahan dengan modul utama di posisi pertama.
+    // Edge case: modul utama null menghasilkan daftar kosong.
     public static IReadOnlyList<string> AllModules(string? main, IEnumerable<string>? extra) =>
         main is null ? [] : [main, .. extra ?? []];
 
@@ -122,6 +130,8 @@ public static partial class MemoryLabels
         string.Equals(main, module, StringComparison.OrdinalIgnoreCase)
         || SplitCsv(extraCsv).Contains(module, StringComparer.OrdinalIgnoreCase);
 
+    // Tujuan: Menormalkan nama area dan membatasi panjangnya agar aman disimpan sebagai label.
+    // Edge case: teks kosong atau null menghasilkan null.
     public static string? Area(string? text)
     {
         var name = Clip(Pascal(text), MaxAreaLength);
@@ -129,6 +139,8 @@ public static partial class MemoryLabels
     }
 
     // Normalized, without duplicates (ignoring case), without the label parts themselves, at most 16.
+    // Tujuan: Menormalkan keyword pencarian dan membatasi jumlahnya agar label tetap ringkas.
+    // Edge case: keyword pendek, duplikat, bagian label, dan nilai kosong dibuang.
     public static IReadOnlyList<string> Keywords(IEnumerable<string?>? keywords, params string?[] exclude)
     {
         var excluded = new HashSet<string>(exclude.Where(e => !string.IsNullOrWhiteSpace(e))!, StringComparer.OrdinalIgnoreCase);
@@ -146,22 +158,32 @@ public static partial class MemoryLabels
         return result;
     }
 
+    // Tujuan: Memecah CSV label menjadi nilai bersih tanpa entri kosong.
+    // Edge case: null atau whitespace menghasilkan daftar kosong.
     public static IReadOnlyList<string> SplitCsv(string? csv) =>
         string.IsNullOrWhiteSpace(csv) ? [] : csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    // Tujuan: Menyatukan nilai label menjadi CSV tanpa nilai kosong.
+    // Edge case: koleksi null atau seluruhnya kosong menghasilkan null.
     public static string? JoinCsv(IEnumerable<string>? values)
     {
         var list = values?.Where(v => !string.IsNullOrWhiteSpace(v)).ToList() ?? [];
         return list.Count == 0 ? null : string.Join(",", list);
     }
 
+    // Tujuan: Mengubah CSV layer menjadi enum unik yang terurut.
+    // Edge case: nama layer yang tidak dikenal dilewati.
     public static IReadOnlyList<MemoryLayer> ParseLayers(string? csv) =>
         SplitCsv(csv).Select(s => TryParseLayer(s, out var layer) ? layer : (MemoryLayer?)null).OfType<MemoryLayer>().Distinct().Order().ToList();
 
+    // Tujuan: Menyimpan kumpulan layer sebagai CSV deterministik.
+    // Edge case: layer duplikat dihapus sebelum serialisasi.
     public static string? LayersCsv(IEnumerable<MemoryLayer>? layers) =>
         JoinCsv(layers?.Distinct().Order().Select(l => l.ToString()));
 
     // Layer names, plus the words a model or a developer tends to use for them.
+    // Tujuan: Memetakan nama layer atau sinonimnya ke enum MemoryLayer.
+    // Edge case: input kosong atau istilah tidak dikenal mengembalikan false.
     public static bool TryParseLayer(string? text, out MemoryLayer layer)
     {
         layer = default;

@@ -2,6 +2,8 @@ namespace AIThread.Service.CliBackend;
 
 public sealed partial class GeminiCliAdapter
 {
+    // Tujuan: menjalankan prompt melalui Gemini CLI dengan system prompt dan settings workspace sementara.
+    // Proses: meneruskan delta teks dari stream JSON; gambar diberi catatan karena tidak dikirim ke Gemini CLI.
     public async Task<CliRunOutput> RunAsync(string model, CliPrompt prompt, CliCallLimits limits, Func<string, Task>? onDelta,
         CancellationToken cancellationToken = default)
     {

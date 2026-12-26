@@ -44,6 +44,9 @@ public sealed class ChatSession
     // Elsewhere (the thread page answered first; Next is the thread that goes on, when known).
     private sealed record ApprovalAnswer(ApprovalDecision? Decision, bool Leave, bool Elsewhere, Guid? Next = null);
 
+    // Tujuan: menjalankan loop chat interaktif sampai pengguna keluar atau pembatalan terjadi.
+    // Proses: baca perintah/prompt, kelola proyek dan sesi, mulai thread, lalu ikuti status dan approval.
+    // Edge case: perintah slash ditangani lokal; prompt biasa dikirim sebagai thread baru.
     public async Task<int> RunAsync(CancellationToken cancellationToken)
     {
         _renderer.Banner(_project, _api.BaseUrl, ChatSessionKey.Short(_sessionId));
@@ -99,6 +102,8 @@ public sealed class ChatSession
     }
 
     // null: not a chat command (the text is sent as a prompt); false: leave the chat.
+    // Tujuan: menguraikan perintah slash chat dan menjalankan aksi lokal tanpa mengirimnya sebagai prompt.
+    // Edge case: teks yang bukan perintah mengembalikan null agar diproses sebagai prompt; perintah keluar mengembalikan false.
     private async Task<bool?> CommandAsync(string text, CancellationToken cancellationToken)
     {
         var parts = text.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -151,6 +156,8 @@ public sealed class ChatSession
         }
     }
 
+    // Tujuan: memilih proyek aktif berdasarkan argumen atau pilihan interaktif, lalu memperbarui sesi chat.
+    // Edge case: proyek tidak ditemukan tidak mengganti proyek aktif.
     private async Task SwitchProjectAsync(string? wanted, CancellationToken cancellationToken)
     {
         var projects = await _api.GetProjectsAsync(cancellationToken);
@@ -227,6 +234,9 @@ public sealed class ChatSession
     }
 
     // Follows the thread, and the thread that goes on after a permission answer, until one ends without a request.
+    // Tujuan: mengikuti thread dan thread lanjutan setelah approval sampai tidak ada permintaan lagi.
+    // Proses: baca event, render perubahan, polling approval, lalu pindah ke ID thread berikutnya bila tersedia.
+    // Edge case: approval yang dijawab dari halaman web dideteksi dan diikuti tanpa meminta jawaban kedua.
     private async Task RunThreadAsync(Guid threadId, bool restarted, CancellationToken cancellationToken)
     {
         Guid? current = threadId;
@@ -291,6 +301,8 @@ public sealed class ChatSession
     // The choices as a list below the card: ↑/↓ and Enter, or a choice's key (y/a/p/s/n) or number (1-5 as in the chat
     // card) at once. The last entry, Esc or Ctrl+C leave the request waiting. The thread page may answer first: the
     // request disappears and the thread that went on is looked up.
+    // Tujuan: menampilkan pilihan approval dan mengubah input pengguna menjadi keputusan thread.
+    // Edge case: Esc/Ctrl+C membiarkan approval menunggu; approval yang sudah dijawab di tempat lain mengembalikan thread lanjutan.
     private async Task<ApprovalAnswer> AskAsync(Guid threadId, PendingApprovalDto approval, CancellationToken cancellationToken)
     {
         var options = ChatRenderer.ApprovalOptions(approval);

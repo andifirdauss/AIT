@@ -46,6 +46,8 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
     }
 
     // Creates the table when needed. Returns false (and logs) when the database cannot be reached.
+    // Tujuan: Memastikan database short memory dapat dijangkau dan tabelnya tersedia.
+    // Edge case: kegagalan koneksi dicatat lalu false dikembalikan agar store dapat pulih lewat probe berikutnya.
     public async Task<bool> ProbeAsync(CancellationToken cancellationToken = default)
     {
         Interlocked.Exchange(ref _lastProbeTicks, DateTime.UtcNow.Ticks);
@@ -66,6 +68,8 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
         return _connected;
     }
 
+    // Tujuan: Menyimpan record short memory melalui context yang dikelola store.
+    // Proses: operasi dibungkus RunAsync agar koneksi dan kegagalan store ditangani konsisten.
     public Task SaveAsync(ShortMemoryRecord record) => RunAsync(async db =>
     {
         var row = await db.ShortMemories.FirstOrDefaultAsync(r => r.Id == record.Id);
@@ -124,19 +128,27 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
         row.RelabelAttempts = record.RelabelAttempts;
     }
 
+    // Tujuan: Mengambil satu record short memory berdasarkan ID.
+    // Edge case: ID yang tidak ditemukan menghasilkan null.
     public Task<ShortMemoryRecord?> GetAsync(Guid id) => RunAsync(async db =>
     {
         var row = await db.ShortMemories.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id);
         return row is null ? null : ToRecord(row);
     });
 
+    // Tujuan: Mengambil seluruh short memory terbaru lebih dulu.
+    // Edge case: hasil kosong tetap berupa daftar read-only kosong.
     public Task<IReadOnlyList<ShortMemoryRecord>> GetAllAsync() => RunAsync<IReadOnlyList<ShortMemoryRecord>>(async db =>
         (await db.ShortMemories.AsNoTracking().OrderByDescending(r => r.CreatedAt).ToListAsync()).Select(ToRecord).ToList());
 
+    // Tujuan: Mengambil record yang dibuat sebelum atau tepat pada cutoff untuk proses konsolidasi.
+    // Edge case: cutoff diperlakukan sebagai batas inklusif.
     public Task<IReadOnlyList<ShortMemoryRecord>> GetCreatedBeforeAsync(DateTime cutoffUtc) => RunAsync<IReadOnlyList<ShortMemoryRecord>>(async db =>
         (await db.ShortMemories.AsNoTracking().Where(r => r.CreatedAt <= cutoffUtc).OrderByDescending(r => r.CreatedAt).ToListAsync())
             .Select(ToRecord).ToList());
 
+    // Tujuan: Menghapus short memory berdasarkan ID.
+    // Edge case: ID yang tidak ada menghasilkan false.
     public Task<bool> DeleteAsync(Guid id) => RunAsync(async db =>
         await db.ShortMemories.Where(r => r.Id == id).ExecuteDeleteAsync() > 0);
 

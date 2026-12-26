@@ -23,11 +23,15 @@ public class AnthropicProxyController(
 {
     [HttpPost("v1/messages")]
     [HttpPost("v1/v1/messages")]
+    // Tujuan: meneruskan permintaan Anthropic Messages ke handler bersama agar format orkestrasi dan passthrough konsisten.
     public Task Messages(CancellationToken cancellationToken) =>
         handler.HandleAsync(HttpContext, new ProxyCall(ClientProtocol.AnthropicMessages), cancellationToken);
 
     [HttpPost("v1/messages/count_tokens")]
     [HttpPost("v1/v1/messages/count_tokens")]
+    // Tujuan: menghitung token input secara kasar untuk kompatibilitas klien Anthropic.
+    // Proses: gunakan endpoint router bila model bukan CLI; model CLI memakai estimasi panjang JSON.
+    // Edge case: body tidak valid atau model CLI tetap mendapat estimasi minimum satu token.
     public async Task CountTokens(CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
@@ -68,6 +72,8 @@ public class AnthropicProxyController(
 
     // One list serves Anthropic (`data`, `has_more`, `first_id`), OpenAI (`object`, `owned_by`) and clients that read either.
     [HttpGet("v1/models")]
+    // Tujuan: menyajikan daftar model dalam bentuk yang dapat dibaca klien Anthropic maupun OpenAI.
+    // Edge case: kegagalan mengambil daftar model menghasilkan daftar kosong, bukan kegagalan endpoint.
     public async Task<IActionResult> Models(CancellationToken cancellationToken)
     {
         var models = await ListModelsAsync(cancellationToken);
