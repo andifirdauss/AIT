@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, threadRow, bindRowLinks, stream, debounce, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, stream, debounce, pager } = window.AIThread;
   const projectId = window.projectId;
   const el = id => document.getElementById(id);
   const sessionPager = pager('sessionPager', rows => {
@@ -9,11 +9,9 @@
       : t('<tr><td colspan="3" class="text-secondary">Belum ada sesi CLI.</td></tr>', '<tr><td colspan="3" class="text-secondary">No CLI session yet.</td></tr>');
   });
 
-  const threadPager = pager('threadPager', rows => {
-    el('threadRows').innerHTML = rows.length
-      ? rows.map(threadRow).join('')
-      : t('<tr><td colspan="9" class="empty-state">Belum ada thread.</td></tr>', '<tr><td colspan="9" class="empty-state">No thread yet.</td></tr>');
-  });
+  const loadThreads = initThreadList(async search => ({
+    rows: await api.get(`/api/threads?take=${search ? 100 : 50}&projectId=${projectId}${search ? `&search=${encodeURIComponent(search)}` : ''}`)
+  }), t('Belum ada thread untuk proyek ini.', 'No threads for this project yet.'));
 
   async function loadDetail() {
     try {
@@ -64,18 +62,6 @@
       toast(error.message, 'error');
     }
   });
-
-  // A new search starts at page 1; a live refresh keeps the page.
-  let lastSearch = '';
-  async function loadThreads() {
-    try {
-      const search = el('threadSearch').value.trim();
-      threadPager.set(await api.get(`/api/threads?take=${search ? 100 : 50}&projectId=${projectId}${search ? `&search=${encodeURIComponent(search)}` : ''}`), search !== lastSearch);
-      lastSearch = search;
-    } catch (error) {
-      el('threadRows').innerHTML = `<tr><td colspan="9" class="empty-state text-danger">${escapeHtml(error.message)}</td></tr>`;
-    }
-  }
 
   // --- Modules, code map and merges: the first layer of memory labels ---
 
@@ -309,8 +295,6 @@
     loadMerges();
   }
 
-  bindRowLinks(el('threadRows'));
-  el('threadSearch').addEventListener('input', debounce(loadThreads, 300));
   loadDetail();
   loadThreads();
   refreshCatalog();

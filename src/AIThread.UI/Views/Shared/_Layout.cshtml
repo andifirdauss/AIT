@@ -28,13 +28,13 @@
 <body>
     <div class="app-shell">
         <aside class="app-sidebar">
-            <a class="app-brand" asp-controller="Home" asp-action="Index">
-                <img class="app-brand-mark" src="~/img/aithread.svg" alt="" width="30" height="30" />
-                <span>AIT</span>
-            </a>
-            <a id="npmUpdate" class="app-update d-none" href="https://www.npmjs.com/package/aithread" target="_blank" rel="noopener" data-version="@appVersion">
-                @Html.Raw(Lang.T("<span class=\"app-update-dot\"></span> <span class=\"app-update-text\">Update tersedia</span>", "<span class=\"app-update-dot\"></span> <span class=\"app-update-text\">Update available</span>"))
-            </a>
+            <div class="app-sidebar-header">
+                <a class="app-brand" asp-controller="Home" asp-action="Index">
+                    <img class="app-brand-mark" src="~/img/aithread.svg" alt="" width="30" height="30" />
+                    <span>AIT</span>
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-secondary btn-sidebar app-menu-toggle" id="appMenuToggle" aria-controls="appMenuPanel">@Lang.T("Menu", "Menu")</button>
+            </div>
             @* Icons are one stroke SVG sprite so they share size and weight in every font (the old Unicode glyphs did not). *@
             <svg class="d-none" aria-hidden="true">
                 <symbol id="nav-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></symbol>
@@ -49,8 +49,14 @@
                 <symbol id="nav-guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.4M12 17h.01" /></symbol>
                 <symbol id="nav-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 12h7M9 16h7M9 8h2" /></symbol>
                 <symbol id="nav-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></symbol>
+                <symbol id="icon-delegation" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5" /><path d="M6 10v4a3 3 0 0 0 3 3h4m-2.5-2.5L13 17l-2.5 2.5" /><rect x="15.5" y="14" width="5.5" height="6" rx="1.5" /></symbol>
+                <symbol id="icon-approval" viewBox="0 0 24 24"><path d="M5 5.5h14l2 5.5-2 5.5h-7L8 20v-3.5H5L3 11zM8.5 11l2.5 2.5 4.5-4.5" /></symbol>
             </svg>
-            <nav class="app-nav">
+            <div class="app-menu-panel" id="appMenuPanel">
+                <a id="npmUpdate" class="app-update d-none" href="https://www.npmjs.com/package/aithread" target="_blank" rel="noopener" data-version="@appVersion">
+                    @Html.Raw(Lang.T("<span class=\"app-update-dot\"></span> <span class=\"app-update-text\">Update tersedia</span>", "<span class=\"app-update-dot\"></span> <span class=\"app-update-text\">Update available</span>"))
+                </a>
+            <nav class="app-nav" aria-label="@Lang.T("Navigasi utama", "Main navigation")">
                 <div class="app-nav-section">@Lang.T("Ruang kerja", "Workspace")</div>
                 <a class="app-nav-link @Active("Home") @Active("Thread")" asp-controller="Home" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-dashboard" /></svg>@Lang.T("Dasbor", "Dashboard")</a>
                 <a class="app-nav-link @Active("Project")" asp-controller="Project" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-project" /></svg>@Lang.T("Proyek", "Project")</a>
@@ -99,9 +105,10 @@
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary btn-sidebar w-100 mt-2" id="themeToggle">@Lang.T("Ganti tema", "Switch theme")</button>
                 <select class="form-select form-select-sm btn-sidebar w-100 mt-2" id="languageSelect" aria-label="Bahasa / Language" title="Bahasa AIT: UI, output ke CLI, log / AIT language: UI, CLI output, logs">
-                    <option value="id">🌐 Bahasa Indonesia</option>
-                    <option value="en">🌐 English</option>
+                    <option value="id">Bahasa Indonesia</option>
+                    <option value="en">English</option>
                 </select>
+            </div>
             </div>
         </aside>
         <main class="app-main" role="main">

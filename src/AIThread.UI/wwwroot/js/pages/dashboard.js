@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, threadRow, bindRowLinks, debounce, stream, renderRouterPill, routerKeyState, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, debounce, stream, renderRouterPill, routerKeyState } = window.AIThread;
 
   const levelOrder = { Debug: 0, Info: 1, Success: 2, Warning: 3, Error: 4 };
   const maxLogLines = 300;
@@ -77,25 +77,34 @@
     }
   }
 
-  const threadPager = pager('threadPager', rows => {
-    el('threadRows').innerHTML = rows.length
-      ? rows.map(threadRow).join('')
-      : t('<tr><td colspan="9" class="empty-state">Belum ada thread. Arahkan CLI Anda ke AIT lewat menu CLI, lalu beri perintah dari folder project.</td></tr>', '<tr><td colspan="9" class="empty-state">No thread yet. Point your CLI to AIT from the CLI menu, then give it a command from a project folder.</td></tr>');
-  });
-
-  // A new search starts at page 1; a live refresh keeps the page.
-  let lastSearch = '';
-  async function loadThreads() {
-    try {
-      const search = el('threadSearch').value.trim();
-      // A search looks through more threads than the latest 25.
-      threadPager.set(await api.get(search ? `/api/threads?take=100&search=${encodeURIComponent(search)}` : '/api/threads?take=25'), search !== lastSearch);
-      lastSearch = search;
-    } catch (error) {
-      threadPager.set([]);
-      el('threadRows').innerHTML = `<tr><td colspan="9" class="empty-state text-danger">${escapeHtml(error.message)}</td></tr>`;
-    }
+  const fixtureMode = el('threadFixtureMode');
+  const fixtureRows = fixtureMode ? JSON.parse(el('threadFixtureRows').textContent) : null;
+  if (fixtureMode) {
+    const mode = new URLSearchParams(location.search).get('threadData');
+    if ([...fixtureMode.options].some(option => option.value === mode)) fixtureMode.value = mode;
+    fixtureMode.addEventListener('change', () => {
+      const url = new URL(location.href);
+      if (fixtureMode.value === 'live') url.searchParams.delete('threadData');
+      else url.searchParams.set('threadData', fixtureMode.value);
+      history.replaceState(null, '', url);
+      loadThreads(true);
+    });
   }
+
+  const loadThreads = initThreadList(async search => {
+    if (fixtureMode && fixtureMode.value !== 'live') {
+      const limit = { worst: 25, empty: 0, one: 1, many: 100 }[fixtureMode.value];
+      const rows = fixtureRows.slice(0, limit);
+      const query = search.toLowerCase();
+      return {
+        live: false,
+        rows: query ? rows.filter(({ id, projectName, prompt }) => id.startsWith(query)
+          || projectName?.toLowerCase().includes(query) || prompt.toLowerCase().includes(query)) : rows
+      };
+    }
+    return { rows: await api.get(search ? `/api/threads?take=100&search=${encodeURIComponent(search)}` : '/api/threads?take=25') };
+  }, t('Belum ada thread. Hubungkan CLI melalui menu CLI, lalu jalankan perintah dari folder proyek.',
+    'No threads yet. Connect your CLI from the CLI menu, then run a command from the project folder.'));
 
   async function loadProjects() {
     try {
@@ -159,8 +168,6 @@
   const refreshThreads = debounce(loadThreads, 400);
   const refreshSummary = debounce(loadSummary, 800);
 
-  bindRowLinks(el('threadRows'));
-  el('threadSearch').addEventListener('input', debounce(loadThreads, 300));
   el('btnRun').addEventListener('click', runThread);
   el('logLevel').addEventListener('change', loadLogs);
   // Red window button: empty the view; new entries keep arriving.
@@ -169,7 +176,7 @@
   });
   el('btnPauseLog').addEventListener('click', event => {
     logPaused = !logPaused;
-    event.target.textContent = logPaused ? t('Lanjut', 'Continue') : (isEn ? 'Paused' : 'Jeda');
+    event.target.textContent = logPaused ? t('Lanjutkan', 'Resume') : t('Jeda', 'Pause');
   });
   el('btnStartRouter').addEventListener('click', startRouter);
   el('btnRefreshRouter').addEventListener('click', async () => {

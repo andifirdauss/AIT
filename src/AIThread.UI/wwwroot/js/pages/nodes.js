@@ -147,20 +147,22 @@
   }
 
   // Planner: the tools it hands to tools nodes. Tools node: the planners that use it.
+  const delegationIcon = '<svg class="app-icon" aria-hidden="true"><use href="#icon-delegation"></use></svg>';
+
   function delegationBadge(n) {
     if (n.toolDelegations?.length) {
       const detail = n.toolDelegations
         .map(d => `${d.tool} → ${d.toolsNodeName}${d.toolsNodeActive ? '' : t(' (nonaktif: dijalankan planner)', ' (off: run by the planner)')}`)
         .join('\n');
-      return ` · <span title="${escapeHtml(detail)}">🛰 ${n.toolDelegations.length} tool</span>`;
+      return ` · <span title="${escapeHtml(detail)}">${delegationIcon} ${t(`${n.toolDelegations.length} tool didelegasikan`, `${n.toolDelegations.length} delegated ${n.toolDelegations.length === 1 ? 'tool' : 'tools'}`)}</span>`;
     }
     if (n.role !== 'ToolsNode') return '';
     const users = [...nodes.values()]
       .map(p => ({ name: p.name, tools: (p.toolDelegations || []).filter(d => d.toolsNodeId === n.id).map(d => d.tool) }))
       .filter(p => p.tools.length);
-    if (!users.length) return t(' · <span title="Belum ada planner yang mendelegasikan tool ke node ini (Edit node Planner).">🛰 belum dipakai</span>', ' · <span title="No planner delegates tools to this node yet (edit the Planner node).">🛰 not used yet</span>');
+    if (!users.length) return ` · <span title="${t('Belum ada planner yang mendelegasikan tool ke node ini (Edit node Planner).', 'No planner delegates tools to this node yet (edit the Planner node).')}">${delegationIcon} ${t('Belum dipakai', 'Not used yet')}</span>`;
     const detail = users.map(p => `${p.name}: ${p.tools.join(', ')}`).join('\n');
-    return ` · <span title="${escapeHtml(detail)}">🛰 ${users.length} planner</span>`;
+    return ` · <span title="${escapeHtml(detail)}">${delegationIcon} ${t(`${users.length} planner`, `${users.length} ${users.length === 1 ? 'planner' : 'planners'}`)}</span>`;
   }
 
   function nodeCardHead(n) {

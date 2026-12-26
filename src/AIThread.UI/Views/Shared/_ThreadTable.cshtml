@@ -1,0 +1,18 @@
+<div class="thread-list">
+    <table class="table table-hover align-middle mb-0 table-clickable thread-table" id="threadTable" aria-labelledby="threadTableTitle" hidden>
+        <thead>
+            <tr>
+                <th scope="col">Thread</th>
+                <th scope="col" class="thread-status">Status</th>
+                <th scope="col" class="thread-time">@Lang.T("Waktu", "Time")</th>
+                <th scope="col" class="thread-count">@Lang.T("Tugas", "Tasks")</th>
+                <th scope="col" class="thread-duration">@Lang.T("Durasi", "Duration")</th>
+                <th scope="col" class="thread-speedup">@Lang.T("Percepatan", "Speedup")</th>
+                <th scope="col" class="thread-tokens">Token</th>
+            </tr>
+        </thead>
+        <tbody id="threadRows"></tbody>
+    </table>
+    <p class="empty-state mb-0" id="threadMessage" role="status">@Lang.T("Memuat…", "Loading…")</p>
+</div>
+<div class="card-footer d-flex flex-wrap gap-2 justify-content-between align-items-center small d-none" id="threadPager"></div>

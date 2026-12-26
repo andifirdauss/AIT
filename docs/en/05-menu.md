@@ -48,11 +48,14 @@ menu in the sidebar's *Help* group (continues from the last step seen) or *Illus
 **Statistics**: threads today (and in total), running threads, the success rate of the last 100 threads, the average
 parallel speedup, tokens today (planner + executor + wrapper), the number of projects and memories.
 
-**Latest threads**: the last 25 threads — thread ID (the first 8 characters, the same as `thread …` in the CLI answer;
-the full ID in the tooltip), time & source (*CLI*, *Dashboard*, *Telegram*), project, prompt, status, succeeded/total
-tasks, duration, speedup, tokens. The search box at the top right looks for a thread ID (whole or its start), prompt or
-project name across all threads (at most 100 results). Click a row for the detail. The thread table in Project → Detail
-has the same column and search box.
+**Latest threads**: the last 25 threads. The short ID, project, prompt preview, and status stay visible on narrow screens.
+Open details from the ID link (Tab then Enter) or click the row. Time and source move beneath the preview on narrow
+screens; metrics such as speedup and total tokens remain available under **Time & tokens** in thread details. Search
+matches IDs (full or prefix), prompts, and project names across all threads (up to 100 results). Project → Detail uses
+the same table.
+
+On narrow screens, select **Menu** next to the AIT logo for navigation, theme, and language. Press Esc to close the
+menu and return focus to the **Menu** button.
 
 **Live log**: newest entries at the top. A level filter (*Info+* default, *All (debug)*, *Warning+*, *Error*) and a
 *Pause* button. The debug log holds planner tool calls and passthrough requests.

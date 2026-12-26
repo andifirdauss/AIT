@@ -48,11 +48,13 @@ grup *Bantuan* sidebar (melanjutkan dari langkah terakhir yang dilihat) atau *Pa
 **Statistik**: thread hari ini (dan total), thread yang sedang berjalan, success rate 100 thread terakhir,
 rata-rata speedup paralel, token hari ini (planner + executor + wrapper), jumlah project dan memory.
 
-**Thread terbaru**: 25 thread terakhir — thread ID (8 karakter pertama, sama dengan `thread …` di jawaban CLI; ID
-lengkap di tooltip), waktu & sumber (*CLI*, *Dasbor*, *Telegram*), project, prompt, status, tugas berhasil/total,
-durasi, speedup, token. Kotak cari di kanan atas mencari thread ID (lengkap atau awalannya), prompt, atau nama project
-di semua thread (maks 100 hasil). Klik baris untuk detail. Tabel thread di Project → Detail punya kolom dan kotak cari
-yang sama.
+**Thread terbaru**: 25 thread terakhir. ID singkat, proyek, cuplikan prompt, dan status tetap terlihat pada layar sempit.
+Buka detail lewat tautan ID (Tab lalu Enter) atau klik baris. Waktu dan sumber pindah ke bawah cuplikan pada layar sempit;
+metrik seperti speedup dan total token tetap tersedia di **Waktu & token** pada detail thread. Pencarian mencakup ID
+(lengkap atau awalan), prompt, dan nama proyek di semua thread (maks. 100 hasil). Project → Detail memakai tabel yang sama.
+
+Pada layar sempit, buka **Menu** di sebelah logo AIT untuk membuka navigasi, tema, dan pilihan bahasa. Tekan Esc
+untuk menutup menu dan mengembalikan fokus ke tombol **Menu**.
 
 **Log langsung**: log terbaru di atas. Filter level (*Info+* default, *Semua (debug)*, *Warning+*, *Error*) dan
 tombol *Jeda*. Log debug berisi panggilan tool planner dan request passthrough.

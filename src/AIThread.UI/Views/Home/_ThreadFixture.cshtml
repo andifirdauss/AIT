@@ -1,0 +1,47 @@
+@using AIThread.Common.DTOs
+@using AIThread.Common.Enums
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@{
+    var now = DateTime.UtcNow;
+    ThreadSummaryDto Sample(int number, string? project, string prompt, ThreadStatus status,
+        int tokens = 0, int tasks = 0, int succeeded = 0, int failed = 0, long? elapsed = null) => new(
+        Guid.Parse($"{number:x8}-b321-4a11-8ccd-9c0000000001"), null, project,
+        number % 3 == 0 ? ThreadSource.Telegram : number % 2 == 0 ? ThreadSource.Dashboard : ThreadSource.ClaudeCode,
+        null, prompt, status, null, tasks, succeeded, failed, elapsed, elapsed / 2, elapsed, tokens,
+        now.AddMinutes(-number), elapsed.HasValue ? now : null);
+
+    const string name = "Modernisasi Arsitektur Layanan Pengadaan dan Rekonsiliasi Keuangan untuk Kantor Cabang Asia Pasifik — Integrasi Data Setelmen, Penelusuran Audit, Sinkronisasi Inventaris dan Pelaporan Operasional";
+    const string longPrompt = "Perbarui tests/integration/reporting/reconciliation/snapshots/QuarterlyRevenueRecognitionReconciliationAcrossInternationalSubsidiaries.contract.snapshot.json supaya kasus pembulatan dan zona waktu diuji. Sertakan hasil verifikasi transaksi lintas hari serta perubahan log sebelum rilis. Konfirmasi yurisdiksi, mata uang, tanggal efektif, daftar cabang, dan jadwal pencatatan untuk tiap zona waktu terdampak.";
+    var rows = new List<ThreadSummaryDto>
+    {
+        Sample(1, "Q", "Perbaiki label waktu.", ThreadStatus.Pending),
+        Sample(2, (name + " Harian Cabang dan Keuangan")[..200], longPrompt[..400], ThreadStatus.AwaitingInput, 1_234_567, 12, 8, 1),
+        Sample(3, "東京・Opérations — Đối soát 👩🏽‍💻", "Rimuovi il duplicato. Tinjau markup literal <b>rekonsiliasi</b> serta label العربية.", ThreadStatus.RolledBack, 8_924, 4, 3, 1, 4_235_000),
+        Sample(4, null, "Cek job tanpa proyek terdaftar.", ThreadStatus.Failed, 1284, 1, 0, 1, 350),
+        Sample(5, "payments-service", "Periksa laporan setelmen untuk tanggal 31 Desember.", ThreadStatus.Executing, 998, 5, 2),
+        Sample(6, "payments-service", "Uji perhitungan pajak regional setelah pembulatan.", ThreadStatus.Completed, 15_872, 6, 6, 0, 44_250),
+        Sample(7, "regional-payment-reconciliation-audit-for-international-subsidiaries", "Bandingkan ekspor dengan laporan sumber.", ThreadStatus.Verifying)
+    };
+    var statuses = Enum.GetValues<ThreadStatus>();
+    for (var i = rows.Count + 1; i <= 100; i++)
+    {
+        rows.Add(Sample(i, i % 2 == 0 ? "payments-service" : "audit-export",
+            $"Verifikasi hasil rekonsiliasi untuk batch {i:00} sebelum rilis.", statuses[(i - 1) % statuses.Length], 920 + i * 873));
+    }
+    var json = JsonSerializer.Serialize(rows, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    });
+}
+<div class="thread-fixture">
+    <label for="threadFixtureMode" class="small fw-semibold">@Lang.T("Data thread (Development)", "Thread data (Development)")</label>
+    <select id="threadFixtureMode" class="form-select form-select-sm w-auto">
+        <option value="live">@Lang.T("Data asli", "Live data")</option>
+        <option value="worst">@Lang.T("Kasus ekstrem", "Worst case")</option>
+        <option value="empty">@Lang.T("Kosong", "Empty")</option>
+        <option value="one">@Lang.T("Satu thread", "One thread")</option>
+        <option value="many">@Lang.T("100 thread", "100 threads")</option>
+    </select>
+    <script type="application/json" id="threadFixtureRows">@Html.Raw(json)</script>
+</div>

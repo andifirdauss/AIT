@@ -417,20 +417,80 @@
     }).join('\n');
   }
 
-  function threadRow(t) {
-    const tasks = t.taskCount ? `${t.tasksSucceeded}/${t.taskCount}${t.tasksFailed ? ` <span class="text-danger">(${t.tasksFailed}✕)</span>` : ''}` : '–';
-    // The short id is the one the CLI shows after each answer (thread `1a2b3c4d`); the full id is in the tooltip.
-    return `<tr data-href="/Thread/Detail/${t.id}">
-      <td class="mono small text-nowrap" title="${escapeHtml(t.id)}">${escapeHtml(t.id.replace(/-/g, '').substring(0, 8))}</td>
-      <td class="text-nowrap"><div>${fmt.dateTime(t.createdAt)}</div><div class="small text-secondary">${sourceLabel(t.source)}</div></td>
-      <td class="text-nowrap">${escapeHtml(t.projectName || '–')}</td>
-      <td><div class="text-truncate-2" title="${escapeHtml(t.prompt)}">${escapeHtml(t.prompt)}</div></td>
-      <td>${statusBadge(t.status)}</td>
-      <td class="text-nowrap">${tasks}</td>
-      <td class="text-nowrap">${fmt.ms(t.totalMs)}</td>
-      <td class="text-nowrap">${fmt.speedup(t.executionSumMs, t.executionWallMs)}</td>
-      <td class="text-nowrap">${fmt.number(t.totalTokens)}</td>
+  function threadRow(row, live) {
+    const tasks = row.taskCount ? `${row.tasksSucceeded}/${row.taskCount}${row.tasksFailed ? ` <span class="text-danger">(${row.tasksFailed}✕)</span>` : ''}` : '–';
+    const id = escapeHtml(row.id);
+    const shortId = escapeHtml(row.id.replace(/-/g, '').slice(0, 8));
+    const href = `/Thread/Detail/${encodeURIComponent(row.id)}`;
+    const identity = live
+      ? `<a class="thread-id mono" href="${href}" title="${id}">${shortId}</a>`
+      : `<span class="thread-id mono" title="${id}">${shortId}</span>`;
+    const project = escapeHtml(row.projectName || '–');
+    const prompt = escapeHtml(row.prompt);
+    const date = fmt.dateTime(row.createdAt);
+    const source = escapeHtml(sourceLabel(row.source));
+    return `<tr${live ? ` data-href="${href}"` : ''}>
+      <td>
+        <div class="thread-identity">${identity}<span class="thread-project text-secondary" dir="auto" title="${project}">${project}</span></div>
+        <div class="text-truncate-2 thread-prompt" dir="auto" title="${prompt}">${prompt}</div>
+        <div class="thread-compact-time small text-secondary">${date} · ${source}</div>
+      </td>
+      <td class="thread-status">${statusBadge(row.status)}</td>
+      <td class="thread-time">${date}<div class="small text-secondary">${source}</div></td>
+      <td class="thread-count">${tasks}</td>
+      <td class="thread-duration">${fmt.ms(row.totalMs)}</td>
+      <td class="thread-speedup">${fmt.speedup(row.executionSumMs, row.executionWallMs)}</td>
+      <td class="thread-tokens">${fmt.number(row.totalTokens)}</td>
     </tr>`;
+  }
+
+  function initThreadList(load, emptyMessage) {
+    const table = document.getElementById('threadTable');
+    const tbody = document.getElementById('threadRows');
+    const message = document.getElementById('threadMessage');
+    const input = document.getElementById('threadSearch');
+    let request = 0;
+    let lastSearch = '';
+    let live = true;
+    let error = null;
+
+    const pages = pager('threadPager', rows => {
+      const focusedHref = tbody.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+      tbody.innerHTML = rows.map(row => threadRow(row, live)).join('');
+      table.hidden = rows.length === 0;
+      message.hidden = !table.hidden;
+      message.classList.toggle('text-danger', error !== null);
+      if (table.hidden) message.textContent = error ?? (lastSearch
+        ? t('Tidak ada thread yang cocok dengan pencarian.', 'No threads match your search.')
+        : emptyMessage);
+      if (focusedHref) {
+        const link = [...tbody.querySelectorAll('.thread-id[href]')].find(a => a.getAttribute('href') === focusedHref);
+        (link || input).focus({ preventScroll: !!link });
+      }
+    });
+
+    async function refresh(reset = false) {
+      const seq = ++request;
+      const search = input.value.trim();
+      try {
+        const result = await load(search);
+        if (seq !== request || search !== input.value.trim()) return;
+        live = result.live !== false;
+        error = null;
+        const resetPage = reset || search !== lastSearch;
+        lastSearch = search;
+        pages.set(result.rows, resetPage);
+      } catch (failure) {
+        if (seq !== request || search !== input.value.trim()) return;
+        lastSearch = search;
+        error = failure.message;
+        pages.set([]);
+      }
+    }
+
+    bindRowLinks(tbody);
+    input.addEventListener('input', debounce(() => refresh(), 300));
+    return refresh;
   }
 
   function bindRowLinks(tbody) {
@@ -779,6 +839,19 @@
     modal.show();
   }
 
+  function initMobileMenu() {
+    const toggle = document.getElementById('appMenuToggle');
+    const sidebar = toggle.closest('.app-sidebar');
+    const setOpen = open => toggle.setAttribute('aria-expanded', String(open));
+    setOpen(false);
+    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+    sidebar.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !toggle.getClientRects().length || toggle.getAttribute('aria-expanded') !== 'true') return;
+      setOpen(false);
+      toggle.focus();
+    });
+  }
+
   // Menus whose page has sections (Memori, Pengaturan, Log & diagnostik): the parent only folds/unfolds its submenu,
   // and each submenu link opens one section (the page's hidden tab). Folding or unfolding the other menus by hand is
   // remembered per menu on this browser.
@@ -826,6 +899,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     initWindows();
+    initMobileMenu();
     initNavGroups();
     initThemeToggle();
     initLanguageSelect();
@@ -842,5 +916,5 @@
     setInterval(refreshRouterPill, 20000);
   });
 
-  window.AIThread = { lang, isEn, locale, t, api, toast, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, threadRow, bindRowLinks, renderRouterPill, routerKeyState, pager, renderSetupStatus, securityStatusText };
+  window.AIThread = { lang, isEn, locale, t, api, toast, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, initThreadList, bindRowLinks, renderRouterPill, routerKeyState, pager, renderSetupStatus, securityStatusText };
 })();

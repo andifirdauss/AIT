@@ -125,6 +125,7 @@
       ['Wrapping', fmt.ms(detail.wrappingMs)],
       ['Total', fmt.ms(s.totalMs)],
       [t('Percobaan ulang', 'Retries'), detail.retryCount ? `${fmt.number(detail.retryCount)}×` : '–'],
+      [t('Total token', 'Total tokens'), fmt.number(s.totalTokens)],
       [(isEn ? 'Planner tokens' : 'Token planner'), plannerTokens()],
       [(isEn ? 'Tools node tokens' : 'Token tools node'), detail.toolsNodeTokens ? fmt.number(detail.toolsNodeTokens) : '–'],
       [(isEn ? 'Executor tokens' : 'Token executor'), fmt.number(detail.executorTokens)],
