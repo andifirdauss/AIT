@@ -243,6 +243,18 @@ public sealed class RecordingMemoryService : IMemoryService
 
     public Task WaitForSaveAsync(TimeSpan timeout) => _firstSave.Task.WaitAsync(timeout);
 
+    private readonly ConcurrentDictionary<Guid, IReadOnlyList<SaveMemoryRequest>> _lessons = new();
+    public IReadOnlyList<SaveMemoryRequest> Lessons(Guid threadId) => _lessons.GetValueOrDefault(threadId) ?? [];
+
+    public Task<int> SaveLessonsAsync(Guid threadId, string projectKey, IReadOnlyList<SaveMemoryRequest> lessons, CancellationToken cancellationToken) =>
+        Task.FromResult(_lessons.TryAdd(threadId, lessons) ? lessons.Count : 0);
+
+    public Task ForgetLessonsAsync(Guid threadId, CancellationToken cancellationToken)
+    {
+        _lessons.TryRemove(threadId, out _);
+        return Task.CompletedTask;
+    }
+
     public Task<MemoryItemDto> AddShortAsync(SaveMemoryRequest request, Guid? sourceThreadId = null, CancellationToken cancellationToken = default)
     {
         _saved.Enqueue((request, sourceThreadId));
@@ -251,6 +263,9 @@ public sealed class RecordingMemoryService : IMemoryService
             $"{request.Module} · {request.Kind}", request.Description, sourceThreadId, DateTime.UtcNow, null, 0, Module: request.Module,
             Kind: request.Kind, Keywords: request.Keywords, Labeled: true));
     }
+
+    public Task<IReadOnlyList<MemoryItemDto>> GetLessonsAsync(MemorySearch search, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<MemoryItemDto>>([]);
 
     public Task<IReadOnlyList<MemoryIndexEntry>> GetIndexAsync(Guid? projectId, string? query, int take, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<MemoryIndexEntry>>([]);

@@ -50,6 +50,24 @@ public class NodeFallbackTests
     }
 
     [Fact]
+    public async Task An_available_executor_takes_precedence_over_a_paused_high_priority_model()
+    {
+        await using var harness = await CreateAsync(addNodes: false);
+        await harness.AddNodeAsync(NodeRole.Planner, "planner");
+        await harness.AddNodeAsync(NodeRole.Executor, "limited", priority: 1);
+        await harness.AddNodeAsync(NodeRole.Executor, "available", priority: 100);
+        await Assert.ThrowsAsync<NineRouterException>(() => harness.Service<IModelHealth>().ExecuteAsync("limited", false,
+            () => throw new NineRouterException("limited", 429), default));
+        harness.Router.On(ScriptedAgent.Planner, harness.Router.SubmitPlan(new ThreadPlan
+        {
+            Summary = "Greeting", Tasks = [Step("T1", GreeterFile, "Return Halo")]
+        })).OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Changed"));
+        var (result, _) = await harness.RunAsync("Change the greeting");
+        Assert.Equal(ThreadStatus.Completed, result.Status);
+        Assert.Equal("available", Assert.Single(harness.Router.Calls, c => c.Model is "limited" or "available").Model);
+    }
+
+    [Fact]
     public async Task Executor_hands_its_task_to_an_inactive_backup_node()
     {
         await using var harness = await CreateAsync(addNodes: false);

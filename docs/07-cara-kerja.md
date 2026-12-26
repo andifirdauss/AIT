@@ -72,6 +72,23 @@ Bila pengecekan gagal (mis. database mati), prompt juga diteruskan tanpa orkestr
 
 ## 3. Planner
 
+### Analisis dampak sebelum perubahan
+
+- **Laporan saja:** `Analisis dampak perubahan CalculateBonus di src/Payroll.cs tanpa edit`. AIT menyimpan jawaban
+  di thread tanpa memanggil model, memulihkan atau menjalankan test, mengubah file, maupun mengirim dugaan ke wiki.
+- **Analisis lalu ubah:** `Analisis dampak src/Payroll.cs lalu ubah pembulatan bonus`. Untuk permintaan berisiko
+  tinggi (misalnya penggajian, penghapusan data, hak akses, perubahan kontrak API, atau lintas modul), AIT juga
+  melakukan analisis otomatis. Perubahan tampilan sederhana biasanya tidak memicunya. Deteksi berdasarkan istilah
+  prompt dan modul, bukan jaminan semua risiko ditemukan.
+- Laporan muncul di progres dan log thread sebelum perubahan. Planner mendapatkannya sebelum bisa mengirim batch
+  pertama. Contoh: periksa apakah aturan bonus boleh menghitung ulang periode tertutup. Analisis bukan persetujuan
+  eksekusi dan tidak menggantikan pemeriksaan atau izin.
+- AIT mencari kandidat file, fungsi dan modul, pemanggil hingga dua tingkat, serta nomor test aktif yang terkait.
+  Panggilan tercatat dibedakan dari kandidat referensi lokal (C#/JS/TS). Pindai dan jumlah hasil dibatasi;
+  panggilan dinamis atau relasi yang belum dipindai bisa terlewat. Bila target belum jelas, sebutkan path dan nama fungsi.
+
+### Isi brief
+
 Planner menerima **brief**, disusun dari bagian paling stabil ke yang paling spesifik (agar prompt cache provider
 bisa dipakai ulang antar langkah dan antar thread, dan permintaan berada setelah semua bahan yang dirujuknya):
 
@@ -252,6 +269,12 @@ Batasan:
 - Sesi dikenali dari id sesi klien (Claude Code, Codex, Telegram, …); klien yang tidak mengirim id sesi, dan prompt
   dari Dasbor, tidak pernah ditanya. Prompt di project lain dalam sesi yang sama menutup pertanyaan yang tertunda.
 - Matikan lewat Pengaturan → *Planner boleh bertanya* bila Anda ingin planner selalu memutuskan sendiri.
+
+### Aktivitas tim
+
+**Proyek → Detail** menampilkan pekerjaan AIT yang aktif. Lintas mesin perlu project key dan long memory bersama yang sama. AIT membagikan ID thread, developer, branch, path relatif, perkiraan fungsi dan waktu kedaluwarsa, bukan prompt atau isi kode. Entri diperbarui tiap 30 detik, kedaluwarsa setelah dua menit dan dilepas saat jeda atau selesai. Ini peringatan, bukan kunci. Edit langsung lewat IDE tidak terpantau.
+
+Sebelum tugas dikirim, file yang sama (termasuk tujuan pemindahan) dapat menjeda rencana. Jawab di halaman thread, chat atau `aithread thread approve <id> <pilihan>`: 1/once lanjut sekali, 3/deny batalkan sisanya, 7/wait cek hingga dua menit, 8/independent kerjakan hanya tugas yang tidak bergantung pada bagian bentrok lalu tanya lagi. 9/branch memindahkan worktree saat ini ke branch lokal baru hanya jika ditawarkan: izin fitur Git aktif, root repo bersih, HEAD dan branch tetap, tidak ada thread lokal lain, tugas yang terkirim atau rencana publikasi. Tidak ada commit atau push. Tanpa izin permanen; `chat -p -y` tidak menjawab pilihan ini. Tanpa saluran balasan, saat retry, pemulihan atau perbaikan otomatis, AIT memperingatkan tanpa menahan tugas. Gangguan penyimpanan dapat membuat benturan tidak terdeteksi.
 
 ### Izin developer
 
@@ -1024,6 +1047,16 @@ Efeknya:
 - **Wiki bisnis per environment** — lihat [Wiki per environment](06-memory.md#wiki-per-environment).
 - **Menu Memori**: filter *Di &lt;environment&gt;* menampilkan hanya memory yang perubahannya sudah masuk environment
   itu (memory tanpa thread tetap tampil).
+
+## Laporan deployment
+
+Daftarkan environment di **Proyek → Detail**. Git menunjukkan kode di ref; hanya laporan CI/CD yang mengonfirmasi rilis. Pasang secret acak di `AIT_DEPLOYMENT_TOKEN` pada proses server AIT sebelum mulai (32–256 karakter ASCII tercetak tanpa spasi). Simpan secret yang sama di CI. Gunakan runner lokal atau batasi reverse proxy HTTPS hanya ke path POST tersebut. Jangan buka seluruh server AIT. Kirim `Authorization: Bearer <token>` dan `Content-Type: application/json` ke `POST /api/projects/{id}/deployments` setelah percobaan:
+
+```json
+{"environment":"prod","ref":"origin/main","eventId":"release-482","source":"GitHub Actions","commit":"01ab23cd45ef678901ab23cd45ef678901ab23cd","version":"2.3.1","status":"deployed","occurredAt":"2026-01-15T09:30:00Z"}
+```
+
+Gunakan eventId unik per environment dan percobaan. Kirim ulang dengan isi identik. Pakai SHA commit lengkap dan waktu event UTC (Z atau +00:00, maksimal lima menit ke depan). Sertakan ref opsional untuk mendeteksi tujuan lama. Jangan kirim secret dalam metadata maupun note opsional (500 karakter). Gunakan `deployed` untuk sukses, `rolled_back` dengan versi dan commit yang dipulihkan, atau `failed` untuk percobaan gagal. Urutan mengikuti waktu event. Kegagalan tidak mengganti konfirmasi terakhir. Tanpa konfirmasi, status belum diketahui; bukan pengecekan langsung. Menghapus environment atau mengganti ref menghapus riwayatnya.
 
 ## Commit di luar AIT
 

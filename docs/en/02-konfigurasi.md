@@ -210,19 +210,27 @@ Opening the report does not repeat the work.
 **First pass** = changes whose planned tasks all succeeded and checks passed without a fix round, divided by changes
 with conclusive checks. The unit is a change, not a file: a shared build or review does not give a verdict per file.
 Inconclusive changes are separate, not zero percent. Consider sample size, fix rounds, node waits, time to the initial
-answer and tokens. Results do not automatically change Executor selection.
+answer and tokens. This change-level benchmark does not select an Executor.
 
 **Run synthetic test** is still available to estimate model time for a small change without starting a thread. Each
 model and context size is called 3 times (about 30,000 tokens for the Planner and Tools Node, 6,000 for other nodes).
 The median is multiplied by the estimated calls per node. Prompt caching is deliberately bypassed; build, tests, and
 AIT queueing are excluded. A run can use about 200,000 tokens.
 
+### Executor routing
+
+In **Node**, choose a global mode. **Capacity** (default) assigns by free slots and priority. **Recommendation** keeps that policy and logs advice. **Adaptive** prefers a leader only if it is healthy and has a free slot. A full, unhealthy or inconclusive candidate does not override capacity. Editing priority affects all projects and task types.
+
+The report separates frontend, backend, SQL, tests and other files. It looks at up to 200 completed initial threads in 30 days for the selected local project and matching Executor configuration, excluding rollbacks. Credit goes to the answering model, including a fallback. Corrections and unclear checks are unscored; a joint build or review is not a verdict on every file. A test with one explicit target and a passing baseline can support a file-level result.
+
+AIT compares one verdict per thread, kind, model and comparable check. It needs distinct active models, at least 8 comparable threads each, a lead of at least 15 percentage points, non-overlapping 90% Wilson intervals and no conflicting qualifying group. Past results are not a controlled experiment. Check the thread log for the actual dispatch decision.
+
 ### Node selection rules
 
 - **Planner**: the active node with the lowest priority is used. When it hits a rate limit, the one that takes over is
   the [fallback node](#fallback-node) chosen for it, not automatically the next active planner.
 - **Wrapper**: only one is used — the active node with the lowest priority.
-- **Executor**: every active node is used. Each task goes to the executor with the most free slots, then the lowest
+- **Executor**: unless Adaptive selects a leader, tasks go to the executor with the most free slots, then the lowest
   priority, then in turn.
 - The **Wrapper** is also used for memory extraction, and becomes the passthrough model when *Passthrough model* is set
   to automatic.
@@ -235,6 +243,27 @@ AIT queueing are excluded. A run can use about 200,000 tokens.
 - **Tester**: the active node with the lowest priority. Used to judge unit tests that fail after a change (projects with
   a [unit test catalog](#project-unit-tests)), and to test the application when the planner in use has *Auto Testing*
   on (see [Auto Testing](#auto-testing-tester-node)).
+
+### Model health
+
+The **Node** page shows recent outcomes by model or combo ID, including CLI models, the wiki writer and the Skill
+Orchestrator. All roles with the same ID share state for the lifetime of the server. This is not the health of each
+account behind a combo. An online router does not prove a model can reply. Opening the page does not test models.
+
+- Cards show the last success, consecutive failures, last failure category and time, and when to retry. One call
+  counts after internal retries. Cancellation and invalid input do not increase the count. The activity log records
+  transitions into a pause, an access problem or recovery.
+- **Access needed**: correct the API key in Settings if 9router rejected it, or reconnect the provider/CLI, then
+  click **Test**. Automatic calls wait for a successful test. Changing the router URL or entering the key again
+  resets router models, not CLI models. A restart clears all states.
+- **Paused**: a rate limit (429) or two consecutive disruptions (timeout, broken connection, server error) pauses
+  calls for 60 seconds. A positive server delay (`Retry-After` or `retry-after-ms`) takes precedence from the last
+  failure, even on the first disruption. Test also respects this delay.
+- After a pause, the next request alone checks recovery. AIT does not schedule extra model calls to test health.
+  **Test** sends a short request directly to the selected model without a fallback and can use tokens.
+- Executors prefer unpaused models before comparing slots and priority. Calls through a node use its configured
+  fallback chain when the model is unavailable. A rejected router key does not trigger fallback. Postponed module
+  summaries remain eligible for a later pass. Raw HTTP passthrough to 9router outside orchestration is not covered.
 
 ### Fallback node
 

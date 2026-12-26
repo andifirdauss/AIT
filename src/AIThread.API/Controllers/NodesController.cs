@@ -13,6 +13,14 @@ public class NodesController(INodeService nodeService, INodeBenchmarkService ben
     public async Task<ActionResult<ApiResponse<IReadOnlyList<NodeDto>>>> GetAll(CancellationToken cancellationToken) =>
         ApiResponse<IReadOnlyList<NodeDto>>.Ok(await nodeService.GetAllAsync(cancellationToken));
 
+    [HttpGet("health")]
+    public ApiResponse<IReadOnlyDictionary<string, ModelHealthDto>> Health([FromServices] IModelHealth health) =>
+        ApiResponse<IReadOnlyDictionary<string, ModelHealthDto>>.Ok(health.Snapshot());
+
+    [HttpPost("background/{task}/test")]
+    public async Task<ActionResult<ApiResponse<NodeTestResultDto>>> TestBackground(string task, CancellationToken cancellationToken) =>
+        ApiResponse<NodeTestResultDto>.Ok(await nodeService.TestBackgroundAsync(task, cancellationToken));
+
     [HttpGet("pipeline")]
     public async Task<ActionResult<ApiResponse<PipelineStatusDto>>> Pipeline(CancellationToken cancellationToken) =>
         ApiResponse<PipelineStatusDto>.Ok(await nodeService.GetPipelineStatusAsync(cancellationToken));

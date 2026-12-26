@@ -28,7 +28,9 @@ public class NineRouterException(string message, int? statusCode = null, Excepti
     // the same model; it still counts as a 408 for the fallback node, which may be faster.
     public bool IsTimeLimit { get; init; }
 
-    public bool IsTransient => !IsProviderLoginRequired && !IsEmptyReply && !IsTimeLimit && StatusCode is null or 408 or 429 or >= 500;
+    public bool IsHealthBlocked { get; init; }
+
+    public bool IsTransient => !IsHealthBlocked && !IsProviderLoginRequired && !IsEmptyReply && !IsTimeLimit && StatusCode is null or 408 or 429 or >= 500;
 
     public bool IsRateLimited => StatusCode == 429;
 

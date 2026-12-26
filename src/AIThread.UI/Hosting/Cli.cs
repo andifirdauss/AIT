@@ -12,13 +12,12 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AIThread.UI.Hosting;
 
 // Entry point of AIThread.exe. Command-line arguments pick what runs; with none, a double-clicked or typed exe shows
-// the interactive menu. Anything unrecognised (--urls, --environment, ...) runs the plain web host, so dotnet run,
-// Visual Studio and scripts/aithread.ps1 behave as before.
+// the interactive menu. Only explicit host arguments bypass commands for dotnet run, VS and scripts/aithread.ps1.
 [SupportedOSPlatform("windows")]
 public static class Cli
 {
     private const string HelpIndonesian = """
-        AIThread - proxy, planner, dan orkestrasi multi-agent untuk CLI coding (Claude Code, Codex, Gemini CLI, ...)
+        AIT - proxy, planner, dan orkestrasi multi-agent untuk CLI coding (Claude Code, Codex, Gemini CLI, ...)
 
         Pemakaian: AIThread.exe [perintah] [opsi]
 
@@ -39,13 +38,13 @@ public static class Cli
           doctor            Periksa prasyarat, server, setup, project folder ini, dan langkah berikutnya
           project add [p]   Daftarkan folder p sebagai project (bawaan: folder saat ini)
           thread wait <id>  Tunggu thread (exit 0 selesai, 1 gagal/batal, 3 menunggu izin/jawaban, 4 masih berjalan)
-          thread approve <id> once|always|deny
+          thread approve <id> once|always|deny|wait|independent|branch
                             Jawab permintaan izin thread
           skill on|off [p]  Nyalakan/matikan paksaan plugin AIT untuk folder p (bawaan: project folder ini)
           skill install|uninstall <cli>
                             Pasang/lepas skill + hook AIT di codex, gemini, opencode, qwen, omp, atau all
-          version           Tampilkan versi
-          help              Bantuan ini
+          version, --version, -v  Tampilkan versi
+          help, --help, -h        Bantuan ini
 
         Opsi:
           --port <n>        Port server (default 5225 atau yang terakhir disimpan dari menu)
@@ -66,7 +65,7 @@ public static class Cli
         """;
 
     private const string HelpEnglish = """
-        AIThread - proxy, planner and multi-agent orchestration for coding CLIs (Claude Code, Codex, Gemini CLI, ...)
+        AIT - proxy, planner and multi-agent orchestration for coding CLIs (Claude Code, Codex, Gemini CLI, ...)
 
         Usage: AIThread.exe [command] [options]
 
@@ -87,13 +86,13 @@ public static class Cli
           doctor            Check the prerequisites, server, setup, this folder's project and the next step
           project add [p]   Register folder p as a project (default: the current folder)
           thread wait <id>  Wait for a thread (exit 0 completed, 1 failed/cancelled, 3 waiting for permission/an answer, 4 still running)
-          thread approve <id> once|always|deny
+          thread approve <id> once|always|deny|wait|independent|branch
                             Answer a thread's permission request
           skill on|off [p]  Turn the AIT plugin's enforcement on/off for folder p (default: this folder's project)
           skill install|uninstall <cli>
                             Add/remove AIT's skill + hook in codex, gemini, opencode, qwen, omp, or all
-          version           Show the version
-          help              This help
+          version, --version, -v  Show the version
+          help, --help, -h        This help
 
         Options:
           --port <n>        Server port (default 5225 or the one last saved from the menu)
@@ -115,30 +114,106 @@ public static class Cli
 
     private static string Help => Lang.T(HelpIndonesian, HelpEnglish);
 
-    private static readonly string[] Commands = ["serve", "tray", "stop", "status", "logs", "open", "autostart", "setup", "chat", "doctor", "project", "thread", "skill", "version", "help", "menu"];
+    private static readonly string[] Commands = ["serve", "tray", "stop", "status", "logs", "open", "autostart", "setup", "chat", "doctor", "project", "thread", "skill", "menu"];
 
     public static string Version { get; } =
         (Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0.0").Split('+')[0];
 
+    // Resolve the whole invocation before any command can contact, start or stop an instance.
+    public sealed record Dispatch(string? Command, Options? Options = null, int? ExitCode = null, string? Message = null);
+
+    public static Dispatch Classify(string[] args, bool menuAllowed)
+    {
+        static Dispatch Invalid(string? reason = null) => new(null, ExitCode: 2, Message:
+            (reason ?? Lang.T("Perintah atau argumen tidak dikenal.", "Unknown command or argument."))
+            + Lang.T(" Lihat 'AIThread.exe --help'.", " See 'AIThread.exe --help'."));
+
+        if (args.Length == 0 && !menuAllowed) return new("plain");
+        var command = args.Length == 0 ? "menu" : args[0].ToLowerInvariant();
+        if (command is "version" or "--version" or "-v")
+            return args.Length == 1 ? new(null, ExitCode: 0, Message: $"AIT {Version}") : Invalid();
+        if (command is "help" or "--help" or "-h")
+            return args.Length == 1 ? new(null, ExitCode: 0, Message: Help) : Invalid();
+        if (!Commands.Contains(command)) return IsHostInvocation(args) ? new("plain") : Invalid();
+
+        var options = Options.Parse(args.Length == 0 ? [] : args[1..]);
+        if (options.Error is not null) return Invalid(options.Error);
+        var rest = options.Rest;
+        var action = rest.FirstOrDefault()?.ToLowerInvariant();
+        if (options.Open && command is not ("serve" or "tray")
+            || options.Follow && !(command == "logs" && action is null)
+            || options.Start && command != "doctor"
+            || options.Timeout.HasValue && !(command == "thread" && action == "wait")
+            || options.Yes && command != "chat" && !(command == "setup" && action == "import")
+            || options.Json && command is not ("chat" or "doctor" or "project" or "thread") && !(command == "setup" && action == "auto")
+            || command != "chat" && (options.Project is not null || options.Prompt is not null || options.Continue || options.Resume is not null || options.Detach))
+            return Invalid();
+
+        if (rest.Any(arg => arg.StartsWith('-') && !(command == "logs" && action == "export" && arg == "--days")))
+            return Invalid();
+        if (command == "chat" && rest.Count > 0)
+            return Invalid(Lang.T("Prompt diberikan lewat -p \"...\".", "Provide a prompt with -p \"...\"."));
+        var valid = command switch
+        {
+            "logs" => action is null or "export",
+            "setup" => action is null || action == "auto" && rest.Count == 1 || action is "import" or "export" && rest.Count == 2,
+            "autostart" => rest.Count == 1,
+            "project" or "thread" or "skill" => true, // These commands validate their exact arguments before doing work.
+            _ => rest.Count == 0
+        };
+        return valid ? new(command, options) : Invalid();
+    }
+
+    private static bool IsHostInvocation(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            var equals = arg.IndexOf('=');
+            var key = (equals < 0 ? arg : arg[..equals]).ToLowerInvariant();
+            if (key is not ("--urls" or "--environment" or "--contentroot" or "--webroot")) return false;
+            if (equals < 0 && ++i == args.Length) return false;
+            var value = equals < 0 ? args[i] : arg[(equals + 1)..];
+            if (string.IsNullOrWhiteSpace(value) || value.TrimStart().StartsWith('-')) return false;
+            if (key != "--urls") continue;
+            foreach (var url in value.Split(';'))
+            {
+                // Uri does not accept Kestrel's wildcard hosts.
+                var address = url.Replace("://*", "://localhost").Replace("://+", "://localhost");
+                if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+                    || uri.PathAndQuery != "/" || uri.Fragment.Length != 0 || uri.UserInfo.Length != 0) return false;
+            }
+        }
+        return true;
+    }
+
     public static async Task<int> RunAsync(string[] args)
     {
         // The menu and the commands speak the language chosen in the web UI; the server applies its own on start.
-        Lang.Set(CliSettings.Load().Language);
-        var command = args.Length > 0 && Array.IndexOf(Commands, args[0].ToLowerInvariant()) >= 0 ? args[0].ToLowerInvariant() : null;
-        var optionArgs = args;
-
-        if (command is not null) optionArgs = args[1..];
-        else if (args.Length == 0 && MenuAllowed()) command = "menu";
-        else return await RunPlainAsync(args);
-
-        var options = Options.Parse(optionArgs);
-        if (options.Error is not null)
+        var settings = CliSettings.Load();
+        Lang.Set(settings.Language);
+        var dispatch = Classify(args, args.Length == 0 && MenuAllowed());
+        if (dispatch.ExitCode is int code)
         {
-            Console.Error.WriteLine(options.Error);
-            return 2;
+            (code == 0 ? Console.Out : Console.Error).WriteLine(dispatch.Message);
+            return code;
         }
 
-        var port = options.Port ?? CliSettings.Load().Port;
+        try
+        {
+            if (dispatch.Command == "plain") return await RunPlainAsync(args);
+            var options = dispatch.Options!;
+            return await RunCommandAsync(dispatch.Command!, options, options.Port ?? settings.Port);
+        }
+        catch (InstanceConflictException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunCommandAsync(string command, Options options, int port)
+    {
         switch (command)
         {
             case "menu": return await new ConsoleMenu(port).RunAsync();
@@ -156,19 +231,15 @@ public static class Cli
             case "project": return await ProjectCommand.RunAsync(port, options.Rest, options.Json);
             case "thread": return await ThreadCommand.RunAsync(port, options.Rest, options.Timeout, options.Json);
             case "skill": return await SkillCommand.RunAsync(port, options.Rest);
-            case "chat" when options.Rest.Count > 0:
-                Console.Error.WriteLine(Lang.T($"Argumen tidak dikenal: {string.Join(" ", options.Rest)}. Prompt diberikan lewat -p \"...\".", $"Unknown argument: {string.Join(" ", options.Rest)}. A prompt is given with -p \"...\"."));
-                return 2;
             case "chat": return await ChatCommand.RunAsync(port, new ChatOptions(options.Project, options.Prompt, options.Yes, options.Continue, options.Resume, options.Detach, options.Json));
-            case "version": Console.WriteLine($"AIT {Version}"); return 0;
-            default: Console.WriteLine(Help); return 0;
+            default: throw new UnreachableException();
         }
     }
 
     // The original Program.cs flow; its configuration comes from args, environment variables and launch profiles.
     private static async Task<int> RunPlainAsync(string[] args)
     {
-        var app = ServerHost.Build(args, port: null);
+        await using var app = ServerHost.Build(args, port: null);
         await app.Services.InitializeDataLayerAsync();
         app.Run();
         return 0;
@@ -192,7 +263,7 @@ public static class Cli
             return 1;
         }
 
-        var app = ServerHost.Build([], port);
+        await using var app = ServerHost.Build([], port);
         await app.Services.InitializeDataLayerAsync();
         if (open) app.Lifetime.ApplicationStarted.Register(() => OpenBrowser(client.BaseUrl));
         await app.RunAsync();

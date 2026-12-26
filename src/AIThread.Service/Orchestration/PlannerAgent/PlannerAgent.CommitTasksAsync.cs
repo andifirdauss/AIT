@@ -48,6 +48,16 @@ public sealed partial class PlannerAgent
             if (missing.Count > 0)
                 return new PlannerToolOutcome($"Batch rejected: its tasks change files outside the project root ({string.Join(", ", missing)}), which needs the developer's permission. Commit the other tasks, and send these with submit_plan (AIT asks the developer then).", null, true);
 
+            if (stream.ExecutesEarly && recorder.Team is { } session)
+            {
+                var overlaps = await team.AnnounceAsync(session, batch.Tasks, cancellationToken);
+                if (overlaps.Count > 0)
+                {
+                    stream.Defer();
+                    recorder.Log(ActivityLevel.Warning, Lang.T("Batch ditunda karena berkas juga sedang dikerjakan tim.",
+                        "Batch deferred because the team is editing the same files."));
+                }
+            }
             stream.Order(merged);
             added = await stream.CommitAsync(merged, cancellationToken);
         }

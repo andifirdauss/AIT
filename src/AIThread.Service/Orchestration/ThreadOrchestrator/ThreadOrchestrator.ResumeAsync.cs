@@ -19,6 +19,9 @@ public sealed partial class ThreadOrchestrator
         var project = await projectService.GetContextAsync(pending.ProjectId, cancellationToken);
         if (project is null) return null;
 
+        if (pending.Question.Approval?.Team is not null)
+            return new PreparedThread(thread, project, request with { Prompt = thread.Prompt }, pending, request.Prompt);
+
         // Wrapper, reviewer and context keeper see the original request together with the clarification.
         var clarified = request with
         {

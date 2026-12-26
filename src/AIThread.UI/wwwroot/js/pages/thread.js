@@ -541,7 +541,8 @@
     Push: () => 'Push',
     Branch: () => t('Buat branch', 'Create a branch'),
     PullRequest: () => t('Buka pull request', 'Open a pull request'),
-    DatabaseWrite: () => t('Ubah data database', 'Change database rows')
+    DatabaseWrite: () => t('Ubah data database', 'Change database rows'),
+    TeamOverlap: () => t('Benturan pekerjaan tim', 'Team work overlap')
   };
 
   // A paused planner or a commit/push of a finished thread waiting for the developer: answered here or in the chat.
@@ -557,6 +558,12 @@
     el('approvalReason').innerHTML = md(approval.reason || '');
     el('approvalItems').innerHTML = approval.items.map(i =>
       `<li><strong>${escapeHtml((approvalKinds[i.kind] || (() => i.kind))())}</strong> <code>${escapeHtml(i.target)}</code>${i.detail ? ` — ${escapeHtml(i.detail)}` : ''}</li>`).join('');
+    const overlap = approval.items.some(i => i.kind === 'TeamOverlap');
+    el('btnTeamWait').classList.toggle('d-none', !overlap);
+    el('btnTeamIndependent').classList.toggle('d-none', !approval.allowIndependent);
+    el('btnTeamBranch').classList.toggle('d-none', !approval.separateBranch);
+    el('teamBranch').textContent = approval.separateBranch || '';
+    el('approvalCard').querySelector('[data-approval="Once"]').textContent = overlap ? t('Tetap lanjut', 'Continue anyway') : t('Izinkan sekali', 'Allow once');
     el('btnApproveAlways').classList.toggle('d-none', !approval.allowAlways);
     // "Always allow the pattern" ("npm install *") only when a command has a pattern AIT can keep.
     const patterns = [...new Set(approval.items.filter(i => i.pattern).map(i => i.pattern))];

@@ -12,5 +12,8 @@ public enum ApprovalDecision
     AlwaysAll = 5,
 
     // A Prod database change: copy the touched tables to a local SQLite file and try the change there first.
-    Rehearse = 6
+    Rehearse = 6,
+    WaitForTeam = 7,
+    Independent = 8,
+    SeparateBranch = 9
 }

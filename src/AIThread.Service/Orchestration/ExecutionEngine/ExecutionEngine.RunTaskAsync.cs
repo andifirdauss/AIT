@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Service.Models;
@@ -13,6 +14,7 @@ public sealed partial class ExecutionEngine
         ThreadPlan plan,
         ThreadTask entity,
         ExecutionRequest request,
+        ExecutorRoutingSnapshot? snapshot,
         SemaphoreSlim globalGate,
         TaskLine columns,
         ThreadRecorder recorder,
@@ -22,10 +24,22 @@ public sealed partial class ExecutionEngine
         await globalGate.WaitAsync(cancellationToken);
         try
         {
-            var node = PickExecutor(request.Executors);
-            // Reserve immediately so the next task sees the updated capacity, before any recorder or file I/O.
-            using var slot = await limiter.AcquireAsync(node, cancellationToken);
+            var kind = snapshot is null ? null : ExecutorEvidence.Kind(task.File);
+            var evidence = snapshot?.Kinds.FirstOrDefault(k => k.Kind == kind);
+            AiNode node;
+            string reason;
+            Task<NodeSlot> reservation;
+            // Concurrent feeds must see the slot just taken by another dispatch. Never hold this lock while
+            // waiting for a busy node, reading the database or talking to the model.
+            lock (_dispatch)
+            {
+                (node, reason) = PickExecutor(request.Executors, snapshot?.Mode, evidence);
+                reservation = limiter.AcquireAsync(node, cancellationToken);
+            }
+            using var slot = await reservation;
             ThreadBenchmark.Current?.Queue(node, slot.Queued);
+            if (kind is not null) ThreadBenchmark.Current?.Executing(task.Id, kind);
+            if (evidence is not null) LogRouting(recorder, task.Id, snapshot!.Mode, evidence, node, reason);
 
             var stopwatch = Stopwatch.StartNew();
             await recorder.UpdateTaskAsync(entity, e =>
@@ -67,7 +81,7 @@ public sealed partial class ExecutionEngine
                 },
                 ChatCompletionRequest.CacheKey(recorder.Thread.Id, "executor"),
                 recorder.Thread.Id,
-                recorder.Thread.ProjectId), cancellationToken);
+                recorder.Thread.ProjectId) { Lessons = LessonBrief.ForTask(recorder.Lessons, task) }, cancellationToken);
 
             stopwatch.Stop();
             recorder.TaskOutput(entity, string.Empty, flush: true);

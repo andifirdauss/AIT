@@ -46,6 +46,17 @@ public sealed partial class ProjectMemoryKeys
                     logger.LogWarning(ex, "Could not delete the module list and code map of project {ProjectId}", projectId);
                 }
 
+                try
+                {
+                    await using var git = await longStore.CreateGitAsync(cancellationToken);
+                    await git.TeamActivities.Where(a => a.ProjectKey == key).ExecuteDeleteAsync(cancellationToken);
+                    await git.DeploymentEvents.Where(e => e.ProjectKey == key).ExecuteDeleteAsync(cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Could not remove active work and deployment receipts for {ProjectId}", projectId);
+                }
+
                 // The unit test catalog goes with them.
                 try
                 {

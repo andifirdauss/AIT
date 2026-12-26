@@ -23,6 +23,8 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
 
     // A Prod database change: "rehearse locally first" is offered (and suggested).
     public bool AllowRehearse { get; init; }
+    public bool AllowIndependent { get; init; }
+    public string? SeparateBranch { get; init; }
 
     // Shown to the developer (CLI, Telegram, the thread page) as the thread's reply.
     public string ToText()
@@ -38,6 +40,12 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
 
         // Keep reply codes inside unordered items: Markdown otherwise renumbers options when one is omitted.
         builder.Append('\n').Append(Lang.T("- **1. Izinkan sekali** — hanya untuk aksi ini\n", "- **1. Allow once** — for this action only\n"));
+        if (Items.Any(i => i.Kind == ApprovalKind.TeamOverlap))
+        {
+            builder.Append(Lang.T("- **7. Tunggu tim** — cek lagi hingga dua menit\n", "- **7. Wait for the team** — recheck for up to two minutes\n"));
+            if (AllowIndependent) builder.Append(Lang.T("- **8. Kerjakan bagian lain dulu** — minta keputusan lagi sebelum sisanya\n", "- **8. Do independent work first** — ask again before the rest\n"));
+            if (SeparateBranch is { } branch) builder.Append(Lang.T($"- **9. Buat dan pindah ke branch `{branch}`** — lanjutkan di sana\n", $"- **9. Create and switch to branch `{branch}`** — continue there\n"));
+        }
         if (AllowRehearse)
             builder.Append(Lang.T("- **6. Latihan lokal dulu** (disarankan) — tabel disalin ke SQLite di komputer ini dan perubahan dicoba di sana; AIT bertanya lagi sesudahnya\n",
                 "- **6. Rehearse locally first** (suggested) — the table is copied to SQLite on this computer and the change is tried there; AIT asks again afterwards\n"));
@@ -60,7 +68,7 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
 
     // For the buttons on the thread page; afterThread: a commit/push of a finished thread rather than a paused planner.
     public PendingApprovalDto ToDto(bool afterThread) =>
-        new(Items.Select(i => new ApprovalItemDto(i.Kind, i.Target, i.Detail, i.Pattern)).ToList(), Reason, AllowAlways, ToText(), afterThread, AllowPattern, AllowAll, AllowRehearse);
+        new(Items.Select(i => new ApprovalItemDto(i.Kind, i.Target, i.Detail, i.Pattern)).ToList(), Reason, AllowAlways, ToText(), afterThread, AllowPattern, AllowAll, AllowRehearse, AllowIndependent, SeparateBranch);
 
     public static string KindLabel(ApprovalKind kind) => kind switch
     {
@@ -72,6 +80,7 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
         ApprovalKind.Branch => Lang.T("Buat branch", "Create a branch"),
         ApprovalKind.PullRequest => Lang.T("Buka pull request", "Open a pull request"),
         ApprovalKind.DatabaseWrite => Lang.T("Ubah data database", "Change database rows"),
+        ApprovalKind.TeamOverlap => Lang.T("Benturan pekerjaan tim", "Team work overlap"),
         _ => kind.ToString()
     };
 }

@@ -17,6 +17,7 @@ public sealed partial class PlannerAgent
         CancellationToken cancellationToken)
     {
         var messages = run.Messages;
+        foreach (var lesson in recorder.Lessons) run.MemoriesRead.Add(lesson.Id);
         var node = run.Node;
         var textReplies = 0;
 

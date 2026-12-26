@@ -41,7 +41,7 @@ public sealed partial class NineRouterService
             if (chunk is null) continue;
 
             if (chunk["error"] is { } error)
-                throw new NineRouterException(GetString(error["message"]) ?? error.ToJsonString(), GetInt(error["code"]) ?? 502);
+                throw CompletionError(error);
 
             if (chunk["usage"] is JsonObject usage)
             {

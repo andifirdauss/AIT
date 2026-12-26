@@ -159,6 +159,16 @@ lihat log terakhir, atau matikan. Klik kanan ikon tray untuk *Buka Web UI*, *Lih
 
 Menu dan tray mengikuti [bahasa tampilan](02-konfigurasi.md#bahasa-tampilan) (ikut disimpan di `cli.json`).
 
+`version`, `--version`, `-v` hanya mencetak versi. `help`, `--help`, `-h` hanya mencetak bantuan.
+Perintah yang tidak dikenal (misalnya `aithread salahketik`) dan opsi server yang salah berhenti dengan kode 2,
+tanpa menyalakan server, menjalankan migrasi atau memulai worker.
+
+Satu database **utama** SQL Server hanya boleh dipakai oleh satu server AIT. Sebelum migrasi dan pemulihan thread,
+AIT meminta kunci sesi eksklusif. Instance kedua ditolak meski memakai port berbeda. Hentikan server lama terlebih
+dahulu, termasuk versi lama yang belum memakai kunci. Gunakan database utama berbeda untuk server terpisah;
+Long memory dan Business memory eksternal tetap bisa dibagi. Startup berhenti jika kepemilikan database tidak bisa
+dipastikan. AIT memeriksa kunci tiap 10 detik dan menghentikan server bila kehilangan kunci.
+
 Perintah tanpa menu (`AIThread.exe help` menampilkan semuanya):
 
 ```powershell

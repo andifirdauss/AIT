@@ -53,6 +53,12 @@ public sealed partial class BusinessDigestCollector
                 foreach (var task in thread.Tasks.Take(MaxTasks))
                     text.Append($"- [{task.Status}] {task.Action} {task.FilePath}: {task.Summary ?? task.Title}\n");
             }
+            if (UnitTestReport.FromJson(thread.UnitTestJson) is { Tests.Count: > 0 } tests)
+            {
+                text.Append("Catalog references (link a rule only when the test explicitly verifies its behavior; never infer from a shared module):\n");
+                foreach (var test in tests.Tests.Where(t => t is { Id: not null, After: "passed" } && t.Verdict is UnitTestReportItem.Ok or UnitTestReportItem.Fixed).Take(12))
+                    text.Append($"- {test.Number}: {Clip(test.Title ?? string.Empty, 140)}\n");
+            }
             if (!string.IsNullOrWhiteSpace(thread.FinalResponse)) text.Append("Final reply: ").Append(Clip(thread.FinalResponse, MaxReplyChars)).Append('\n');
 
             // A batch always holds at least one thread, however long.

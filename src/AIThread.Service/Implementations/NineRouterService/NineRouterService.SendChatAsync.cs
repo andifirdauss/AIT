@@ -68,6 +68,11 @@ public sealed partial class NineRouterService
                     };
                 }
 
+                // 9router can wrap the upstream status in a 503 instead of passing the 429 through.
+                if (response.StatusCode == HttpStatusCode.ServiceUnavailable && error.Contains("[429]", StringComparison.Ordinal))
+                    throw new NineRouterException(Lang.T($"Batas pemakaian model '{request.Model}' tercapai.", $"Rate limit reached for model '{request.Model}'."),
+                        429, retryAfter: RetryAfterOf(response));
+
                 var hint = routerRejected
                     ? " — " + (string.IsNullOrEmpty(settings.NineRouterApiKey) ? KeyMissingMessage : KeyRejectedMessage)
                     : string.Empty;

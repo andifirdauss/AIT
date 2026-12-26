@@ -69,6 +69,7 @@ public sealed partial class UnitTestStage
 
         var problems = new List<(UnitTestCase Test, UnitTestReportItem Item, string Label)>();
         var newIndex = 0;
+        var changed = input.ChangedFiles.Select(RegressionLessons.Normalize).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var test in tests)
         {
             var isNew = session.NewTests.Contains(test);
@@ -89,6 +90,16 @@ public sealed partial class UnitTestStage
             item.Triage = null;
             item.TriageReason = null;
             item.Verdict = Classify(test, baseline, verdict, isNew, decision, item.BaselineUnavailable);
+            if (!isNew)
+            {
+                // A later pass must not hide a skip, flaky retry, changed test or runner error.
+                if (decision != PlanTests.Keep || verdict.Flaky || verdict.Remembered || verdict.SkipReason is not null
+                    || verdict.Result is not (UnitTestResult.Passed or UnitTestResult.Failed)
+                    || changed.Contains(RegressionLessons.Normalize(test.TestFile)))
+                    session.Regressions[test.Id] = null;
+                else if (verdict.Result == UnitTestResult.Passed && session.Regressions.GetValueOrDefault(test.Id) is { PassedRound: null } failure)
+                    session.Regressions[test.Id] = failure with { PassedRound = input.Round };
+            }
             if (item.IsProblem) problems.Add((test, item, isNew ? $"NEW-{newIndex}" : test.DisplayNumber));
         }
 

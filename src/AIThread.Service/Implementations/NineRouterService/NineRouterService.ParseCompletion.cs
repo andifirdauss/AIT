@@ -10,7 +10,7 @@ public sealed partial class NineRouterService
     {
         var root = JsonNode.Parse(json) ?? throw new NineRouterException(Lang.T("Respons 9router kosong.", "Empty 9router response."));
         if (root["error"] is { } error)
-            throw new NineRouterException(GetString(error["message"]) ?? error.ToJsonString(), 502);
+            throw CompletionError(error);
 
         var choice = root["choices"]?[0];
         var message = choice?["message"];

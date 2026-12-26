@@ -55,6 +55,7 @@
   el('btnGitFetch').addEventListener('click', () => run(el('btnGitFetch'), async () => {
     const git = await api.post(`/api/projects/${projectId}/git/fetch`);
     render(git);
+    document.dispatchEvent(new CustomEvent('ait:project-updated'));
     if (git.lastFetchError) toast(git.lastFetchError, 'error');
     else toast(t('git fetch selesai.', 'git fetch done.'));
   }));
@@ -101,6 +102,10 @@
     }
   }
 
+  document.addEventListener('ait:project-updated', event => {
+    if (event.detail?.keyChanged) loadEnvironments();
+  });
+
   el('btnEnvAdd').addEventListener('click', () => {
     if (!el('envRows').querySelector('[data-env-row]')) el('envRows').innerHTML = '';
     el('envRows').insertAdjacentHTML('beforeend', envRow());
@@ -123,11 +128,13 @@
       }))
       .filter(e => e.name || e.ref);
     renderEnvironments(await api.put(`/api/projects/${projectId}/environments`, { environments }));
+    document.dispatchEvent(new CustomEvent('ait:project-updated'));
     toast(t('Environment disimpan.', 'Environments saved.'));
   }));
 
   el('btnEnvRefresh').addEventListener('click', () => run(el('btnEnvRefresh'), async () => {
     renderEnvironments(await api.post(`/api/projects/${projectId}/environments/refresh`));
+    document.dispatchEvent(new CustomEvent('ait:project-updated'));
     toast(t('Environment dicek.', 'Environments checked.'));
   }));
 

@@ -12,15 +12,21 @@ public sealed partial class NodeService
         var node = await GetAsync(id, cancellationToken);
         if (node is null) return new NodeTestResultDto(false, null, 0, 0, Lang.T("Node tidak ditemukan.", "Node not found."));
 
+        return await TestAsync(node.Model, node.Temperature, cancellationToken);
+    }
+
+    private async Task<NodeTestResultDto> TestAsync(string model, double? temperature, CancellationToken cancellationToken)
+    {
         var stopwatch = Stopwatch.StartNew();
         try
         {
             var result = await router.ChatAsync(new ChatCompletionRequest
             {
-                Model = node.Model,
+                Model = model,
+                HealthTest = true,
                 Messages = [ChatMessages.User("Reply with exactly one word: pong")],
                 MaxTokens = 256,
-                Temperature = node.Temperature
+                Temperature = temperature
             }, cancellationToken: cancellationToken);
 
             stopwatch.Stop();

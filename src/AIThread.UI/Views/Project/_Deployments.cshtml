@@ -1,0 +1,33 @@
+<div class="card mb-3" id="deploymentCard">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>@Lang.T("Deployment dari CI/CD", "CI/CD deployments")</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnDeploymentRefresh">@Lang.T("Muat ulang", "Refresh")</button>
+    </div>
+    <div class="card-body small">
+        <p class="text-secondary mb-2">@Lang.T("Ref Git dan build bukan bukti deployment. Konfirmasi terakhir berasal dari laporan CI/CD, bukan pemeriksaan live. Menghapus, mengganti nama atau mengubah ref environment menghapus riwayatnya.", "Git refs and builds do not prove deployment. The last confirmation comes from a CI/CD report, not a live check. Removing, renaming or changing the ref of an environment clears its history.")</p>
+        <div id="deploymentRows" class="text-break" aria-live="polite">@Lang.T("Memuat…", "Loading…")</div>
+        <details class="mt-2">
+            <summary>@Lang.T("Hubungkan pipeline CI/CD", "Connect a CI/CD pipeline")</summary>
+            <ol class="ps-3 mt-2 mb-2">
+                <li>@Lang.T("Daftarkan environment di kartu Git. Simpan token acak yang sama sebagai secret CI dan variabel environment proses server AIT", "Register an environment in the Git card. Store the same random token as a CI secret and as the AIT server process environment variable") <code>AIT_DEPLOYMENT_TOKEN</code> @Lang.T("(32–256 karakter ASCII tanpa spasi). Mulai ulang proses AIT.", "(32–256 printable ASCII characters without spaces). Restart the AIT process.")</li>
+                <li>@Lang.T("Dari tahap deployment, bukan build, kirim JSON ke endpoint ini lewat runner lokal atau reverse proxy HTTPS yang hanya meneruskan POST ini. Jangan buka seluruh server AIT ke internet.", "From the deployment step, not the build, send JSON to this endpoint via a local runner or an HTTPS reverse proxy that forwards only this POST. Do not expose the entire AIT server to the internet.")
+                    <div class="mono text-break my-1">POST /api/projects/@(ViewData["ProjectId"])/deployments</div>
+                    <code>Content-Type: application/json</code><br />
+                    <code>Authorization: Bearer &lt;@Lang.T("secret CI", "CI secret")&gt;</code>
+                </li>
+                <li>@Lang.T("Ganti contoh dengan nilai asli, termasuk ref terdaftar, SHA lengkap dan waktu UTC. Gunakan ID unik per event; kirim ulang ID dan isi yang sama hanya untuk retry. Jangan masukkan secret ke JSON atau log.", "Replace the example with real values including the registered ref, full SHA and UTC time. Use a unique ID per event; reuse the ID and body only for retries. Keep secrets out of JSON and logs.")</li>
+            </ol>
+            <div class="win mb-2" data-win-id="deployment-example">
+                <div class="win-bar"><win-controls />@Lang.T("Contoh JSON", "JSON example")</div>
+                <pre class="small text-wrap text-break p-2 mb-0">{
+  "environment": "prod", "ref": "origin/main",
+  "eventId": "release-482", "source": "GitHub Actions",
+  "commit": "01ab23cd45ef678901ab23cd45ef678901ab23cd",
+  "version": "2.3.1", "status": "deployed",
+  "occurredAt": "2026-01-15T09:30:00Z"
+}</pre>
+            </div>
+            <p class="mb-0"><code>deployed</code> = @Lang.T("berhasil", "successful"), <code>failed</code> = @Lang.T("gagal (bukan konfirmasi versi baru)", "failed (no new version confirmed)"), <code>rolled_back</code> = @Lang.T("rollback berhasil; kirim versi dan commit yang dipulihkan.", "successful rollback; send the restored version and commit.")</p>
+        </details>
+    </div>
+</div>

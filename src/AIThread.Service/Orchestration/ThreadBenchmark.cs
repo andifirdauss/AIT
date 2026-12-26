@@ -19,6 +19,12 @@ internal sealed class ThreadBenchmark : IDisposable
     private readonly ThreadBenchmark? _previous = Current;
     private readonly Lock _gate = new();
     private readonly Dictionary<(NodeRole, string), ModelUsageDto> _usage = [];
+    private readonly AsyncLocal<(string? Key, string? Kind)> _executing = new();
+    private readonly Dictionary<string, ExecutorTaskSampleDto> _answers = new(StringComparer.OrdinalIgnoreCase);
+    private string? _scope;
+    private bool _fileOperations;
+    private bool _expectsTesting;
+    private string? _firstReviewer;
     private readonly Stopwatch _clock;
     private ThreadBenchmarkDto _sample;
     private long? _briefStart;
@@ -30,6 +36,12 @@ internal sealed class ThreadBenchmark : IDisposable
         _clock = clock;
         _sample = Read(paused) ?? new ThreadBenchmarkDto("unknown", "", null, null, 0, 0, 0, null, null, null, 0, 0, []);
         foreach (var row in _sample.Usage) _usage[(row.Role, row.Model)] = row;
+        if (_sample.ExecutorEvidence is { Tasks: not null } saved)
+        {
+            _scope = saved.Scope;
+            foreach (var task in saved.Tasks)
+                if (task is { TaskKey.Length: > 0 }) _answers[task.TaskKey] = task;
+        }
         Active.Value = this;
     }
 
@@ -65,6 +77,16 @@ internal sealed class ThreadBenchmark : IDisposable
         };
     }
 
+    // A planner can pause after early batches. Do not combine answers from two different pools on resume.
+    public void StartExecutors(string scope)
+    {
+        if (_scope != scope) _answers.Clear();
+        _scope = scope;
+    }
+
+    // Called inside RunTaskAsync. Its execution context, unlike the shared benchmark, belongs to just this task.
+    public void Executing(string key, string kind) => _executing.Value = (key, kind);
+
     public void BeginBrief() => _briefStart = Stopwatch.GetTimestamp();
 
     public void IndexRead(bool business)
@@ -94,6 +116,8 @@ internal sealed class ThreadBenchmark : IDisposable
     public void Plan(ThreadPlan plan)
     {
         var tasks = plan.Tasks;
+        _fileOperations = tasks.Any(t => t.IsFileOperation);
+        _expectsTesting = plan.Test is { IsRunnable: true };
         var kind = tasks.Count switch
         {
             0 => "answer",
@@ -111,7 +135,7 @@ internal sealed class ThreadBenchmark : IDisposable
         _sample = _sample with { Kind = kind, Tasks = tasks.Count, CaseKey = key };
     }
 
-    public void Verified(ExecutionSummary original, VerificationReport? report, UnitTestReport? unit, TestingReport? testing)
+    public void Verified(ExecutionSummary original, VerificationReport? report, UnitTestReport? unit, TestingReport? testing, UnitTestSession? session)
     {
         var succeeded = original.Results.Count(r => r.Status == ThreadTaskStatus.Succeeded);
         var first = report?.Rounds.FirstOrDefault();
@@ -125,6 +149,9 @@ internal sealed class ThreadBenchmark : IDisposable
         var inconclusive = report?.Outcome == VerificationReport.Unverified || testing?.Outcome == TestingReport.Blocked;
         bool? firstPass = failed ? false : !passed || inconclusive ? null : succeeded == _sample.Tasks;
         _sample = _sample with { Succeeded = succeeded, FirstPass = firstPass, FixRounds = fixes };
+        if (_answers.Count > 0 && !_fileOperations && original.Results.Count == _sample.Tasks && unit?.Restored.Count is not > 0
+            && (!_expectsTesting || testing is not null))
+            ExecutorEvidence.Qualify(_answers, original.Results, report, unit, testing, session, _firstReviewer);
         if (_sample.CaseKey is not null)
         {
             // Compare like checks, not an approved review against a build or different unit test suites.
@@ -142,6 +169,16 @@ internal sealed class ThreadBenchmark : IDisposable
             var row = Row(node);
             _usage[(node.Role, node.Model)] = row with { Replies = row.Replies + 1, Tokens = row.Tokens + tokens,
                 CachedTokens = row.CachedTokens + cachedTokens, AnswerMs = row.AnswerMs + (long)elapsed.TotalMilliseconds };
+            if (node.Role == NodeRole.Reviewer) _firstReviewer ??= node.Model;
+            if (node.Role == NodeRole.Executor && _executing.Value is (string key, string kind))
+            {
+                // No answer before a fallback: the backup owns the sample. A correction, even by another
+                // node, never creates a second first attempt or a fresh win.
+                if (_answers.TryGetValue(key, out var previous))
+                    _answers[key] = previous with { Corrected = true };
+                else
+                    _answers.Add(key, new ExecutorTaskSampleDto(key, node.Id, node.Model, kind, false));
+            }
         }
     }
 
@@ -186,10 +223,12 @@ internal sealed class ThreadBenchmark : IDisposable
             _closed = true;
             // A clarified request has further input beyond its first brief. Never pair it with an uninterrupted run.
             return JsonSerializer.Serialize(_sample with { AnswerMs = answerMs, CaseKey = answerMs is null ? null : _sample.CaseKey,
-                Usage = _usage.Values.OrderBy(r => r.Role).ThenBy(r => r.Model, StringComparer.Ordinal).ToList() });
+                Usage = _usage.Values.OrderBy(r => r.Role).ThenBy(r => r.Model, StringComparer.Ordinal).ToList(),
+                ExecutorEvidence = _scope is not null && _answers.Count > 0
+                    ? new ExecutorEvidenceDto(_scope, _answers.Values.OrderBy(t => t.TaskKey, StringComparer.Ordinal).ToList()) : null });
         }
     }
 
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan())));
-    private static string Fingerprint<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    internal static string Fingerprint<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 }

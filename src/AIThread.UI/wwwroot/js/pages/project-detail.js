@@ -58,6 +58,7 @@
       const project = await api.put(`/api/projects/${projectId}/key`, { key: el('manualKey').value.trim() || null });
       toast(`Project key: ${project.key}`);
       el('manualKey').blur();
+      document.dispatchEvent(new CustomEvent('ait:project-updated', { detail: { keyChanged: true } }));
       loadDetail();
     } catch (error) {
       toast(error.message, 'error');

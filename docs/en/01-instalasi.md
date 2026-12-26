@@ -160,6 +160,15 @@ Windows login* and *Exit*; a double click opens the Web UI.
 
 The menu and the tray follow the [display language](02-konfigurasi.md#display-language) (stored in `cli.json` too).
 
+`version`, `--version`, `-v` only print the version. `help`, `--help`, `-h` only print help. Unknown commands
+(e.g. `aithread typo`) and invalid server options exit with code 2 without starting a server, migrations or workers.
+
+Only one AIT server may own a **main** SQL Server database. AIT requests an exclusive session lock before migrating
+or recovering threads. A second instance is refused even on another port. Stop the previous server first, including
+older versions that do not take the lock. Use separate main databases for separate servers; external Long and
+Business memory stores can still be shared. Startup stops if ownership cannot be verified. AIT checks the lock every
+10 seconds and shuts down if it loses ownership.
+
 Commands without the menu (`AIThread.exe help` shows them all):
 
 ```powershell

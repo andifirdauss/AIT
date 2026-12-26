@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.Enums;
 using AIThread.Common.Memory;
 using AIThread.Service.Memory;
 
@@ -18,6 +19,11 @@ public sealed partial class MemoryService
         IReadOnlyList<MemoryIndexEntry> entries, IReadOnlyList<MemoryIndexEntry> business, CancellationToken cancellationToken)
     {
         var take = Math.Max(1, search.Take);
+        if (search.Kind == MemoryKind.Lesson)
+        {
+            entries = entries.Where(e => e.Kind == MemoryKind.Lesson && e.Type == MemoryType.Project && e.SourceThreadId.HasValue).ToList();
+            business = [];
+        }
         var tokens = MemoryLabels.Tokens(string.Join(' ', (search.Keywords ?? []).Append(search.Text ?? string.Empty)));
         var modules = await WantedModulesAsync(scope, search, tokens, cancellationToken);
 

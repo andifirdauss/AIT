@@ -8,6 +8,8 @@ namespace AIThread.Data.Memory;
 public interface IGitTrackingDb : IAsyncDisposable
 {
     DbSet<ThreadChange> ThreadChanges { get; }
+    DbSet<TeamActivity> TeamActivities { get; }
+    DbSet<DeploymentEvent> DeploymentEvents { get; }
     DbSet<ProjectEnvironment> ProjectEnvironments { get; }
     DbSet<ChangePresence> ChangePresences { get; }
     DbSet<CommitIngestSettings> CommitIngestSettings { get; }
@@ -21,6 +23,33 @@ public static class GitTrackingModel
 {
     public static void Configure(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<TeamActivity>(e =>
+        {
+            e.ToTable("TeamActivities");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ProjectKey).HasMaxLength(MemorySchema.ProjectKeyLength).IsRequired();
+            e.Property(x => x.Developer).HasMaxLength(200);
+            e.Property(x => x.Branch).HasMaxLength(MemorySchema.GitBranchLength);
+            e.HasIndex(x => new { x.ProjectKey, x.ExpiresAt });
+        });
+
+        modelBuilder.Entity<DeploymentEvent>(e =>
+        {
+            e.ToTable("DeploymentEvents");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ProjectKey).HasMaxLength(MemorySchema.ProjectKeyLength);
+            e.Property(x => x.EventKey).HasMaxLength(120);
+            e.Property(x => x.Commit).HasMaxLength(64);
+            e.Property(x => x.Version).HasMaxLength(120);
+            e.Property(x => x.Status).HasMaxLength(24);
+            e.Property(x => x.Source).HasMaxLength(80);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<ProjectEnvironment>().WithMany().HasForeignKey(x => x.EnvironmentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.EnvironmentId, x.EventKey }).IsUnique();
+            e.HasIndex(x => new { x.EnvironmentId, x.OccurredAt });
+            e.HasIndex(x => x.ProjectKey);
+        });
+
         modelBuilder.Entity<ThreadChange>(e =>
         {
             e.ToTable("ThreadChanges");
@@ -94,6 +123,8 @@ public static class GitTrackingModel
 public sealed class GitTrackingDbContext(DbContextOptions<GitTrackingDbContext> options) : DbContext(options), IGitTrackingDb
 {
     public DbSet<ThreadChange> ThreadChanges => Set<ThreadChange>();
+    public DbSet<TeamActivity> TeamActivities => Set<TeamActivity>();
+    public DbSet<DeploymentEvent> DeploymentEvents => Set<DeploymentEvent>();
     public DbSet<ProjectEnvironment> ProjectEnvironments => Set<ProjectEnvironment>();
     public DbSet<ChangePresence> ChangePresences => Set<ChangePresence>();
     public DbSet<CommitIngestSettings> CommitIngestSettings => Set<CommitIngestSettings>();

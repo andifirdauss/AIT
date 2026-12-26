@@ -41,7 +41,7 @@
             <div class="col-md-6 col-xxl-3">
                 <div class="fw-semibold text-info-emphasis">@Lang.T("prioritas — angka kecil diutamakan", "priority — lower numbers come first")</div>
                 <div class="text-secondary">
-                    @Lang.T("Planner, Reviewer, Tester, Wrapper, Context Keeper: hanya node aktif dengan prioritas terkecil yang dipakai (planner lain menjadi cadangan otomatis). Executor: semua dipakai; prioritas menentukan urutan bila slot kosongnya sama.", "Planner, Reviewer, Tester, Wrapper, Context Keeper: only the active node with the lowest priority is used (the other planners become automatic fallbacks). Executor: all are used; the priority decides the order when they have the same free slots.")
+                    @Lang.T("Planner, Reviewer, Tester, Wrapper, Context Keeper: node aktif dengan prioritas terkecil. Dalam mode kapasitas, Executor mendahulukan model yang tidak dijeda, lalu slot kosong terbanyak dan prioritas. Test mengirim permintaan singkat dan bisa memakai token.", "Planner, Reviewer, Tester, Wrapper, Context Keeper: active node with the lowest priority. In capacity mode, executors prefer models that are not paused, then free slots and priority. Test sends a short request and may use tokens.")
                 </div>
             </div>
         </div>
@@ -54,11 +54,37 @@
     </div>
 </details>
 
+<details class="card mb-3" id="executorRouting">
+    <summary class="card-header">@Lang.T("Pemilihan Executor berdasarkan jenis tugas", "Executor routing by task kind")</summary>
+    <div class="card-body">
+        <form class="d-flex flex-wrap gap-2 align-items-end" id="routingForm">
+            <div>
+                <label class="form-label" for="routingMode">@Lang.T("Mode untuk semua proyek", "Mode for all projects")</label>
+                <select class="form-select form-select-sm" id="routingMode" disabled>
+                    <option value="Capacity">@Lang.T("Kapasitas (bawaan)", "Capacity (default)")</option>
+                    <option value="Recommendation">@Lang.T("Rekomendasi", "Recommendation")</option>
+                    <option value="Adaptive">@Lang.T("Adaptif", "Adaptive")</option>
+                </select>
+            </div>
+            <button class="btn btn-sm btn-primary" type="submit" id="routingSave" disabled>@Lang.T("Simpan mode", "Save mode")</button>
+        </form>
+        <p class="small text-secondary mt-2">@Lang.T("Rekomendasi mencatat saran tetapi tetap memilih berdasarkan kapasitas. Adaptif mengutamakan model yang unggul hanya jika siap dan ada slot kosong. Perubahan mode berlaku mulai eksekusi berikutnya.", "Recommendation logs advice but still picks by capacity. Adaptive prefers a leading model only when ready and a slot is free. Mode changes apply from the next execution.")</p>
+        <div class="d-flex flex-wrap gap-2 align-items-end">
+            <div>
+                <label class="form-label" for="routingProject">@Lang.T("Riwayat proyek", "Project history")</label>
+                <select class="form-select form-select-sm" id="routingProject" disabled></select>
+            </div>
+            <button class="btn btn-sm btn-outline-secondary" type="button" id="routingRefresh">@Lang.T("Perbarui data", "Refresh evidence")</button>
+        </div>
+        <div id="routingEvidence" class="mt-2 small" aria-live="polite"></div>
+    </div>
+</details>
+
 <div class="node-columns">
     <div class="node-column">
         <div>
             <h2 class="h6 text-uppercase text-secondary">Planner</h2>
-            <p class="small text-secondary">@Html.Raw(Lang.T("Model paling cerdas. Menjelajah kode (butuh <em>tool calling</em>), menyusun kontrak & memecah tugas. Planner aktif lain menjadi cadangan otomatis.", "The smartest model. Explores the code (needs <em>tool calling</em>), writes the contract & splits the tasks. Other active planners become automatic fallbacks."))</p>
+            <p class="small text-secondary">@Html.Raw(Lang.T("Menjelajah kode (butuh <em>tool calling</em>), menyusun kontrak & memecah tugas. Pilih node cadangan di Edit untuk beralih saat model tidak tersedia.", "Explores code (needs <em>tool calling</em>), writes the contract & splits tasks. Select a fallback in Edit to switch when the model is unavailable."))</p>
         </div>
         <div id="nodes-Planner"></div>
     </div>
@@ -352,4 +378,5 @@
 
 @section Scripts {
     <script src="~/js/pages/nodes.js" asp-append-version="true"></script>
+    <script src="~/js/pages/executor-routing.js" asp-append-version="true"></script>
 }

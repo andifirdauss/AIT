@@ -5,13 +5,14 @@ repeating explanations.
 
 ## Change entries (project memory)
 
-Project memory is written like a `MEMORY.md`: what is stored is **what changed**, not loose technical facts. It holds two
+Project memory is written like a `MEMORY.md`: what is stored is **what changed**, not loose technical facts. It holds three
 kinds:
 
 | Kind | Content | Count |
 |---|---|---|
 | `Change` | One entry per thread: title, the feature that changed, **the files that changed**, validation added/changed (`before → after`), flow added/changed, and notes (pitfalls, decisions, unfinished work). | One per thread |
 | `Summary` | **The current state of the module**: features, main files and their roles, the validation and flow that apply, notes. Updated from that module's `Change` entries. | One per module (per project key) |
+| `Lesson` | A regression repaired and rechecked, with the test number and source thread. | Up to five per thread |
 
 An example `Change` entry (in English; an entry written in Indonesian uses Indonesian headings, see
 [Memory language](#memory-language)):
@@ -124,7 +125,7 @@ memory).
 
 ### Kind
 
-New project memory is always `Change` (a change entry) or `Summary` (the module state) — see
+New project memory is `Change` (a change entry), `Summary` (the module state) or `Lesson` (a regression lesson) — see
 [Change entries](#change-entries-project-memory). The kinds below are the fact format of the previous version, still used
 by knowledge memory; for project memory they are folded into their module's `Summary`.
 
@@ -323,6 +324,23 @@ A thread that **does not change files** (questions, investigation, review) is on
 is a finding the next threads should remember — the cause of a bug, a decision, a rule or flow that was unclear.
 Otherwise there is no entry. A thread without a project (the project was deleted while the thread ran) is not recorded.
 This runs in the background and does not delay the reply to the CLI.
+
+## Regression lessons
+
+Example: a report's end-date test passes before an edit, fails after a filter change, then passes after a repair
+in the same file. AIT records the condition, possible cause, repair summary and test rounds. The test result is
+proven, not that the possible cause applies to every report.
+
+- Only stable existing tests with a passing baseline and one clear repair target qualify. The repair must change
+  code and the same unchanged test must pass in the next round. Partial results, skipped or flaky tests, and failed
+  verification do not qualify. Secret masking must be on.
+- Lessons go directly to long memory by `ProjectKey` without extra model calls. Select **Memory → Kind → Lesson**
+  to read or delete them. They cannot be created or edited manually and are not folded into summaries. A rollback
+  withdraws that thread's lessons. If the store is unavailable, check the log warning before using copies on other
+  machines. Only import files from trusted teammates.
+- The planner receives up to three relevant lessons. Each executor gets at most two matching its own task. Test
+  numbers, files, symbols, modules and keywords guide selection, including across files. Lessons known to be lost
+  or on another branch are not injected automatically. They are historical context, not permanent rules.
 
 ## Module summary
 
@@ -528,6 +546,16 @@ The *Memory label migration* banner shows the phase and its progress, e.g.
 During the migration, old memory stays visible to the planner as `unlabeled` (matched by its old label). The old `Label`
 column is still filled with `Module · Layer · Kind | keywords` so old AIT versions sharing the store can still read it.
 The migration needs an active Tools node, Wrapper or Planner; without one the worker waits.
+
+## Business rule catalog
+
+In **Memory → Business**, select a project and open the rule catalog. Give each rule a stable number on its wiki page. Example:
+
+```markdown
+1. **BR-PO-01** — Orders above Rp10 million require manager approval. `file:src/Order.cs` `function:Order.Approve` `endpoint:POST /api/orders` `table:Orders` `column:Orders.Status` `UT-0001`
+```
+
+Search the working wiki or filter for rules without an active linked test. Only an explicit test number counts; candidates, passing results and actual coverage are different things. Duplicate IDs on one page need correction. Details show written references, unambiguous locations in this clone, page revisions, source threads or commits and the eligible wiki revision per Git ref. These are not deployment confirmations. Keep the ID when revising a rule; edit the wiki to correct links. The Planner receives relevant excerpts, not the whole catalog.
 
 ## Business memory (business wiki)
 

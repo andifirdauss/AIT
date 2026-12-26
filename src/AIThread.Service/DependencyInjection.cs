@@ -69,6 +69,8 @@ public static class DependencyInjection
 
         // Stateless or self-synchronized services backed by IDbContextFactory: safe as singletons,
         // which the orchestrator and background workers need.
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IModelHealth, ModelHealth>();
         services.AddSingleton<ISettingService, SettingService>();
         services.AddSingleton<IClaudeCliAdapter, ClaudeCliAdapter>();
         services.AddSingleton<ICodexCliAdapter, CodexCliAdapter>();
@@ -137,6 +139,10 @@ public static class DependencyInjection
         services.AddSingleton<IPlannerAgent, PlannerAgent>();
         services.AddSingleton<IExecutorAgent, ExecutorAgent>();
         services.AddSingleton<IFileOperations, FileOperations>();
+        services.AddSingleton<IExecutorRouting, ExecutorRouting>();
+        services.AddSingleton<ITeamActivityService, TeamActivityService>();
+        services.AddSingleton<IDeploymentService, DeploymentService>();
+        services.AddSingleton<IBusinessRuleService, BusinessRuleService>();
         services.AddSingleton<IExecutionEngine, ExecutionEngine>();
         services.AddSingleton<IBuildRunner, BuildRunner>();
         services.AddSingleton<ITestRunner, TestRunner>();

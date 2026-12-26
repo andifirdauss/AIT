@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -48,6 +49,17 @@ public sealed partial class ThreadOrchestrator
             // The stored plan has a test section only when it was made with Auto Testing on.
             var tester = plan.Test is null ? null : await AutoTesterAsync(planner, recorder, cancellationToken);
 
+            var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
+            await using var session = team.Start(project, scope, recorder, settings.EffectiveDeveloperName);
+            recorder.Team = session;
+            var overlap = await team.AnnounceAsync(session, prepared.RetryTasks, cancellationToken);
+            if (overlap.Count > 0)
+            {
+                var files = string.Join(", ", overlap.Select(c => $"{c.File} ({c.Other.Developer})"));
+                var message = Lang.T($"Percobaan ulang bersamaan dengan pekerjaan tim: {files}.", $"Retry overlaps active team work: {files}.");
+                recorder.Log(ActivityLevel.Warning, message);
+                await progress.StepAsync(message, cancellationToken);
+            }
             var retryIds = prepared.RetryTasks.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var planIds = plan.Tasks.Select(t => t.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await recorder.UpdateThreadAsync(t =>
@@ -112,10 +124,11 @@ public sealed partial class ThreadOrchestrator
                 Tasks = prepared.RetryTasks.Select(t => CopyTask(t, t.DependsOn?.Where(retryIds.Contains).ToList())).ToList()
             };
 
-            var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
             // The developer allowed these folders for this thread when its plan was accepted.
             scope.AllowWrites(plan.OutsideFolders ?? []);
             var journal = new FileJournal(dbFactory, thread.Id, scope);
+            var search = new MemorySearch(project.ProjectId, Text: string.Join(' ', prepared.RetryTasks.Select(t => t.File)) + " " + request.Prompt);
+            recorder.Lessons = await memoryService.GetLessonsAsync(search, cancellationToken);
             await progress.PhaseAsync("🚀", Lang.T($"Eksekusi · {executors.Count} executor paralel", $"Execution · {executors.Count} parallel executors"), cancellationToken);
             var execution = await executionEngine.RunAsync(new ExecutionRequest(retryPlan, entities, executors, scope, settings, journal), recorder, progress, cancellationToken);
             await recorder.UpdateThreadAsync(t =>

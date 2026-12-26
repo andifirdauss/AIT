@@ -24,6 +24,10 @@ public sealed class ThreadRecorder(
     private readonly ConcurrentDictionary<Guid, OutputBuffer> _outputBuffers = new();
 
     public ThreadRun Thread => thread;
+    internal TeamSession? Team { get; set; }
+
+    // Filled once, before the Planner can release an early batch. Shared read-only by the thread's executors.
+    internal IReadOnlyList<MemoryItemDto> Lessons { get; set; } = [];
 
     // Filled by the planner's tool calls; a resumed thread continues the log of the run before its question.
     public InvestigationLog Investigation { get; } = InvestigationLog.FromJson(thread.InvestigationJson) ?? new();
@@ -57,6 +61,9 @@ public sealed class ThreadRecorder(
     // firstOrder: fix tasks of the verification stage continue after the planned ones.
     public async Task<IReadOnlyList<ThreadTask>> CreateTasksAsync(ThreadPlan plan, int firstOrder = 1)
     {
+        // Verification and restore tasks may introduce new paths after the plan. They do not pause the verifier.
+        if (Team is { } session && (firstOrder < 0 || plan.Tasks.Any(t => FinalReport.IsFixTask(t.Id))))
+            await session.WarnAdditionalAsync(plan.Tasks);
         var tasks = plan.Tasks.Select((t, i) => new ThreadTask
         {
             ThreadRunId = thread.Id,

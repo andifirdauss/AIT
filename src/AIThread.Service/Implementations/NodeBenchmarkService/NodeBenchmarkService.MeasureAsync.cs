@@ -30,8 +30,9 @@ public sealed partial class NodeBenchmarkService
             }
             catch (NineRouterException ex)
             {
+                error ??= ex.Message;
+                if (ex.IsHealthBlocked) break;
                 failed++;
-                error = ex.Message;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

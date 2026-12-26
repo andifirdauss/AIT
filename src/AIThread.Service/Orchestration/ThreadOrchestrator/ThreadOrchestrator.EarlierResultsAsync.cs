@@ -10,7 +10,7 @@ public sealed partial class ThreadOrchestrator
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var tasks = await db.ThreadTasks.AsNoTracking()
-            .Where(t => t.ThreadRunId == threadId)
+            .Where(t => t.ThreadRunId == threadId && t.Order > 0)
             .OrderBy(t => t.Order)
             .ToListAsync(cancellationToken);
         return tasks.Select(t => new TaskResult(t.TaskKey, t.FilePath, t.Status, t.Summary, t.Diff, t.Error, t.DurationMs ?? 0, t.Tokens)).ToList();

@@ -32,9 +32,10 @@ public sealed partial class ThreadOrchestrator
 
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
         {
+            // A local impact report is a hypothesis, not a change to digest into the business wiki.
+            if (ImpactRequest.Only(request.Prompt)) thread.BusinessDigestedAt = DateTime.UtcNow;
+            else db.ThreadAttachments.AddRange(BusinessImages.FromPrompt(thread.Id, request.Images));
             db.Threads.Add(thread);
-            // Kept until the business wiki writer has summarized the thread: a screenshot may belong on a page.
-            db.ThreadAttachments.AddRange(BusinessImages.FromPrompt(thread.Id, request.Images));
             await db.SaveChangesAsync(cancellationToken);
         }
 

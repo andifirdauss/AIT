@@ -17,6 +17,7 @@ public sealed partial class ThreadRollback(
     IEventBus eventBus,
     IActivityLogService activityLog,
     ICodeStructureService codeStructure,
+    IMemoryService memory,
     IUnitTestCatalog unitTests) : IThreadRollback
 {
     public const string Restore = "restore";

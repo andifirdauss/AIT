@@ -4,6 +4,8 @@ using AIThread.Data.Context;
 using AIThread.Data.Memory;
 using AIThread.Data.Messaging;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -22,6 +24,9 @@ public static class DependencyInjection
     {
         var connectionString = configuration.GetConnectionString("Default") ?? DefaultConnectionString;
         var redisConnectionString = configuration.GetConnectionString("Redis") ?? DefaultRedisConnectionString;
+
+        services.AddSingleton(_ => new DatabaseInstance(connectionString));
+        services.AddHostedService<DatabaseInstanceMonitor>();
 
         // A factory rather than a scoped context: executors update rows from many parallel tasks.
         services.AddDbContextFactory<AIThreadDbContext>(options =>
@@ -53,21 +58,15 @@ public static class DependencyInjection
         return services;
     }
 
-    // Applies pending migrations. A database outage is logged instead of crashing the host,
-    // so the dashboard can still report what is wrong.
+    // Only the owner may migrate or run workers. A new SQL catalog must exist before a database-scoped lock can be taken.
     public static async Task InitializeDataLayerAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
     {
-        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("AIThread.Data");
-        try
-        {
-            var factory = services.GetRequiredService<IDbContextFactory<AIThreadDbContext>>();
-            await using var db = await factory.CreateDbContextAsync(cancellationToken);
-            await db.Database.MigrateAsync(cancellationToken);
-            logger.LogInformation("Database is up to date.");
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Database migration failed. Check ConnectionStrings:Default.");
-        }
+        var factory = services.GetRequiredService<IDbContextFactory<AIThreadDbContext>>();
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var creator = db.GetService<IRelationalDatabaseCreator>();
+        if (!await creator.ExistsAsync(cancellationToken)) await creator.CreateAsync(cancellationToken);
+        await services.GetRequiredService<DatabaseInstance>().AcquireAsync(cancellationToken);
+        await db.Database.MigrateAsync(cancellationToken);
+        services.GetRequiredService<ILoggerFactory>().CreateLogger("AIThread.Data").LogInformation("Database is up to date.");
     }
 }

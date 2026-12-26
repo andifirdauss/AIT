@@ -30,6 +30,7 @@ public sealed partial class ExecutorAgent
         builder.Append($"Action: {(task.IsCreate ? "create a new file" : "edit an existing file")}\n");
         builder.Append($"Target file: {task.File}\n\n");
 
+        builder.Append(job.Lessons);
         builder.Append("## Instruction\n").Append(task.Instruction.Trim()).Append("\n\n");
 
         var references = await BuildReferencesAsync(job, cancellationToken);

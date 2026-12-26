@@ -26,6 +26,7 @@ public static class AppEventTypes
     public const string MemoryExtracted = "memory.extracted";
     public const string ProjectChanged = "project.changed";
     public const string NodeChanged = "node.changed";
+    public const string NodeHealth = "node.health";
     public const string TelegramChanged = "telegram.changed";
     public const string SkillChanged = "skill.changed";
     public const string BusinessChanged = "business.changed";

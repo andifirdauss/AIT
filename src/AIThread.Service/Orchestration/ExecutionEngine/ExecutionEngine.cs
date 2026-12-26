@@ -29,10 +29,12 @@ public sealed record ExecutionSummary(IReadOnlyList<TaskResult> Results, long Wa
 // the slowest chain — not the sum of all tasks. Tasks whose dependency failed are skipped, not attempted. Tasks may
 // keep arriving while it runs (ExecutionFeed): each starts as soon as its dependencies are done.
 // Delete and move tasks are done by FileOperations without a model.
-public sealed partial class ExecutionEngine(IExecutorAgent executor, INodeConcurrencyLimiter limiter, IFileOperations fileOperations) : IExecutionEngine
+public sealed partial class ExecutionEngine(IExecutorAgent executor, INodeConcurrencyLimiter limiter, IFileOperations fileOperations,
+    IModelHealth health, IExecutorRouting routing) : IExecutionEngine
 {
     private static string NoModel => Lang.T("tanpa model", "no model");
 
+    private readonly object _dispatch = new();
     private int _roundRobin;
 
     // One progress line per finished task, in columns sized for the whole batch: icon, id, seconds, executor, text.

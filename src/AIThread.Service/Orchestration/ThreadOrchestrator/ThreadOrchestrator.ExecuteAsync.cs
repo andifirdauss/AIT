@@ -38,6 +38,12 @@ public sealed partial class ThreadOrchestrator
             var project = prepared.Project;
             await progress.AnchorAsync(ThreadAnchor.Line(project.Name, thread.Id), cancellationToken);
 
+            var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
+            if (prepared.Resume is null && ImpactRequest.Only(request.Prompt))
+                return await ImpactOnlyAsync(request, project, settings, scope, recorder, progress, total, cancellationToken);
+
+            await using var session = team.Start(project, scope, recorder, settings.EffectiveDeveloperName);
+            recorder.Team = session;
             // The first active planner plans; its fallback chain takes over when it is rate limited or down.
             var planners = await nodeService.GetActiveAsync(NodeRole.Planner, cancellationToken);
             var planner = planners.FirstOrDefault()
@@ -46,21 +52,34 @@ public sealed partial class ThreadOrchestrator
             var wrapper = (await nodeService.GetActiveAsync(NodeRole.Wrapper, cancellationToken)).FirstOrDefault();
             var tester = await AutoTesterAsync(planner, recorder, cancellationToken);
             if (prepared.Resume is null) benchmark.Configure(planner, executors, wrapper, tester, settings);
-            var scope = new WorkspaceScope(project.RootPath, ProjectLocator.IgnoredDirectoriesFor(project.Stacks));
 
             // 0. The project's unit tests: missing ones come back, and the related ones run while the planner plans.
             var resumedTests = prepared.Resume?.Conversation.UnitTests;
+            if (prepared.Resume is { } continuation) recorder.Lessons = continuation.Conversation.Lessons;
+            var resolvingTeam = prepared.Resume?.Question.Approval?.Team is not null;
             var earlier = prepared.Resume?.Conversation.Committed;
-            var unitTests = resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
+            var unitTests = resolvingTeam ? resumedTests : resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
             // Every write is journaled, including tasks that run while the planner plans.
             var journal = new FileJournal(dbFactory, thread.Id, scope);
             if (unitTests is not null) unitTests.AttachJournal(journal, earlier is { Executed: true } && resumedTests is null);
-            var (codeMap, labelsFromSession, promptFiles, previousTurn) = await PromptCodeMapAsync(project, request, thread.Id, cancellationToken);
-            var sessionChanges = await SessionChangesAsync(project, request.Session, thread.Id, cancellationToken);
+            var (codeMap, labelsFromSession, promptFiles, previousTurn) = resolvingTeam
+                ? (Array.Empty<Memory.CodeMapHit>(), null, Array.Empty<string>(), null)
+                : await PromptCodeMapAsync(project, request, thread.Id, cancellationToken);
+            var context = new PlannerInput(request, project, planners, scope, settings, CodeMap: codeMap, LabelsFromSession: labelsFromSession,
+                Files: promptFiles, UnitTests: unitTests);
+            if (prepared.Resume is null && ImpactAnalysis.Needed(context))
+            {
+                var report = await ImpactReportAsync(context, cancellationToken);
+                recorder.Log(ActivityLevel.Info, report);
+                await progress.PhaseAsync("·", Lang.T("Analisis dampak", "Impact analysis"), cancellationToken);
+                await progress.TextAsync(report, cancellationToken);
+                context = context with { Impact = report };
+            }
+            var sessionChanges = resolvingTeam ? null : await SessionChangesAsync(project, request.Session, thread.Id, cancellationToken);
             // What the working tree holds that no AIT thread wrote (another CLI, an IDE): memory does not know it yet.
-            var outsideChanges = await gitChanges.OutsideChangesAsync(project.ProjectId, cancellationToken);
+            var outsideChanges = resolvingTeam ? null : await gitChanges.OutsideChangesAsync(project.ProjectId, cancellationToken);
             // Without a test project there is nothing to restore into or to run before the change.
-            if (resumedTests is null && unitTests is { Suites.Count: > 0, BaselineClosed: false })
+            if (!resolvingTeam && resumedTests is null && unitTests is { Suites.Count: > 0, BaselineClosed: false })
             {
                 await RestoreUnitTestsAsync(unitTests, executors, scope, settings, recorder, progress, cancellationToken);
                 unitTestStage.StartBaseline(unitTests, promptFiles.Concat(codeMap.Select(h => h.Path)).ToList(), codeMap.Select(h => h.Module).Distinct().ToList(),
@@ -91,15 +110,24 @@ public sealed partial class ThreadOrchestrator
             var canAsk = settings.PlannerCanAsk && request.Source != ThreadSource.Dashboard && !string.IsNullOrEmpty(request.SessionId);
             // Permission can always be asked of a session, and of a dashboard thread through its page.
             var canApprove = !string.IsNullOrEmpty(request.SessionId) || request.Source == ThreadSource.Dashboard;
-            var plannerInput = new PlannerInput(request, project, planners, scope, settings, canAsk, codeMap, labelsFromSession, promptFiles,
-                AutoTesting: tester is not null, PreviousTurn: previousTurn, UnitTests: unitTests, SessionChanges: sessionChanges, CanApprove: canApprove,
-                Databases: await DatabasesAsync(project.ProjectId, cancellationToken), OutsideChanges: outsideChanges, Stream: stream);
+            var plannerInput = context with
+            {
+                CanAsk = canAsk, AutoTesting = tester is not null, PreviousTurn = previousTurn, SessionChanges = sessionChanges,
+                CanApprove = canApprove, Databases = resolvingTeam ? null : await DatabasesAsync(project.ProjectId, cancellationToken), OutsideChanges = outsideChanges, Stream = stream
+            };
             var planClock = Stopwatch.StartNew();
             PlanningResult planning;
             await progress.PhaseAsync("🧠", $"Planner · {planner.Model}", cancellationToken);
             try
             {
-                if (prepared.Resume is { Question.Approval: { } approval } waiting)
+                if (prepared.Resume is { Question.Approval: { Team: not null, Plan: { } pendingPlan } } overlap)
+                {
+                    // The plan was validated and authorized before the team check; do not send a choice back to the model.
+                    planning = new PlanningResult(pendingPlan, overlap.Conversation.Step, overlap.Conversation.Tokens,
+                        overlap.Conversation.CachedTokens, planners.FirstOrDefault(n => n.Id == overlap.Conversation.NodeId) ?? planner,
+                        ToolsNodeTokens: overlap.Conversation.ToolsNodeTokens, MemoriesUsed: overlap.Conversation.Lessons.Count);
+                }
+                else if (prepared.Resume is { Question.Approval: { } approval } waiting)
                 {
                     var decision = ApprovalReply.Parse(prepared.Reply);
                     await progress.StepAsync(decision is ApprovalDecision.Once or ApprovalDecision.Always or ApprovalDecision.AlwaysPattern or ApprovalDecision.AlwaysAll
@@ -140,6 +168,16 @@ public sealed partial class ThreadOrchestrator
                 return await AwaitAnswerAsync(recorder, progress, project, request, planning, pause, unitTests, planClock, total, cancellationToken);
 
             var plan = planning.Plan!;
+            try
+            {
+                if (plan.Tasks.Count > 0 && await CheckTeamAsync(prepared, plannerInput, planning, recorder, progress, planClock, total, cancellationToken) is { } held)
+                    return held;
+            }
+            catch
+            {
+                await stream.DrainAsync();
+                throw;
+            }
             benchmark.Plan(plan);
             // The planner's dev servers served the investigation; the change and its testing need them gone (stale code, busy ports).
             StopBackgroundProcesses(recorder);

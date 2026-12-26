@@ -10,7 +10,10 @@ namespace AIThread.Service.Orchestration;
 // What a paused planner had already committed (commit_tasks), kept with its conversation so the resumed run goes on
 // from there: the committed part of the plan, whether each file existed when its task was committed, the folders
 // outside the root allowed for them, and whether they were executed (their results are then in the thread's tasks).
-public sealed record CommittedWork(ThreadPlan Plan, IReadOnlyDictionary<string, bool> Existence, IReadOnlyList<string> Folders, int Batches, bool Executed);
+public sealed record CommittedWork(ThreadPlan Plan, IReadOnlyDictionary<string, bool> Existence, IReadOnlyList<string> Folders, int Batches, bool Executed)
+{
+    internal IReadOnlySet<string>? Dispatched { get; init; }
+}
 
 // The plan as the planner commits it, batch by batch (commit_tasks), before its final submit_plan. Committed tasks and
 // contract items are fixed: later batches only add to them. With early execution a batch goes to the execution
@@ -66,16 +69,20 @@ public sealed class PlanStream
             Batches = earlier.Batches;
             if (earlier.Executed)
             {
-                foreach (var task in Committed.Tasks) _dispatched.Add(task.Id);
+                foreach (var task in Committed.Tasks)
+                    if (earlier.Dispatched is null || earlier.Dispatched.Contains(task.Id)) _dispatched.Add(task.Id);
                 seeded.AddRange((earlierResults ?? []).Where(r => _dispatched.Contains(r.TaskKey)));
                 scope.AllowWrites(_folders);
             }
+            if (_dispatched.Count < Committed.Tasks.Count) Defer();
         }
         _feed = new ExecutionFeed(seeded);
         _nextOrder = (earlierResults?.Count ?? 0) + 1;
     }
 
-    public bool ExecutesEarly { get; }
+    public bool ExecutesEarly { get; private set; }
+    internal void Defer() => ExecutesEarly = false;
+    internal bool Sent(PlanTask task) => _dispatched.Contains(task.Id);
 
     // The committed part of the plan: summary, contract and tasks (no test, tests or publish section).
     public ThreadPlan Committed { get; private set; } = new();
@@ -188,7 +195,21 @@ public sealed class PlanStream
     public IReadOnlyList<TaskResult> TakeFinished() => _feed.TakeFinished();
 
     public CommittedWork Snapshot() =>
-        new(Clone(Committed), new Dictionary<string, bool>(_existence, StringComparer.OrdinalIgnoreCase), _folders.ToList(), Batches, _dispatched.Count > 0);
+        new(Clone(Committed), new Dictionary<string, bool>(_existence, StringComparer.OrdinalIgnoreCase), _folders.ToList(), Batches, _dispatched.Count > 0)
+        { Dispatched = new HashSet<string>(_dispatched, StringComparer.OrdinalIgnoreCase) };
+
+    // The developer chose to run only the independent part first. Keep the rest in the pending final plan.
+    internal async Task RunIndependentAsync(ThreadPlan plan, List<PlanTask> tasks, CancellationToken cancellationToken)
+    {
+        // Close the baseline for the whole approved plan before the first independent file is changed.
+        if (_beforeRun is not null) await _beforeRun(plan, cancellationToken);
+        var part = new ThreadPlan { Summary = plan.Summary, Contract = plan.Contract, Tasks = tasks, Tests = plan.Tests };
+        var entities = await _recorder.CreateTasksAsync(part, _nextOrder);
+        _final = new FeedBatch(part, tasks, entities);
+        await RunAsync();
+        foreach (var task in tasks) _dispatched.Add(task.Id);
+        Committed = new ThreadPlan { Summary = plan.Summary, Contract = plan.Contract, Tasks = plan.Tasks.Where(Sent).ToList() };
+    }
 
     // The final plan (committed tasks first): the tasks that have not gone to the engine get their ThreadTask, and what
     // must happen before files change (beforeRun) is done for the whole plan. Then RunAsync.

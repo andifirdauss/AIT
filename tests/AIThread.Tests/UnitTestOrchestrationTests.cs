@@ -1,5 +1,10 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
+using AIThread.Common.DTOs;
+using AIThread.Data.Cache;
+using AIThread.Data.Memory;
+using AIThread.Service.Implementations;
+using Microsoft.Extensions.Logging.Abstractions;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Service.Interfaces;
@@ -54,7 +59,16 @@ public class UnitTestOrchestrationTests
             .Then(t => t.MethodName == Rejected ? UnitTestResult.Failed : UnitTestResult.Passed) // after the change
             .Then(_ => UnitTestResult.Failed)                                               // the retry of the failure
             .Then(_ => UnitTestResult.Passed);                                              // after the fix
-        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: s => s.AddSingleton<ITestRunner>(runner));
+        using var folder = new TempWorkspace();
+        using var redis = new RedisConnectionProvider("127.0.0.1:1", NullLogger<RedisConnectionProvider>.Instance);
+        using var shortStore = new SwitchableShortMemoryStore(redis, "127.0.0.1:1", NullLoggerFactory.Instance);
+        shortStore.Configure(new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: Path.Combine(folder.Root, "short.db"), Options: "Pooling=False"));
+        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: services =>
+        {
+            services.AddSingleton<ITestRunner>(runner);
+            services.AddSingleton(shortStore);
+            services.AddSingleton<IMemoryService, MemoryService>();
+        });
         await harness.AddStandardNodesAsync();
         var project = await PrepareAsync(harness);
         var router = harness.Router;
@@ -94,6 +108,15 @@ public class UnitTestOrchestrationTests
         Assert.Empty(report.Rounds[1].Regressions);
         var first = report.Tests.Single(t => t.Number == "UT-0001");
         Assert.Equal(("passed", "passed", UnitTestReportItem.Ok), (first.Baseline, first.After, first.Verdict));
+        var memory = harness.Service<IMemoryService>();
+        var lookup = new MemorySearch(harness.ProjectId, Text: $"Ubah {UserFile}");
+        var lesson = Assert.Single(await memory.GetLessonsAsync(lookup, default));
+        Assert.Equal(result.ThreadId, lesson.SourceThreadId);
+        Assert.Equal(MemoryKind.Lesson, lesson.Kind);
+        Assert.Contains("UT-0001", lesson.Description);
+        Assert.Contains("Validasi dikembalikan", lesson.Description);
+        Assert.DoesNotContain("UT-0002", lesson.Description);
+        Assert.DoesNotContain(BrokenLine, lesson.Description);
         Assert.Equal(UnitTestReportItem.Retired, report.Tests.Single(t => t.Number == "UT-0002").Verdict);
         // The retired test does not run after the change.
         Assert.DoesNotContain(runner.Calls.Skip(1), call => call.Contains(Accepted));
@@ -110,6 +133,9 @@ public class UnitTestOrchestrationTests
         Assert.Contains(observer.Lines, l => l.Contains("Unit test · baseline"));
         Assert.Contains(observer.Lines, l => l.Contains("1 regresi"));
         Assert.Contains("Unit tests after the change", router.CallsTo(ScriptedAgent.Wrapper).Single().LastUser);
+        await harness.Rollback.RollbackAsync(result.ThreadId);
+        Assert.Empty(await memory.GetLessonsAsync(lookup, default));
+        Assert.Null(await memory.GetAsync(MemoryLevel.Long, lesson.Id));
     }
 
     [Theory]
@@ -232,6 +258,7 @@ public class UnitTestOrchestrationTests
         Assert.Equal(14, thread.TesterTokens);
         Assert.Equal("tester-model", thread.TesterModel);
         Assert.Contains(thread.Tasks, t => t.TaskKey == "V1-1" && t.FilePath == TestFile);
+        Assert.Empty(harness.Memory.Lessons(result.ThreadId));
         var report = UnitTestReport.FromJson(thread.UnitTestJson)!;
         var added = report.Tests.Single(t => t.Decision == "new");
         Assert.Equal(("UT-0003", UnitTestReportItem.Ok), (added.Number, added.Verdict));

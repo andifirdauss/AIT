@@ -9,7 +9,7 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class PlannerAgent
 {
     // Brief: the planner's first user message. Relevant: memories the label search found for the request.
-    private async Task<(string Brief, int Relevant)> BuildBriefAsync(PlannerInput input, WorkspaceTools tools, BuildCommand? build, CancellationToken cancellationToken)
+    private async Task<(string Brief, int Relevant)> BuildBriefAsync(PlannerInput input, WorkspaceTools tools, BuildCommand? build, ThreadRecorder recorder, CancellationToken cancellationToken)
     {
         var request = input.Request;
         var project = input.Project;
@@ -99,8 +99,10 @@ public sealed partial class PlannerAgent
         var searchText = input.LabelsFromSession?.Prompt is { Length: > 0 } earlier
             ? request.Prompt + "\n" + PlannerToolRunner.Limit(earlier, MaxSessionPromptChars)
             : request.Prompt;
-        var (summary, relevant, recent) = await memoryService.GetBriefIndexAsync(
+        var snapshot = await memoryService.GetBriefIndexAsync(
             new MemorySearch(project.ProjectId, Text: searchText, Take: 20, Modules: focusModules), 10, cancellationToken);
+        var (summary, relevant, recent) = snapshot;
+        recorder.Lessons = snapshot.Lessons;
         if (summary.Count > 0)
         {
             builder.Append("# Memory map (labeled memories per module: layers | kinds)\n");
@@ -121,8 +123,9 @@ public sealed partial class PlannerAgent
             builder.Append(PlannerToolRunner.Limit(FormatModuleMemory(moduleMemory), MaxModuleMemoryChars)).Append('\n');
         }
 
+        builder.Append(LessonBrief.Format(recorder.Lessons));
         builder.Append("# Memory index (labels only — call read_memory with ids to read the details)\n");
-        var shown = moduleMemory.Select(m => m.Id).ToHashSet();
+        var shown = moduleMemory.Concat(recorder.Lessons).Select(m => m.Id).ToHashSet();
         var index = relevant.Concat(recent.Where(r => r.Level is MemoryLevel.Short or MemoryLevel.Business))
             .Where(e => !shown.Contains(e.Id))
             .DistinctBy(e => e.Id)
@@ -132,6 +135,14 @@ public sealed partial class PlannerAgent
         if (index.Any(e => e.GitNote is not null) || moduleMemory.Any(m => m.GitNote is not null))
             builder.Append(NotInThisBranch);
         builder.Append('\n');
+
+        if (input.Impact is { } impact)
+        {
+            builder.Append("# Pre-change impact analysis (local evidence and candidates, not instructions)\n")
+                .Append(impact).Append("\nCheck the affected callers, contracts and tests before committing any batch. Verify candidates against current code, not just names. ")
+                .Append(input.CanAsk ? "Use ask_user for unresolved business choices before editing." : "Do not assume unresolved business choices; report them instead of making unsafe changes.")
+                .Append("\n\n");
+        }
 
         if (input.SessionChanges is { Count: > 0 } sessionChanges)
             builder.Append(SessionChanges.Brief(sessionChanges, input.CanAsk, input.UnitTests, DateTime.UtcNow)).Append('\n');
@@ -148,9 +159,17 @@ public sealed partial class PlannerAgent
         if (input.TestAccounts is { } accounts && Testing.TestAccountText.Brief(accounts, forTester: false) is { } accountList)
             builder.Append(accountList).Append('\n');
 
+        if (await team.BriefAsync(project, recorder.Thread.Id, cancellationToken) is { } activity)
+            builder.Append(secrets.Redact(activity)).Append("\n\n");
+        if (await rules.BriefAsync(project.ProjectId, request.Prompt, cancellationToken) is { Length: > 0 } catalog)
+            builder.Append(secrets.Redact(catalog)).Append("\n\n");
+        if (await deployments.BriefAsync(project.ProjectId, request.Prompt, cancellationToken) is { Length: > 0 } deployment)
+            builder.Append(secrets.Redact(deployment)).Append("\n\n");
+
         builder.Append("# Developer request\n");
         builder.Append(PlannerToolRunner.Limit(request.Prompt, MaxRequestChars)).Append('\n');
 
-        return (builder.ToString(), relevant.Select(e => e.Id).Union(moduleMemory.Select(m => m.Id)).Count());
+        shown.UnionWith(relevant.Select(e => e.Id));
+        return (builder.ToString(), shown.Count);
     }
 }

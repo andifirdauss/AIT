@@ -1,6 +1,8 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Memory;
+using AIThread.Common.Localization;
+using AIThread.Service.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Implementations;
@@ -10,6 +12,12 @@ public sealed partial class MemoryService
     // Saving from the form labels an unlabeled (or to-be-reviewed) memory for good; its old label is kept as LegacyLabel.
     public async Task<MemoryItemDto?> UpdateAsync(MemoryLevel level, Guid id, SaveMemoryRequest request, CancellationToken cancellationToken = default)
     {
+        static void CheckKind(MemoryKind? source, MemoryKind target)
+        {
+            if (source == MemoryKind.Lesson || target == MemoryKind.Lesson)
+                throw new AppValidationException(Lang.T("Pelajaran berasal dari hasil test dan tidak bisa diedit.", "Lessons come from test results and cannot be edited."));
+        }
+
         var projects = await LocalProjectsAsync(cancellationToken);
         var projectId = request.Type == MemoryType.Knowledge ? null : request.ProjectId;
         var owner = projects.Find(projectId);
@@ -19,6 +27,7 @@ public sealed partial class MemoryService
             EnsureShortStore();
             var record = await shortStore.GetAsync(id);
             if (record is null) return null;
+            CheckKind(record.Kind, request.Kind);
 
             var keyOwner = owner ?? (record.ProjectKey is { } k ? new ProjectScope(Guid.Empty, k, record.ProjectName ?? string.Empty) : null);
             var label = await PrepareLabelAsync(request, request.Type == MemoryType.Knowledge ? null : keyOwner, cancellationToken);
@@ -48,6 +57,7 @@ public sealed partial class MemoryService
         await using var db = await longStore.CreateAsync(cancellationToken);
         var entity = await db.LongMemories.FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
         if (entity is null) return null;
+        CheckKind(entity.Kind, request.Kind);
 
         var longOwner = owner ?? (entity.ProjectKey is { } key ? new ProjectScope(Guid.Empty, key, entity.ProjectName ?? string.Empty) : null);
         var longLabel = await PrepareLabelAsync(request, request.Type == MemoryType.Knowledge ? null : longOwner, cancellationToken);

@@ -15,7 +15,10 @@ public sealed partial class PlannerAgent
         var tools = new WorkspaceTools(input.Scope, secrets);
         var build = input.Settings.BuildEnabled ? BuildCommandResolver.Resolve(input.Project.RootPath, input.Project.Modules, null, out _) : null;
         ThreadBenchmark.Current?.BeginBrief();
-        var (brief, relevant) = await BuildBriefAsync(input, tools, build, cancellationToken);
+        var (brief, relevant) = await BuildBriefAsync(input, tools, build, recorder, cancellationToken);
+        if (recorder.Lessons.Count > 0)
+            recorder.Log(AIThread.Common.Enums.ActivityLevel.Info, Lang.T($"Planner menerima {recorder.Lessons.Count} pelajaran regresi terkait.",
+                $"Planner received {recorder.Lessons.Count} relevant regression lesson(s)."));
         ThreadBenchmark.Current?.EndBrief(input, brief, recorder.Thread.GitBaseCommit);
         await progress.StepAsync(LabelLine(input.CodeMap, relevant, input.LabelsFromSession), cancellationToken, hang: 3);
         var canGit = GitTools.IsRepository(input.Scope.Root);

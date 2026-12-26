@@ -206,19 +206,27 @@ ubah konfigurasi node, lalu ulangi permintaan dan pemeriksaan yang sama. Membuka
 **Lolos pertama** = perubahan yang semua tugas rencananya berhasil dan pemeriksaannya lulus tanpa putaran perbaikan,
 dibagi perubahan dengan hasil pemeriksaan yang meyakinkan. Satuan satu perubahan, bukan satu file: build atau review
 bersama tidak memberi putusan per file. Tanpa hasil dilaporkan terpisah, bukan nol persen. Perhatikan jumlah sampel,
-putaran perbaikan, antrean, waktu sampai jawaban dan token. Hasil tidak mengubah pemilihan Executor otomatis.
+putaran perbaikan, antrean, waktu sampai jawaban dan token. Benchmark per perubahan ini tidak memilih Executor.
 
 **Jalankan tes sintetis** tetap tersedia untuk memperkirakan waktu model satu perubahan kecil tanpa menjalankan
 thread. Tiap model dan ukuran konteks dipanggil 3 kali (Planner dan Tools Node sekitar 30.000 token, node lain 6.000).
 Mediannya dikalikan perkiraan jumlah panggilan per node. Cache prompt sengaja tidak dipakai; build, test, dan antrean
 AIT tidak dihitung. Satu tes bisa memakai sekitar 200.000 token.
 
+### Pemilihan Executor
+
+Di **Node**, pilih mode untuk seluruh proyek. **Capacity** (bawaan) membagi tugas berdasarkan slot dan prioritas. **Recommendation** tetap memakai kapasitas sambil mencatat saran. **Adaptive** mengutamakan model unggul hanya jika sehat dan ada slot kosong. Bila penuh, tidak sehat, atau buktinya belum kuat, AIT memakai kapasitas. Mengedit prioritas memengaruhi semua proyek dan jenis tugas.
+
+Laporan memisahkan antarmuka, backend, SQL, tes dan berkas lain. AIT meninjau maksimal 200 thread awal yang selesai dalam 30 hari untuk proyek lokal terpilih dan konfigurasi Executor yang sesuai, tanpa rollback. Nilai diberikan kepada model yang menjawab, termasuk cadangan. Jawaban yang dikoreksi atau tidak jelas pemeriksaannya tidak dinilai. Build atau review bersama bukan putusan untuk setiap file. Tes dengan satu target eksplisit dan baseline lulus bisa memberi bukti per file.
+
+AIT membandingkan satu hasil per thread, jenis, model dan pemeriksaan sebanding. Syarat: model aktif berbeda, minimal 8 thread sebanding masing-masing, unggul minimal 15 poin persentase, interval Wilson 90% tidak bertumpuk dan tidak ada kelompok yang memenuhi syarat tetapi bertentangan. Riwayat bukan eksperimen terkontrol. Lihat keputusan saat tugas dimulai di log thread.
+
 ### Aturan pemilihan node
 
 - **Planner**: node aktif dengan prioritas terkecil yang dipakai. Bila ia kena rate limit, yang mengambil alih adalah
   [node cadangan](#node-cadangan) yang dipilih untuknya, bukan otomatis planner aktif berikutnya.
 - **Wrapper**: hanya satu yang dipakai — node aktif dengan prioritas terkecil.
-- **Executor**: semua node aktif dipakai. Tiap tugas diberikan ke executor dengan slot kosong terbanyak, lalu
+- **Executor**: kecuali bila Adaptive memilih model unggul, tugas diberikan ke executor dengan slot kosong terbanyak, lalu
   prioritas terkecil, lalu bergiliran.
 - **Wrapper** juga dipakai untuk ekstraksi memory, dan menjadi model passthrough bila *Model passthrough* diset
   otomatis.
@@ -231,6 +239,28 @@ AIT tidak dihitung. Satu tes bisa memakai sekitar 200.000 token.
 - **Tester**: node aktif dengan prioritas terkecil. Dipakai untuk menilai unit test yang gagal setelah perubahan
   (project dengan [katalog unit test](#unit-test-project)), dan untuk testing aplikasi bila planner yang dipakai
   menyalakan *Auto Testing* (lihat [Auto Testing](#auto-testing-node-tester)).
+
+### Kesehatan model
+
+Halaman **Node** menampilkan hasil terakhir per ID model atau combo, termasuk model CLI, penulis wiki dan Skill
+Orchestrator. Semua peran dengan ID yang sama berbagi status selama server berjalan. Ini bukan status setiap akun
+di balik combo. 9router yang online belum membuktikan model bisa menjawab. Membuka halaman tidak menguji model.
+
+- Kartu menunjukkan waktu terakhir berhasil, jumlah gagal beruntun, jenis dan waktu kegagalan terakhir, serta waktu
+  untuk mencoba lagi. Satu panggilan dihitung setelah percobaan ulang internal. Pembatalan dan kesalahan isi permintaan
+  tidak menambah hitungan. Perubahan ke status dijeda, perlu akses, atau pulih dicatat di log aktivitas.
+- **Perlu akses**: perbaiki API key di Pengaturan jika ditolak 9router, atau sambungkan kembali provider/CLI,
+  lalu klik **Test**. Panggilan otomatis ditahan sampai tes berhasil. Mengganti alamat atau memasukkan ulang key
+  9router menghapus status model router, bukan status CLI. Restart menghapus semua status.
+- **Dijeda**: batas pemakaian (429) atau dua gangguan beruntun (timeout, koneksi putus, error server) menahan
+  permintaan selama 60 detik. Jika ada waktu tunggu positif dari server (`Retry-After` atau `retry-after-ms`),
+  waktu itu berlaku sejak kegagalan terakhir, termasuk pada gangguan pertama. Test juga mematuhi waktu tunggu.
+- Setelah jeda, satu permintaan berikutnya menguji pemulihan. Tidak ada panggilan terjadwal untuk mengetes model.
+  **Test** mengirim permintaan singkat langsung ke model tanpa memakai cadangan dan dapat memakai token.
+- Executor mendahulukan model yang tidak dijeda sebelum membandingkan slot dan prioritas. Panggilan lewat node
+  mengikuti rantai cadangan yang dipilih bila model tidak tersedia. Penolakan key 9router tidak memicu perpindahan.
+  Ringkasan modul yang tertunda tetap bisa diproses pada putaran berikutnya. Penerusan HTTP mentah ke 9router
+  di luar orkestrasi tidak termasuk pemeriksaan ini.
 
 ### Node cadangan
 

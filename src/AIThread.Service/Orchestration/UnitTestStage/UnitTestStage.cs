@@ -55,6 +55,9 @@ public sealed class UnitTestSession
     // Results after the change by test id (new tests included), the latest round winning.
     public Dictionary<Guid, TestVerdict> After { get; } = [];
 
+    // Session only, never serialized into the report. Null disqualifies a test for the rest of this run.
+    public Dictionary<Guid, RegressionEvidence?> Regressions { get; } = [];
+
     // Tests the plan adds, as found in their files after the executors ran; registered when the thread ends.
     public List<UnitTestCase> NewTests { get; } = [];
 
@@ -74,6 +77,9 @@ public sealed class UnitTestSession
 
     public UnitTestCase? ByNumber(string number) => Active.FirstOrDefault(t => string.Equals(t.DisplayNumber, number, StringComparison.OrdinalIgnoreCase));
 }
+
+// Keep the single code target assigned to this failure, not runner output or the proposed fix.
+public sealed record RegressionEvidence(int FailedRound, string File, string? TriageReason, int? PassedRound = null);
 
 // Stored on the thread as JSON (ThreadRun.UnitTestJson) for the thread page.
 public sealed class UnitTestReport

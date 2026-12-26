@@ -40,6 +40,8 @@ public sealed partial class NodeCaller
                 if (reserved is not null && !reserved.Holds(current))
                     throw new InvalidOperationException(Lang.T("Slot yang dipesan tidak aktif untuk node ini.", "The reserved slot is not active for this node."));
 
+                cancellationToken.ThrowIfCancellationRequested();
+                health.ThrowIfBlocked(current.Model);
                 var request = await build(current);
                 using var acquired = reserved is null ? await limiter.AcquireAsync(current, cancellationToken) : null;
                 if (acquired is not null)

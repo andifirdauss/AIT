@@ -21,6 +21,7 @@ public class SystemSetting : BaseEntity
     public int PlannerMaxSteps { get; set; } = 24;
     public int ExecutorMaxRetries { get; set; } = 1;
     public int MaxParallelTasks { get; set; } = 8;
+    public string ExecutorRoutingMode { get; set; } = "Capacity";
     public int RequestTimeoutSeconds { get; set; } = 600;
 
     // The planner may pause a thread with a clarifying question (ask_user) when the request is genuinely ambiguous.

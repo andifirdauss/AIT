@@ -16,6 +16,10 @@ public sealed partial class MemoryTransferService
         if (item.Label?.Trim().Length > 300) return Lang.T("label lebih dari 300 karakter.", "the label is longer than 300 characters.");
         if (string.IsNullOrWhiteSpace(item.Description)) return Lang.T("deskripsi kosong.", "empty description.");
         if (item.ProjectKey?.Length > 300) return Lang.T("project key lebih dari 300 karakter.", "the project key is longer than 300 characters.");
+        if (item.Kind == MemoryKind.Lesson && (item.Type != MemoryType.Project || item.Level != MemoryLevel.Long
+            || string.IsNullOrWhiteSpace(item.ProjectKey) || item.SourceThreadId is null || item.SourceThreadId == Guid.Empty))
+            return Lang.T("Pelajaran memerlukan long memory project, project key dan thread sumber.",
+                "A lesson requires project long memory, a project key and a source thread.");
         return null;
     }
 }

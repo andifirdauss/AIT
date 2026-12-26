@@ -26,8 +26,8 @@ public static class ThreadCommand
     private const int DefaultTimeoutSeconds = 240;
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(2);
 
-    private static string Usage => Lang.T("Pemakaian: AIThread.exe thread wait <id> [--timeout detik] [--json] | thread approve <id> once|always|deny [--json]",
-        "Usage: AIThread.exe thread wait <id> [--timeout seconds] [--json] | thread approve <id> once|always|deny [--json]");
+    private static string Usage => Lang.T("Pemakaian: AIThread.exe thread wait <id> [--timeout detik] [--json] | thread approve <id> once|always|deny|wait|independent|branch [--json]",
+        "Usage: AIThread.exe thread wait <id> [--timeout seconds] [--json] | thread approve <id> once|always|deny|wait|independent|branch [--json]");
 
     public static async Task<int> RunAsync(int port, IReadOnlyList<string> rest, int? timeout, bool json)
     {
@@ -58,6 +58,9 @@ public static class ThreadCommand
         "once" => ApprovalDecision.Once,
         "always" => ApprovalDecision.Always,
         "deny" => ApprovalDecision.Deny,
+        "wait" or "tunggu" => ApprovalDecision.WaitForTeam,
+        "independent" or "lain" => ApprovalDecision.Independent,
+        "branch" or "cabang" => ApprovalDecision.SeparateBranch,
         _ => null
     };
 

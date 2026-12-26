@@ -2,6 +2,7 @@ using AIThread.Common.DTOs;
 using AIThread.Common.Localization;
 using AIThread.Data.Memory;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
 using Microsoft.Extensions.Logging;
 
 namespace AIThread.Service.Memory;
@@ -48,6 +49,11 @@ public sealed partial class ModuleSummaryWriter
                     activityLog.Info("memory", Lang.T($"Ringkasan modul `{folded.Summary.Module}` ({folded.Summary.ProjectName ?? item.Key}) diperbarui", $"Module summary `{folded.Summary.Module}` ({folded.Summary.ProjectName ?? item.Key}) updated") +
                         (parts.Count > 0 ? $": {string.Join(", ", parts)}." : "."));
                     eventBus.Publish(AppEvent.Create(AppEventTypes.MemoryChanged, new { id = folded.Summary.Id, action = "summary" }));
+                }
+                catch (NineRouterException ex) when (ex.IsHealthBlocked || ex.IsProviderLoginRequired || ex.StatusCode is 401 or 403 or 429)
+                {
+                    _lastMessage = Lang.T("Ringkasan ditunda. Periksa kondisi model di menu Node.", "Summaries postponed. Check model health on the Node page.");
+                    break;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

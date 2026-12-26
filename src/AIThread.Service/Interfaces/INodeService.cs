@@ -30,4 +30,5 @@ public interface INodeService
     Task<PipelineStatusDto> GetPipelineStatusAsync(CancellationToken cancellationToken = default);
 
     Task<NodeTestResultDto> TestAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<NodeTestResultDto> TestBackgroundAsync(string task, CancellationToken cancellationToken = default);
 }

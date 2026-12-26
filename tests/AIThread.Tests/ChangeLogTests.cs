@@ -8,6 +8,7 @@ using AIThread.Data.Memory;
 using AIThread.Data.Messaging;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Memory;
+using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -79,6 +80,25 @@ public class ChangeLogTests
     public void Entry_without_a_title_is_dropped()
     {
         Assert.Null(ChangeLog.ParseEntry(JsonNode.Parse("""{"title": " ", "files": []}""")!.AsObject()));
+    }
+
+    [Fact]
+    public async Task A_login_failure_postpones_the_remaining_modules_without_discarding_their_changes()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await SetKeyAsync(harness, "k");
+        await harness.AddNodeAsync(NodeRole.ToolsNode, "catalog");
+        var first = await AddAsync(harness, "Order", MemoryKind.Change, "Tambah pesanan", DateTime.UtcNow.AddHours(-1));
+        var second = await AddAsync(harness, "User", MemoryKind.Change, "Tambah pengguna", DateTime.UtcNow);
+        harness.Router.On(ScriptedAgent.ModuleSummary, _ => throw new NineRouterException("login needed", 503) { IsProviderLoginRequired = true });
+        var writer = harness.Service<IModuleSummaryWriter>();
+        Assert.Equal(0, await writer.RunAsync(default));
+        Assert.Single(harness.Router.CallsTo(ScriptedAgent.ModuleSummary));
+        Assert.NotNull(await FindAsync(harness, first));
+        Assert.NotNull(await FindAsync(harness, second));
+        harness.Router.On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":["Kelola data pesanan"]}"""))
+            .On(ScriptedAgent.ModuleSummary, ScriptedRouter.Text("""{"features":["Kelola data pengguna"]}"""));
+        Assert.Equal(2, await writer.RunAsync(default));
     }
 
     [Fact]

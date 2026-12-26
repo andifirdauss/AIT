@@ -11,6 +11,9 @@ public sealed partial class NineRouterService
             var wait = date - DateTimeOffset.UtcNow;
             return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
         }
+        if (response.Headers.TryGetValues("retry-after-ms", out var values)
+            && int.TryParse(values.FirstOrDefault(), out var milliseconds) && milliseconds > 0)
+            return TimeSpan.FromMilliseconds(milliseconds);
         return null;
     }
 }

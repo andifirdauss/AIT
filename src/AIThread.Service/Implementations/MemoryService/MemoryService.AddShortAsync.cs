@@ -4,6 +4,7 @@ using AIThread.Common.Localization;
 using AIThread.Common.Memory;
 using AIThread.Data.Cache;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
 using Microsoft.Extensions.Logging;
 
 namespace AIThread.Service.Implementations;
@@ -12,6 +13,8 @@ public sealed partial class MemoryService
 {
     public async Task<MemoryItemDto> AddShortAsync(SaveMemoryRequest request, Guid? sourceThreadId = null, CancellationToken cancellationToken = default)
     {
+        if (request.Kind == MemoryKind.Lesson) throw new AppValidationException(Lang.T(
+            "Pelajaran hanya dibuat dari hasil regresi unit test.", "Lessons are only created from unit test regressions."));
         var projects = await LocalProjectsAsync(cancellationToken);
         var owner = request.Type == MemoryType.Knowledge ? null : projects.Find(request.ProjectId);
         var label = await PrepareLabelAsync(request, owner, cancellationToken);

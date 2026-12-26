@@ -4,13 +4,20 @@ using AIThread.Common.Enums;
 namespace AIThread.Service.Interfaces;
 
 public sealed record BriefMemoryIndex(IReadOnlyList<MemoryModuleSummary> Summary, IReadOnlyList<MemoryIndexEntry> Relevant,
-    IReadOnlyList<MemoryIndexEntry> Recent);
+    IReadOnlyList<MemoryIndexEntry> Recent)
+{
+    public IReadOnlyList<MemoryItemDto> Lessons { get; init; } = [];
+}
 
 // Short memory lives in Redis for one day, then is consolidated into long memory in the database. Project memory is a
 // change log: one Change entry per thread plus one Summary per module (ModuleSummaryWriter).
 public interface IMemoryService
 {
     Task<MemoryItemDto> AddShortAsync(SaveMemoryRequest request, Guid? sourceThreadId = null, CancellationToken cancellationToken = default);
+
+    Task<int> SaveLessonsAsync(Guid threadId, string projectKey, IReadOnlyList<SaveMemoryRequest> lessons, CancellationToken cancellationToken);
+    Task ForgetLessonsAsync(Guid threadId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<MemoryItemDto>> GetLessonsAsync(MemorySearch search, CancellationToken cancellationToken);
 
     // Labels only (project + knowledge) — what the planner scans first: the two-layer search over free text.
     Task<IReadOnlyList<MemoryIndexEntry>> GetIndexAsync(Guid? projectId, string? query, int take, CancellationToken cancellationToken = default);

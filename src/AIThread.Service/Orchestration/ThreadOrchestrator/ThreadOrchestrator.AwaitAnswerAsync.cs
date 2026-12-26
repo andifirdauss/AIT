@@ -23,6 +23,8 @@ public sealed partial class ThreadOrchestrator
         CancellationToken cancellationToken)
     {
         var thread = recorder.Thread;
+        // The user can answer immediately. Do not let cleanup of this lease delete a resumed run's new lease.
+        if (recorder.Team is not null) await recorder.Team.DisposeAsync();
         var text = pause.Question.ToText();
         await progress.FinalAsync(text, cancellationToken);
         await recorder.UpdateThreadAsync(t =>
@@ -42,7 +44,7 @@ public sealed partial class ThreadOrchestrator
         });
         // A dashboard thread has no session: its permission requests are answered on the thread page, under its own key.
         questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), pause.Question,
-            pause.Conversation with { UnitTests = unitTests });
+            pause.Conversation with { UnitTests = unitTests, Lessons = recorder.Lessons });
         if (pause.Question.Approval is not null)
             eventBus.Publish(AppEvent.Create(AppEventTypes.ApprovalRequested, new { ThreadId = thread.Id, project.ProjectId }, thread.Id));
         recorder.Log(ActivityLevel.Info, Lang.T($"Planner bertanya ke developer; thread menunggu jawaban: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}", $"The planner asked the developer; the thread waits for the answer: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}"));

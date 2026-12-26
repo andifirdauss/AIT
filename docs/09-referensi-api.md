@@ -103,6 +103,10 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 | Method | Path | Body |
 |---|---|---|
 | `GET` | `/api/nodes` | — |
+| `GET` | `/api/nodes/executor-routing` | `projectId?` — bukti dan saran per jenis tugas |
+| `PUT` | `/api/nodes/executor-routing` | `{ "mode": "Capacity" }` — `Capacity`, `Recommendation`, `Adaptive` (global) |
+| `GET` | `/api/nodes/health` | Status per ID model yang pernah dipanggil: `status` (`unknown`, `healthy`, `degraded`, `login`, `cooldown`, `ready`, `checking`), `reason`, `consecutiveFailures`, `lastSuccess`, `lastFailure`, `retryAt`. Tanpa panggilan model |
+| `POST` | `/api/nodes/background/{task}/test` | `wiki` atau `skill`: uji langsung model latar yang tersimpan atau Planner otomatis. Hasil seperti tes node; dapat memakai token |
 | `GET` | `/api/nodes/pipeline` | — (`isReady`, jumlah per peran, `issues`) |
 | `GET` | `/api/nodes/benchmark/planner-threads` | Maks 10 thread dengan waktu Planner; `measurement` berisi hasil percobaan awal, waktu brief, jumlah baca indeks dan `usage[]` per peran/model, `null` untuk riwayat lama |
 | `GET` | `/api/nodes/benchmark/changes` | `samples`, `unmatched`, `comparisons[]` per jenis dan kasus setara. `configurations[]`: jumlah lolos pertama, diperiksa, tanpa hasil, total putaran perbaikan, rata-rata waktu jawaban awal, total `usage[]` dan `threadIds[]`. Tanpa panggilan model |
@@ -150,6 +154,12 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 | `GET` | `/api/projects/{id}/structure/search?q=` | min. 2 karakter; maks 100: `kind` (`type`/`member`/`file`), `name`, `detail`, `path`, `line` |
 | `DELETE` | `/api/projects/{id}?includeSharedMemory=false` | thread dipertahankan; memory di mesin ini dihapus, memory di store bersama hanya bila `includeSharedMemory=true`; bila clone lain dengan key sama masih terdaftar, memory pindah ke clone itu. Katalog unit test mengikuti memory |
 
+### Aktivitas dan deployment
+
+- `GET /api/projects/{id}/team`: `shared` dan `active[]` berisi thread, developer, branch, target dan waktu kedaluwarsa.
+- `GET /api/projects/{id}/deployments`: environment beserta refCommit, lastConfirmed dan sepuluh event terakhir.
+- `POST /api/projects/{id}/deployments`: [laporan CI/CD dan token](07-cara-kerja.md#laporan-deployment). Pengulangan identik: `duplicate: true`. 503 nonaktif, 401 tidak berizin, 400 tidak valid, 404 proyek/environment tidak dikenal, 409 isi atau ref berbeda.
+
 ### Unit test
 
 Katalog [unit test](07-cara-kerja.md#unit-test) project, dipakai bersama lewat project key (`400` bila project belum
@@ -187,6 +197,8 @@ punya key). Respons **tidak pernah** memuat snapshot isi file test; hanya `hasSn
 
 ### Memory
 
+`GET /api/memory?kind=Lesson` menampilkan pelajaran regresi. `POST` dan `PUT` manual tidak dapat membuat atau mengubah `Lesson`; `DELETE` tetap tersedia.
+
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/memory` | `level`, `type`, `projectId`, `search`, `module`, `layer`, `kind`, `labeled` (`true`/`false`), `needsReview`, `environment` (dengan `projectId`: hanya memory yang perubahannya sudah masuk environment itu), `page`, `pageSize` (maks 200). Tiap memory memuat `gitAuthor`, `gitBranch`, `gitCommit` (asal-usul) dan `gitState` (status perubahannya di clone author, dari `ThreadChanges`), `fromCommit` (dirangkum dari commit di luar AIT) |
@@ -219,6 +231,9 @@ bila belum berlabel), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `label
 
 ### Business memory (wiki bisnis)
 
+- `GET /api/business/projects/{projectId}/rules?search=&uncovered=true&includeArchived=true&skip=0` — filter opsional, 50 aturan per halaman.
+- `GET /api/business/projects/{projectId}/rules/{pageId}/{ruleId}` — referensi, tes, kandidat, versi dan riwayat.
+
 Lihat [Business memory](06-memory.md#business-memory-wiki-bisnis). `projectId` selalu id project di mesin ini; halaman
 disimpan per project key.
 
@@ -243,6 +258,8 @@ disimpan per project key.
 | `GET` | `/api/business/projects/{projectId}/compare?left=&right=` | `left`/`right` = nama environment atau `work` (wiki kerja) → `pages[]` (`pageId`, `module`, `title`, `status` = `same`/`changed`/`left`/`right`, `leftVersion`, `rightVersion`, `diff[]` (`kind` = `same`/`add`/`del`/`skip`, `text`; `skip` = jumlah baris sama yang dilipat)), `changes[]` (`threadId`, `title`, `author`, `branch`, `side` = `left`/`right`, `commit`) |
 
 ### Thread & dashboard
+
+`TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). Tanpa izin permanen.
 
 | Method | Path | Body / query |
 |---|---|---|
@@ -346,6 +363,7 @@ Event `ping` dikirim tiap 15 detik saat sepi.
 | `memory.changed` | `id`, `action` (`created`, `updated`, `deleted`, `promoted`, `consolidated`, `imported`, `relabel`, `summary`, `changelog`, `merged`, `unmerged`, `suggested`, `rejected`) |
 | `project.changed` | `id`, `action` |
 | `node.changed` | `id`, `action` |
+| `node.health` | `model`, `health` (bentuk status di `/api/nodes/health`) |
 | `telegram.changed` | `action` (`status`, `created`, `allowed`, `deleted`, `project`); `id` chat untuk perubahan chat, `status` untuk perubahan status bot |
 | `skill.changed` | `sourceId`, `status` (status sumber), `action` (`added`, `deleted`) bila ada, `error` bila gagal |
 | `incident.recorded` | `id` — insiden baru di menu Log (`threadId` event diisi bila terkait thread) |

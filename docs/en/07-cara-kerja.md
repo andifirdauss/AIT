@@ -76,6 +76,22 @@ logged.
 
 ## 3. Planner
 
+### Pre-change impact analysis
+
+- **Report only:** `Analyze the impact of changing CalculateBonus in src/Payroll.cs without editing`. AIT saves
+  the answer in the thread without calling a model, restoring or running tests, editing files or feeding guesses to the wiki.
+- **Analyze and change:** `Analyze the impact of src/Payroll.cs and implement the new rounding rule`. For high-risk
+  changes (e.g. payroll, data deletion, permissions, API contracts or changes across modules), AIT also runs analysis
+  automatically. Cosmetic edits normally skip it. Detection uses request terms and modules; it cannot identify every risk.
+- The report appears in progress and thread logs before edits. The planner sees it before committing the first batch.
+  For example, check whether a new bonus rule applies to closed periods. Analysis does not grant permission to execute
+  or replace verification or approvals.
+- AIT looks for candidate files, functions and modules, callers up to two levels away, and related active test numbers.
+  Recorded calls are distinguished from candidate local references (C#/JS/TS). Scans and results are bounded; dynamic
+  or unscanned calls may be missed. Give the file path and function name if the target is unclear.
+
+### Brief contents
+
 The planner gets a **brief**, built from the most stable parts to the most specific ones (so the provider's prompt cache
 can be reused between steps and between threads, and the request comes after all the material it refers to):
 
@@ -260,6 +276,12 @@ Limits:
   id, and prompts from the Dashboard, are never asked. A prompt in another project in the same session closes the pending
   question.
 - Turn it off with Setting → *Planner may ask* when you want the planner to always decide by itself.
+
+### Team activity
+
+**Project → Detail** shows active AIT work. Across machines, use the same project key and shared long memory. AIT shares the thread ID, developer, branch, relative paths, inferred functions and expiry, not prompts or code. Entries renew every 30 seconds, expire after two minutes and are released on pause or completion. This is advisory, not a lock. It cannot see arbitrary IDE edits.
+
+Before dispatch, a matching file (including a move destination) can pause the plan. Answer on the thread page, in chat or with `aithread thread approve <id> <choice>`: 1/once continues once, 3/deny stops remaining work, 7/wait checks for up to two minutes, 8/independent runs only unrelated tasks and asks again. 9/branch switches the current worktree to a new local branch only when offered: Git publishing enabled, clean repository root, unchanged HEAD and branch, no other local thread, no dispatched work or planned publish. It does not commit or push. No permanent permission; `chat -p -y` does not answer this choice. Without a reply channel, on retries, restoration or automatic fixes, AIT warns rather than blocking. A store outage can prevent detection.
 
 ### Developer permission
 
@@ -1057,6 +1079,15 @@ Its effects:
 - **The Memory menu**: the *In &lt;environment&gt;* filter shows only memory whose change reached that environment
   (memory without a thread still shows).
 
+## Deployment reports
+
+Register an environment in **Project → Detail**. Git shows code in a ref; only CI/CD reports confirm releases. Set a random secret in `AIT_DEPLOYMENT_TOKEN` for the AIT server process before startup (32–256 printable ASCII characters without spaces). Keep the same secret in CI. Use a local runner or restrict an HTTPS reverse proxy to the specific POST path. Never expose the whole AIT server. Send `Authorization: Bearer <token>` and `Content-Type: application/json` to `POST /api/projects/{id}/deployments` after the attempt:
+
+```json
+{"environment":"prod","ref":"origin/main","eventId":"release-482","source":"GitHub Actions","commit":"01ab23cd45ef678901ab23cd45ef678901ab23cd","version":"2.3.1","status":"deployed","occurredAt":"2026-01-15T09:30:00Z"}
+```
+
+Use a unique eventId per environment and attempt. Retry with identical content. Send the full commit SHA and UTC event time (Z or +00:00, at most five minutes ahead). Include the optional ref to detect stale bindings. Never send secrets in metadata or the optional note (500 characters). Use `deployed` for success, `rolled_back` with the restored version and commit, or `failed` for the failed attempt. Event time orders reports. A failure does not replace the last confirmation. No confirmation means unknown, not a live check. Removing or rebinding the environment clears its history.
 ## Commits made outside AIT
 
 Commits developers make **without AIT** can be summarized into memory and the business wiki too. It is **off by

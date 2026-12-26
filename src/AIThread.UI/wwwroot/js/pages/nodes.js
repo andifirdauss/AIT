@@ -34,6 +34,59 @@
     ['web_fetch', t('baca halaman web/API (GET) — host luar hanya yang sudah diizinkan', 'read a web page/API (GET) — outside hosts only when already allowed')]
   ];
   const nodes = new Map();
+  const health = new Map();
+  const healthLabels = {
+    unknown: [t('Belum diuji', 'Not checked'), 'secondary'], healthy: [t('Sehat', 'Healthy'), 'success'],
+    login: [t('Perlu akses', 'Access needed'), 'danger'], degraded: [t('Terganggu', 'Degraded'), 'warning'],
+    cooldown: [t('Dijeda', 'Paused'), 'warning'], checking: [t('Memeriksa', 'Checking'), 'info'],
+    ready: [t('Siap dicoba lagi', 'Ready to retry'), 'info']
+  };
+  const reasons = {
+    routerKey: t('Periksa API key 9router di Pengaturan, lalu klik Test.', 'Check the 9router API key in Settings, then click Test.'),
+    login: t('Periksa login provider atau CLI, lalu klik Test.', 'Check the provider or CLI login, then click Test.'),
+    timeout: t('Batas waktu', 'Timeout'), rateLimit: t('Batas pemakaian', 'Rate limit'),
+    unavailable: t('Layanan tidak tersedia', 'Service unavailable'), connection: t('Gangguan koneksi', 'Connection failure')
+  };
+
+  function healthRow(model) {
+    if (!model) return '';
+    return `<div class="small mt-1" data-health="${escapeHtml(model)}">${healthText(model)}</div>`;
+  }
+
+  function healthText(model) {
+    const h = health.get(model.toLowerCase());
+    const ready = h?.status === 'cooldown' && Date.parse(h.retryAt) <= Date.now();
+    const status = ready ? 'ready' : h?.status || 'unknown';
+    const [label, color] = healthLabels[status];
+    const badge = `<span class="badge text-bg-${color}">${label}</span>`;
+    if (status === 'unknown') return badge;
+    const success = `${t('Terakhir berhasil', 'Last success')}: ${fmt.dateTime(h.lastSuccess)}`;
+    const failure = h.consecutiveFailures ? `${t('Gagal beruntun', 'Consecutive failures')}: ${h.consecutiveFailures} · ${fmt.dateTime(h.lastFailure)}` : '';
+    const retry = status === 'cooldown' ? `${t('Coba lagi mulai', 'Retry from')} ${fmt.dateTime(h.retryAt)}` : '';
+    return `${badge} <span class="text-secondary">${[reasons[h.reason], retry, failure, success].filter(Boolean).join(' · ')}</span>`;
+  }
+
+  function updateHealth(model, state) {
+    const key = model.toLowerCase();
+    health.set(key, state);
+    for (const row of document.querySelectorAll('[data-health]')) {
+      if (row.dataset.health.toLowerCase() === key) row.innerHTML = healthText(model);
+    }
+  }
+
+  let healthRevision = 0;
+  async function loadHealth() {
+    const revision = ++healthRevision;
+    try {
+      const snapshot = await api.get('/api/nodes/health');
+      if (revision !== healthRevision) return;
+      health.clear();
+      for (const [model, state] of Object.entries(snapshot)) health.set(model.toLowerCase(), state);
+      for (const row of document.querySelectorAll('[data-health]')) row.innerHTML = healthText(row.dataset.health);
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
   let models = [];
   let modelsLoaded = false;
 
@@ -140,6 +193,7 @@
     return `<div class="card node-card role-${n.role} mb-2 ${n.isActive ? '' : 'inactive'}">
       <div class="card-body py-2">
         ${nodeCardBody(n)}
+        ${healthRow(n.model)}
         <div class="small mt-1" data-test-result="${n.id}"></div>
       </div>
     </div>`;
@@ -150,12 +204,12 @@
     const sample = { name: '-', model: '-', isActive: true, temperature: 0, maxTokens: 0, maxConcurrency: 0, priority: 0 };
     return (isEn ? `<div class="card node-card node-empty mb-2">
       <div class="card-body py-2">
-        <div class="node-empty-sample" aria-hidden="true">${nodeCardBody(sample)}</div>
+        <div class="node-empty-sample" aria-hidden="true">${nodeCardBody(sample)}${healthRow(sample.model)}</div>
         <div class="node-empty-label small">No ${escapeHtml((roleLabels[role] || role).toLowerCase())} yet.</div>
       </div>
     </div>` : `<div class="card node-card node-empty mb-2">
       <div class="card-body py-2">
-        <div class="node-empty-sample" aria-hidden="true">${nodeCardBody(sample)}</div>
+        <div class="node-empty-sample" aria-hidden="true">${nodeCardBody(sample)}${healthRow(sample.model)}</div>
         <div class="node-empty-label small">Belum ada ${escapeHtml((roleLabels[role] || role).toLowerCase())}.</div>
       </div>
     </div>`);
@@ -560,11 +614,17 @@
         toast(error.message, 'error');
       }
     } else if (button.dataset.test) {
-      const target = document.querySelector(`[data-test-result="${button.dataset.test}"]`);
+      await testModel(button);
+    }
+  });
+
+  async function testModel(button) {
+      const id = button.dataset.test;
+      const target = button.closest('.node-card').querySelector('[data-test-result]');
       target.innerHTML = (isEn ? '<span class="text-secondary">Testing…</span>' : '<span class="text-secondary">Menguji…</span>');
       button.disabled = true;
       try {
-        const r = await api.post(`/api/nodes/${button.dataset.test}/test`);
+        const r = await api.post(`/api/nodes/${id}/test`);
         target.innerHTML = r.success
           ? (isEn ? `<span class="text-success">✓ ${fmt.ms(r.latencyMs)} · ${r.tokens} tokens · reply: "${escapeHtml((r.reply || '').substring(0, 60))}"</span>` : `<span class="text-success">✓ ${fmt.ms(r.latencyMs)} · ${r.tokens} token · balasan: "${escapeHtml((r.reply || '').substring(0, 60))}"</span>`)
           : `<span class="text-danger">✕ ${escapeHtml(r.error)}</span>`;
@@ -572,9 +632,9 @@
         target.innerHTML = `<span class="text-danger">✕ ${escapeHtml(error.message)}</span>`;
       } finally {
         button.disabled = false;
+        await loadHealth();
       }
-    }
-  });
+  }
 
   // --- Benchmark: recorded Planner timings and an opt-in synthetic estimate ---
 
@@ -998,10 +1058,13 @@
           </div>
           <div class="btn-group btn-group-sm flex-shrink-0">
             ${link ? `<a class="btn btn-outline-secondary" href="${link.href}">${link.label}</a>` : ''}
+            <button type="button" class="btn btn-outline-secondary" data-test="background/${kind}">Test</button>
             <button type="button" class="btn btn-outline-secondary" data-task-edit="${kind}">Edit</button>
           </div>
         </div>
         <div class="small text-secondary mt-1 text-truncate" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>
+        ${healthRow(model || activePlanner()?.model)}
+        <div class="small mt-1" data-test-result></div>
       </div>
     </div>`;
   }
@@ -1080,8 +1143,9 @@
   });
 
   el('taskColumns').addEventListener('click', event => {
-    const button = event.target.closest('[data-task-edit]');
-    if (button) openTaskModal(button.dataset.taskEdit);
+    const button = event.target.closest('button');
+    if (button?.dataset.taskEdit) openTaskModal(button.dataset.taskEdit);
+    if (button?.dataset.test) testModel(button);
   });
 
   el('taskForm').addEventListener('submit', async event => {
@@ -1119,5 +1183,20 @@
   loadModels();
   loadTasks();
   // A pulled or deleted skill source can add or remove skills from nodes.
-  stream('types=node', { 'node.changed': debounce(loadNodes, 300) });
+  const source = stream('types=node', {
+    'node.changed': debounce(loadNodes, 300),
+    'node.health': ({ data }) => {
+      healthRevision++;
+      updateHealth(data.model, data.health);
+    }
+  });
+  loadHealth();
+  source.addEventListener('open', loadHealth);
+  // The next request probes the model, not this timer. No background token use.
+  setInterval(() => {
+    for (const [model, state] of health) {
+      if (state.status === 'cooldown' && Date.parse(state.retryAt) <= Date.now())
+        updateHealth(model, { ...state, status: 'ready' });
+    }
+  }, 1000);
 })();

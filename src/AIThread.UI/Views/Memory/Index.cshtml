@@ -120,7 +120,9 @@
             </div>
             <div class="col-md-2">
                 <select class="form-select form-select-sm" id="filterKind">
-                    <option value="">@Lang.T("Semua jenis", "All kinds")</option><option value="Change">@Lang.T("Change (catatan perubahan)", "Change (change log)")</option><option value="Summary">@Lang.T("Summary (kondisi modul)", "Summary (module state)")</option><option>Pitfall</option><option>Rule</option><option>Flow</option><option>Convention</option><option>Architecture</option><option>Pattern</option>
+                    <option value="">@Lang.T("Semua jenis", "All kinds")</option><option value="Change">@Lang.T("Change (catatan perubahan)", "Change (change log)")</option><option value="Summary">@Lang.T("Summary (kondisi modul)", "Summary (module state)")</option>
+                    <option value="Lesson">@Lang.T("Lesson (pelajaran regresi)", "Lesson (regression lesson)")</option>
+                    <option>Pitfall</option><option>Rule</option><option>Flow</option><option>Convention</option><option>Architecture</option><option>Pattern</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -172,6 +174,28 @@
             <div class="small text-secondary mt-2" id="bizInfo"></div>
         </div>
     </div>
+
+    <details class="card mb-3" id="bizRules">
+        <summary class="card-header fw-semibold">@Lang.T("Aturan bisnis · wiki kerja", "Business rules · working wiki")</summary>
+        <div class="card-body small">
+            <p class="text-secondary">@Lang.T("Katalog ini selalu membaca wiki kerja, bukan pilihan environment di atas. Buka aturan untuk melihat revisi yang memenuhi syarat di tiap ref Git terdaftar. Ref bukan bukti deployment.", "This catalog always reads the working wiki, not the environment selected above. Open a rule to see the eligible revision for each registered Git ref. A ref is not proof of deployment.")</p>
+            <div class="d-flex gap-3 flex-wrap align-items-center mb-2">
+                <input type="search" id="bizRuleSearch" class="form-control form-control-sm w-auto flex-grow-1" placeholder="@Lang.T("Cari BR, modul, file, UT…", "Search BR, module, file, UT…")" aria-label="@Lang.T("Cari aturan bisnis", "Search business rules")" />
+                <label><input class="form-check-input me-1" id="bizRuleUncovered" type="checkbox" />@Lang.T("Tanpa tautan test aktif", "No active test linked")</label>
+                <label><input class="form-check-input me-1" id="bizRuleArchived" type="checkbox" />@Lang.T("Sertakan aturan lama", "Include archived rules")</label>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="bizRuleRefresh">@Lang.T("Muat ulang", "Reload")</button>
+            </div>
+            <div class="text-secondary mb-2">@Lang.T("Contoh di halaman wiki (satu aturan per butir):", "Wiki example (one rule per item):")
+                <code>1. **BR-TO-01** — @Lang.T("Perlu persetujuan.", "Approval required.") `file:src/Order.cs` `function:Order.Approve` `endpoint:POST /api/orders` `table:Orders` `column:Orders.Status` `UT-0001`</code>
+            </div>
+            <div id="bizRuleStatus" class="text-secondary" role="status"></div>
+            <div id="bizRuleList" class="list-group list-group-flush text-break"></div>
+            <div class="d-none mt-2 d-flex gap-2 justify-content-end" id="bizRulePager">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="bizRulePrevious">@Lang.T("Sebelumnya", "Previous")</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="bizRuleNext">@Lang.T("Berikutnya", "Next")</button>
+            </div>
+        </div>
+    </details>
 
     <div class="row g-3 d-none" id="bizEnvPanel">
         <div class="col-lg-4 col-xl-3">
@@ -334,6 +358,11 @@
             <div class="modal-body">
                 <input type="hidden" id="memoryId" />
                 <input type="hidden" id="memoryLevel" />
+                <div id="lessonNotice" class="d-none mb-3">
+                    <div id="lessonSource" class="d-flex align-items-center gap-2 flex-wrap mb-2"></div>
+                    <div class="small text-secondary">@Lang.T("Bukti historis dari pengujian, bukan aturan permanen. Hapus pelajaran bila tidak lagi relevan.", "Historical test evidence, not a permanent rule. Delete the lesson if it no longer applies.")</div>
+                </div>
+                <fieldset id="memoryLabelFields">
                 <div class="row g-2 mb-2">
                     <div class="col-md-4">
                         <label class="form-label small" for="memoryType">@Lang.T("Tipe", "Type")</label>
@@ -360,6 +389,7 @@
                         <select class="form-select" id="memoryKind" required>
                             <option value="Change">@Lang.T("Change — catatan perubahan (fitur, file, validasi, flow)", "Change — change log (feature, files, validation, flow)")</option>
                             <option value="Summary">@Lang.T("Summary — kondisi modul saat ini", "Summary — current state of a module")</option>
+                            <option value="Lesson" disabled>@Lang.T("Lesson — pelajaran regresi", "Lesson — regression lesson")</option>
                             <optgroup label="@Lang.T("Format lama (project: dilipat ke ringkasan modul)", "Older format (project: folded into the module summary)")">
                                 <option value="Pitfall">@Html.Raw(Lang.T("Pitfall — jebakan/bug &amp; solusinya", "Pitfall — trap/bug &amp; its fix"))</option>
                                 <option value="Rule">@Html.Raw(Lang.T("Rule — aturan bisnis &amp; validasi", "Rule — business rule &amp; validation"))</option>
@@ -407,8 +437,9 @@
                     <div class="form-text">@Lang.T("Dipisah koma, maksimal 16. Ditulis dalam PascalCase otomatis (singkatan seperti API, DTO, UI jadi kapital); nama class dari kode tetap seperti aslinya.", "Comma separated, at most 16. Written in PascalCase automatically (abbreviations such as API, DTO, UI in capitals); class names from the code stay as they are.")</div>
                 </div>
                 <div class="small text-secondary mb-2 d-none" id="memoryLegacy"></div>
+                </fieldset>
                 <div>
-                    <div class="d-flex align-items-center gap-2 mb-1">
+                    <div class="d-flex align-items-center gap-2 mb-1" id="descriptionControls">
                         <label class="form-label small mb-0" for="memoryDescription">@Lang.T("Deskripsi (Markdown)", "Description (Markdown)")</label>
                         <div class="ms-auto btn-group btn-group-sm" role="group" aria-label="@Lang.T("Mode deskripsi", "Description mode")">
                             <button type="button" class="btn btn-outline-secondary" id="btnMemoryWrite">@Lang.T("Tulis", "Write")</button>
@@ -460,4 +491,5 @@
     <script src="~/js/pages/memory.js" asp-append-version="true"></script>
     <script src="~/js/pages/business.js" asp-append-version="true"></script>
     <script src="~/js/pages/business-env.js" asp-append-version="true"></script>
+    <script src="~/js/pages/business-rules.js" asp-append-version="true"></script>
 }

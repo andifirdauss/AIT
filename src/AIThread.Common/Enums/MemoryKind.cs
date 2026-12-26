@@ -29,5 +29,8 @@ public enum MemoryKind
 
     // The current state of one module (features, main files, validations, flows, notes), one per project key and
     // module, long memory only. ModuleSummaryWriter folds the change entries into it once they reach long memory.
-    Summary = 8
+    Summary = 8,
+
+    // A code regression and the repair followed by a passing recheck of the same unchanged test.
+    Lesson = 9
 }

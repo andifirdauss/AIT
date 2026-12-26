@@ -12,12 +12,14 @@ public sealed partial class SettingService
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var entity = await LoadTrackedAsync(db, cancellationToken);
 
+        var routerChanged = entity.NineRouterBaseUrl != url || !string.IsNullOrWhiteSpace(apiKey);
         entity.NineRouterBaseUrl = url;
         if (!string.IsNullOrWhiteSpace(apiKey)) entity.NineRouterApiKeyProtected = _protector.Protect(apiKey.Trim());
         entity.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);
         _cache = ToRuntime(entity);
+        if (routerChanged) health.RouterChanged();
         return _cache;
     }
 }

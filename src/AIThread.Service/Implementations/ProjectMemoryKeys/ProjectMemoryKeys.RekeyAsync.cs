@@ -29,6 +29,7 @@ public sealed partial class ProjectMemoryKeys
         await RekeyCatalogAsync(oldKey, newKey, cancellationToken);
         await RekeyUnitTestsAsync(oldKey, newKey, cancellationToken);
         await RekeyTestingAsync(oldKey, newKey, cancellationToken);
+        await RekeyEnvironmentsAsync(oldKey, newKey, cancellationToken);
         return updated;
     }
 }

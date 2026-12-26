@@ -41,16 +41,19 @@ public sealed partial class GitEnvironmentTracker
             {
                 var item = items[i];
                 var row = current.FirstOrDefault(e => string.Equals(e.Name, item.Name, StringComparison.OrdinalIgnoreCase));
+                if (row is not null && !string.Equals(row.Ref, item.Ref, StringComparison.Ordinal))
+                {
+                    // Rotate the id: deployment history belongs to the old binding (cascade delete), and even an
+                    // in-flight report for its id cannot become evidence for the new ref.
+                    var name = row.Name;
+                    await db.ChangePresences.Where(p => p.ProjectKey == key && p.Environment == name).ExecuteDeleteAsync(cancellationToken);
+                    db.ProjectEnvironments.Remove(row);
+                    row = null;
+                }
                 if (row is null)
                 {
                     row = new ProjectEnvironment { Id = Guid.NewGuid(), ProjectKey = key };
                     db.ProjectEnvironments.Add(row);
-                }
-                else if (!string.Equals(row.Ref, item.Ref, StringComparison.Ordinal))
-                {
-                    // Another ref: what was seen in the old one says nothing about the new one.
-                    var name = row.Name;
-                    await db.ChangePresences.Where(p => p.ProjectKey == key && p.Environment == name).ExecuteDeleteAsync(cancellationToken);
                 }
                 row.Name = item.Name;
                 row.Ref = item.Ref;

@@ -21,7 +21,10 @@ public sealed record ExecutorJob(
     string? CacheKey = null,
     // Ties the incident of a failed task to its thread (Log menu).
     Guid? ThreadId = null,
-    Guid? ProjectId = null);
+    Guid? ProjectId = null)
+{
+    internal string Lessons { get; init; } = string.Empty;
+}
 
 public sealed record ExecutorOutcome(bool Success, string? Summary, string? Diff, string? Error, int Tokens, int Attempts);
 

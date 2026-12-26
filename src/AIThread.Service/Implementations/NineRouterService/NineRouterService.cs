@@ -24,8 +24,10 @@ public sealed partial class NineRouterService(
     ISecretGuard secrets,
     ILogger<NineRouterService> logger,
     TimeSpan? stallTimeout = null,
-    ICliModelService? cliModels = null) : INineRouterService
+    ICliModelService? cliModels = null,
+    IModelHealth? health = null) : INineRouterService
 {
+    private readonly IModelHealth _health = health ?? new ModelHealth(TimeProvider.System);
     public const string HttpClientName = "NineRouter";
     public static string KeyMissingMessage => Lang.T("9router mewajibkan API key, tetapi belum ada API key tersimpan. Isi API key di menu Pengaturan lalu klik Simpan.", "9router requires an API key, but no API key is stored yet. Fill in the API key in the Setting menu, then click Save.");
     public static string KeyRejectedMessage => Lang.T("API key ditolak oleh 9router. Periksa atau ganti API key di menu Pengaturan.", "The API key was rejected by 9router. Check or replace the API key in the Setting menu.");

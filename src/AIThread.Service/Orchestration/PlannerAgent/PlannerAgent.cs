@@ -41,7 +41,11 @@ public sealed record PlannerInput(
     bool CanApprove = false,
     IReadOnlyList<Databases.DatabaseTarget>? Databases = null,
     Git.OutsideChangeSet? OutsideChanges = null,
-    PlanStream? Stream = null);
+    PlanStream? Stream = null)
+{
+    internal string? Impact { get; init; }
+    internal IReadOnlyList<UnitTestCase>? ImpactTests { get; init; }
+}
 
 // Where the labels of a follow-up came from: the session's last thread (its prompt joins the keyword search), or —
 // ThreadId null — the recent conversation or the session summary.
@@ -73,6 +77,9 @@ public sealed partial class PlannerAgent(
     IToolsNodeAgent toolsNodeAgent,
     INodePromptBuilder prompts,
     ICodeSkeletonTools skeleton,
+    IBusinessRuleService rules,
+    ITeamActivityService team,
+    IDeploymentService deployments,
     ISecretGuard secrets,
     ITestAccountStore accountStore,
     IApprovalService approvals) : IPlannerAgent

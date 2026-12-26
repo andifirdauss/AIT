@@ -206,6 +206,12 @@ public static class ChatCommand
 
             if (approval.AfterThread) renderer.Summary(detail, url);
             renderer.Approval(approval, url);
+            if (approval.Items.Any(i => i.Kind == ApprovalKind.TeamOverlap))
+            {
+                renderer.Error(Lang.T($"Benturan tim perlu keputusan langsung di {url}; -y tidak berlaku.",
+                    $"A team overlap needs an explicit decision at {url}; -y does not apply."));
+                return AwaitingApproval;
+            }
             if (!options.Yes)
             {
                 renderer.Error(Lang.T($"Thread menunggu izin. Jawab di {url}, atau jalankan dengan -y untuk mengizinkan sekali.", $"The thread waits for permission. Answer at {url}, or run with -y to allow it once."));

@@ -25,6 +25,7 @@ public sealed class ServerHost : IAsyncDisposable
     // (--urls, ASPNETCORE_URLS, launch profile), which is what dotnet run and Visual Studio rely on.
     public static WebApplication Build(string[] args, int? port)
     {
+        var deploymentWebhook = AIThread.API.Infrastructure.DeploymentWebhook.Initialize();
         var builder = port is null
             ? WebApplication.CreateBuilder(args)
             // Installed exe: settings, wwwroot and docs sit beside the exe, whatever the working directory is.
@@ -49,6 +50,7 @@ public sealed class ServerHost : IAsyncDisposable
         // Claude Code resends the whole conversation on every turn; allow large request bodies.
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 100 * 1024 * 1024);
 
+        builder.Services.AddSingleton(deploymentWebhook);
         builder.Services.AddDataLayer(builder.Configuration);
         builder.Services.AddServiceLayer(builder.Configuration);
         builder.Services.AddControllersWithViews().AddApiControllers();
@@ -104,7 +106,7 @@ public sealed class ServerHost : IAsyncDisposable
         var app = Build(args, port);
         try
         {
-            // Migrate before serving, as the plain host does; a database outage is logged, not fatal.
+            // Lock and migrate before starting workers, as the plain host does.
             await app.Services.InitializeDataLayerAsync();
             await app.StartAsync();
         }

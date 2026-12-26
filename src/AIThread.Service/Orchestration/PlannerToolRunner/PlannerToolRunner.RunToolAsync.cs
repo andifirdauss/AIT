@@ -94,7 +94,9 @@ public sealed partial class PlannerToolRunner
                         .Where(g => g is not null).Select(g => g!.Value).ToList();
                     if (args.ContainsKey("environment"))
                         return await ReadEnvironmentWikiAsync(input.Project.ProjectId, Str(args, "environment")?.Trim(), ids, memoriesRead, cancellationToken);
-                    var memories = await memoryService.GetManyAsync(ids, cancellationToken);
+                    var memories = (await memoryService.GetManyAsync(ids, cancellationToken))
+                        .Where(m => m.Kind != AIThread.Common.Enums.MemoryKind.Lesson || (m.Type == AIThread.Common.Enums.MemoryType.Project
+                            && !string.IsNullOrEmpty(input.Project.Key) && m.ProjectKey == input.Project.Key)).ToList();
                     lock (memoriesRead) memoriesRead.UnionWith(memories.Select(m => m.Id));
                     return new PlannerToolOutcome(memories.Count == 0
                         ? "No memories found for those ids."

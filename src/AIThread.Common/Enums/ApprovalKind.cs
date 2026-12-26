@@ -27,5 +27,8 @@ public enum ApprovalKind
 
     // Changing rows of a project database (change_database, DML only, after backup and a rolled-back dry test); the
     // target is the database name. Never saved for a Prod database.
-    DatabaseWrite = 8
+    DatabaseWrite = 8,
+
+    // Advisory only: never persisted as a standing permission.
+    TeamOverlap = 9
 }

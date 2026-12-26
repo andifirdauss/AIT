@@ -7,6 +7,8 @@ public sealed class ChatCompletionRequest
 {
     public required string Model { get; init; }
     public required JsonArray Messages { get; init; }
+    // Only an explicit Node test can check an account still waiting for login.
+    internal bool HealthTest { get; init; }
     public JsonArray? Tools { get; init; }
     public double? Temperature { get; init; }
     public int? MaxTokens { get; init; }

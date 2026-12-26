@@ -54,6 +54,7 @@ public sealed partial class UnitTestStage
             }
             item.Triage = verdict?.Verdict;
             item.TriageReason = verdict?.Reason;
+            var firstIssue = issues.Count;
             switch (verdict?.Verdict)
             {
                 case UnitTestTriageVerdict.Environment:
@@ -85,6 +86,15 @@ public sealed partial class UnitTestStage
                     MechanicalIssues(session, input, test, label, item, isNew, issues, unfixable);
                     break;
             }
+            if (isNew || session.Regressions.TryGetValue(test.Id, out var previous) && previous is null) continue;
+            // Multiple candidates cannot tell us which edit repaired this test. A later regression replaces
+            // an earlier diagnosis, but a disputed or unstable test stays excluded even if it passes later.
+            session.Regressions[test.Id] = item.Verdict == UnitTestReportItem.Regression
+                && verdict?.Verdict is null or UnitTestTriageVerdict.Regression
+                && issues.Count == firstIssue + 1 && !IsTestFile(session, issues[firstIssue].File)
+                && session.Baseline.GetValueOrDefault(test.Id) is { Result: UnitTestResult.Passed, Flaky: false }
+                ? new RegressionEvidence(input.Round, issues[firstIssue].File, verdict?.Reason)
+                : null;
         }
         return triage?.Tokens ?? 0;
     }

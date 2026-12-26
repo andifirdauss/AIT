@@ -13,7 +13,7 @@ public record ApprovalItemDto(ApprovalKind Kind, string Target, string? Detail, 
 // command of the project" is offered (an item is a command).
 // AllowRehearse: a Prod database change, so "rehearse locally first" (ApprovalDecision.Rehearse) is offered.
 public record PendingApprovalDto(IReadOnlyList<ApprovalItemDto> Items, string Reason, bool AllowAlways, string Text, bool AfterThread, bool AllowPattern = false, bool AllowAll = false,
-    bool AllowRehearse = false);
+    bool AllowRehearse = false, bool AllowIndependent = false, string? SeparateBranch = null);
 
 public record ApproveRequest(ApprovalDecision Decision);
 

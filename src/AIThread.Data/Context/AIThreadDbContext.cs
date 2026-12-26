@@ -42,6 +42,8 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
     public DbSet<TestingSettings> TestingSettings => Set<TestingSettings>();
     public DbSet<TestingScenario> TestingScenarios => Set<TestingScenario>();
     public DbSet<ThreadChange> ThreadChanges => Set<ThreadChange>();
+    public DbSet<TeamActivity> TeamActivities => Set<TeamActivity>();
+    public DbSet<DeploymentEvent> DeploymentEvents => Set<DeploymentEvent>();
     public DbSet<ProjectEnvironment> ProjectEnvironments => Set<ProjectEnvironment>();
     public DbSet<ChangePresence> ChangePresences => Set<ChangePresence>();
     public DbSet<CommitIngestSettings> CommitIngestSettings => Set<CommitIngestSettings>();
@@ -66,6 +68,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.Property(x => x.SkillOrchestratorModel).HasMaxLength(200);
             e.Property(x => x.BusinessMemoryModel).HasMaxLength(200);
             e.Property(x => x.DeveloperName).HasMaxLength(200);
+            e.Property(x => x.ExecutorRoutingMode).HasMaxLength(24).HasDefaultValue("Capacity");
             e.OwnsOne(x => x.ShortMemoryStore, ConfigureMemoryStore);
             e.OwnsOne(x => x.LongMemoryStore, ConfigureMemoryStore);
             e.OwnsOne(x => x.BusinessMemoryStore, ConfigureMemoryStore);

@@ -31,7 +31,7 @@ public sealed partial class ThreadOrchestrator
 
         // The unit test catalog learns the results, the new tests and the decisions of this change.
         var unitReport = pipeline.UnitTests is { } unitTests ? await FinishUnitTestsAsync(unitTests, plan, execution, recorder, cancellationToken) : null;
-        ThreadBenchmark.Current?.Verified(original, verification?.Report, unitReport, testing?.Report);
+        ThreadBenchmark.Current?.Verified(original, verification?.Report, unitReport, testing?.Report, pipeline.UnitTests);
 
         // 5. Wrap. A small change that passed every check needs no model to explain it: the plan summary says what was done.
         var wrapper = WrapperAgent.CanSkip(options.Value.WrapperSkipMaxTasks, request.Prompt, execution, verification?.Report, testing?.Report, unitReport) ? null : pipeline.Wrapper;
@@ -101,9 +101,16 @@ public sealed partial class ThreadOrchestrator
         recorder.Log(status == ThreadStatus.Completed ? ActivityLevel.Success : ActivityLevel.Error,
             Lang.T($"Thread selesai: {succeeded}/{execution.Results.Count} tugas berhasil dalam {Seconds(pipeline.Total.ElapsedMilliseconds)}.", $"Thread finished: {succeeded}/{execution.Results.Count} tasks succeeded in {Seconds(pipeline.Total.ElapsedMilliseconds)}."));
 
+        var learned = unitReport is null ? 0 : await LearnAsync(pipeline, execution, verification?.Report, testing?.Report);
         MemoryExtraction? memory = null;
         if (succeeded > 0 && pipeline.MemoryNode is { } memoryNode)
             memory = await ExtractMemoryAsync(memoryNode, thread, plan, execution, finalText, cancellationToken);
+        if (learned > 0)
+        {
+            if (memory is not null) memory = memory with { Saved = memory.Saved + learned };
+            else if (!cancellationToken.IsCancellationRequested)
+                await progress.FinalAsync(Lang.T($"\n{learned} pelajaran regresi disimpan.\n", $"\nSaved {learned} regression lesson(s).\n"), cancellationToken);
+        }
         await FooterAsync(progress, request, pipeline.Settings, thread, status, pipeline.Total, pipeline.MemoriesUsed, memory, cancellationToken);
 
         // Last, so the permission request is what the developer reads at the end.

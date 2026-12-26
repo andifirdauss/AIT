@@ -20,6 +20,7 @@ public sealed partial class ThreadRollback
         }
 
         eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadUpdated, new { thread.Id, Status = ThreadStatus.RolledBack, thread.PlanSummary, thread.TotalMs, thread.Error }, thread.Id));
+        if (thread.UnitTestJson is not null) await memory.ForgetLessonsAsync(thread.Id, CancellationToken.None);
         // The catalog must not restore a test whose file the rollback just deleted.
         await unitTests.RevertThreadAsync(thread.Id, CancellationToken.None);
         var restored = files.Where(f => f.Action == Restore).Select(f => f.FilePath).ToList();

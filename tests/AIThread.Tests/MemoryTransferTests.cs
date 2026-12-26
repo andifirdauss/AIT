@@ -102,6 +102,21 @@ public class MemoryTransferTests
     }
 
     [Fact]
+    public async Task An_orphaned_lesson_cannot_become_global_knowledge()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        using var shortDb = new TempWorkspace();
+        using var transfer = TransferFixture.Create(harness, shortDb);
+        var lesson = Item(Guid.NewGuid(), "User", "UT-0001", MemoryLevel.Long) with
+        {
+            Type = MemoryType.Project, Kind = MemoryKind.Lesson, SourceThreadId = Guid.NewGuid(), Module = "User", Keywords = ["UT0001"]
+        };
+        var imported = await transfer.Service.ImportAsync(File(lesson, lesson with { Id = Guid.NewGuid(), ProjectKey = "shared", SourceThreadId = null }),
+            MemoryImportMode.Skip, dryRun: false);
+        Assert.Equal((0, 2), (imported.Added, imported.Invalid));
+    }
+
+    [Fact]
     public async Task Invalid_items_are_reported_and_keyless_project_memory_becomes_knowledge()
     {
         await using var harness = await OrchestrationHarness.CreateAsync();

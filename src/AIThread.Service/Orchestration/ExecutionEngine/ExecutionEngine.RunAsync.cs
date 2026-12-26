@@ -10,6 +10,10 @@ public sealed partial class ExecutionEngine
     public async Task<ExecutionSummary> RunAsync(ExecutionRequest request, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)
     {
         var feed = request.Feed ?? ExecutionFeed.Of(request.Plan, request.TaskEntities);
+        // One snapshot for every early and final batch. Fixes, restores and manual retries stay on capacity.
+        var snapshot = request.Nested || recorder.Thread.RetryCount != 0 ? null
+            : await routing.PrepareAsync(recorder.Thread.ProjectId, request.Executors, request.Settings, cancellationToken);
+        if (snapshot is not null) ThreadBenchmark.Current?.StartExecutors(snapshot.Scope);
         var entities = new Dictionary<string, ThreadTask>(StringComparer.OrdinalIgnoreCase);
         // The plan each task's executor sees: the one of the batch it came in.
         var plans = new Dictionary<string, ThreadPlan>(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +70,7 @@ public sealed partial class ExecutionEngine
 
                     var run = task.IsFileOperation
                         ? RunFileOperationAsync(task, entities[task.Id], request, columns, recorder, progress, cancellationToken)
-                        : RunTaskAsync(task, plans[task.Id], entities[task.Id], request, globalGate, columns, recorder, progress, cancellationToken);
+                        : RunTaskAsync(task, plans[task.Id], entities[task.Id], request, snapshot, globalGate, columns, recorder, progress, cancellationToken);
                     running[run] = task.Id;
                 }
             } while (progressed);

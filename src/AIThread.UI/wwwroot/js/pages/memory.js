@@ -424,14 +424,24 @@
     // A module summary is written by AIT from the change entries (one per module): it can be edited, not added.
     const adding = !el('memoryId').value;
     [...el('memoryKind').options].forEach(o => {
-      o.disabled = (knowledge && !['Pitfall', 'Pattern', 'Architecture'].includes(o.value)) || (adding && o.value === 'Summary');
+      o.disabled = o.value === 'Lesson' || (knowledge && !['Pitfall', 'Pattern', 'Architecture'].includes(o.value)) || (adding && o.value === 'Summary');
     });
-    if (el('memoryKind').selectedOptions[0]?.disabled) el('memoryKind').value = knowledge ? 'Pattern' : 'Change';
+    if (!el('memoryLabelFields').disabled && el('memoryKind').selectedOptions[0]?.disabled) el('memoryKind').value = knowledge ? 'Pattern' : 'Change';
     closeModuleEdit();
     syncModuleList(selected);
   }
 
   function openModal(memory) {
+    const lesson = memory?.kind === 'Lesson';
+    el('lessonNotice').classList.toggle('d-none', !lesson);
+    el('memoryLabelFields').disabled = lesson;
+    el('memoryLabelFields').hidden = lesson;
+    el('descriptionControls').classList.toggle('d-none', lesson);
+    el('lessonSource').innerHTML = lesson ? `${labelTag(memory)} ${escapeHtml(memory.projectName || '')} ${sourceLink(memory)}` : '';
+    el('memoryDescription').readOnly = lesson;
+    el('memoryPreview').title = lesson ? '' : t('Klik dua kali untuk mengedit', 'Double-click to edit');
+    el('btnMemoryWrite').disabled = lesson;
+    el('memoryForm').querySelector('[type="submit"]').hidden = lesson;
     el('memoryId').value = memory?.id || '';
     el('memoryLevel').value = memory?.level || '';
     el('memoryType').value = memory?.type || 'Project';
@@ -451,7 +461,8 @@
     el('memoryDescription').placeholder = changeTemplate;
     // Markdown preview by default; an empty description (a new memory) opens ready to write.
     setDescriptionPreview(Boolean(memory?.description));
-    el('memoryModalTitle').textContent = memory ? `Memory · ${memory.level === 'Short' ? 'Short' : 'Long'}` : t('Tambah memory (masuk ke short memory)', 'Add memory (goes to short memory)');
+    el('memoryModalTitle').textContent = lesson ? t('Pelajaran regresi', 'Regression lesson')
+      : memory ? `Memory · ${memory.level === 'Short' ? 'Short' : 'Long'}` : t('Tambah memory (masuk ke short memory)', 'Add memory (goes to short memory)');
     el('memoryMeta').textContent = memory
       ? (isEn ? `Created ${fmt.dateTime(memory.createdAt)}${memory.promotedAt ? (memory.kind === 'Summary'
         // A summary that has folded no change entry yet carries the start value (year 2000) instead of a time.
@@ -465,13 +476,16 @@
           : ` · memuat catatan perubahan sampai ${fmt.dateTime(memory.promotedAt)}`)
         : ` · dipindah ke DB ${fmt.dateTime(memory.promotedAt)}`) : ''}${memory.reviewReason ? ` · perlu review: ${memory.reviewReason}` : ''}`)
       : '';
-    syncProjectField(memory?.module || '');
-    syncKeywordCount();
+    if (!lesson) {
+      syncProjectField(memory?.module || '');
+      syncKeywordCount();
+    }
     modal.show();
   }
 
   el('memoryForm').addEventListener('submit', async event => {
     event.preventDefault();
+    if (el('memoryDescription').readOnly) return;
     const keywords = keywordList();
     if (keywords.length > maxKeywords) {
       toast((isEn ? `At most ${maxKeywords} keywords.` : `Maksimal ${maxKeywords} keyword.`), 'error');
@@ -837,6 +851,7 @@
   el('btnMemoryWrite').addEventListener('click', () => setDescriptionPreview(false));
   el('btnMemoryPreview').addEventListener('click', () => setDescriptionPreview(true));
   el('memoryPreview').addEventListener('dblclick', () => {
+    if (el('memoryDescription').readOnly) return;
     setDescriptionPreview(false);
     el('memoryDescription').focus();
   });

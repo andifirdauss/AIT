@@ -726,6 +726,69 @@ namespace AIThread.Data.Migrations
                     b.ToTable("DatabaseBackups", (string)null);
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.DeploymentEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EnvironmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ProjectKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectKey");
+
+                    b.HasIndex("EnvironmentId", "EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("EnvironmentId", "OccurredAt");
+
+                    b.ToTable("DeploymentEvents", (string)null);
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.IngestedCommit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1420,6 +1483,13 @@ namespace AIThread.Data.Migrations
                     b.Property<int>("ExecutorMaxRetries")
                         .HasColumnType("int");
 
+                    b.Property<string>("ExecutorRoutingMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)")
+                        .HasDefaultValue("Capacity");
+
                     b.Property<bool>("GitPublishEnabled")
                         .HasColumnType("bit");
 
@@ -1504,6 +1574,45 @@ namespace AIThread.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSettings", (string)null);
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.TeamActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Branch")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Developer")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ProjectKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("TargetsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectKey", "ExpiresAt");
+
+                    b.ToTable("TeamActivities", (string)null);
                 });
 
             modelBuilder.Entity("AIThread.Common.Entities.TelegramChat", b =>
@@ -2526,6 +2635,15 @@ namespace AIThread.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ProjectDatabase");
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.DeploymentEvent", b =>
+                {
+                    b.HasOne("AIThread.Common.Entities.ProjectEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("EnvironmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AIThread.Common.Entities.LongMemory", b =>

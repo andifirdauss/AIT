@@ -441,7 +441,8 @@ Redis/Docker tidak perlu dipasang, karena short memory memakai Garnet yang berja
 | `aithread logs [-f]` | Log terbaru; `-f` terus mengikuti log baru |
 | `aithread open` | Buka Web UI di browser |
 | `aithread autostart on\|off` | Jalankan tray otomatis saat login Windows |
-| `aithread version` / `help` | Versi / bantuan |
+| `aithread version`, `--version`, `-v` | Cetak versi tanpa menyalakan server |
+| `aithread help`, `--help`, `-h` | Cetak bantuan tanpa menyalakan server |
 
 Opsi: `--port <n>` (default 5225 atau port terakhir yang disimpan dari menu), dan `--open` untuk `serve`/`tray`
 (membuka Web UI setelah siap).

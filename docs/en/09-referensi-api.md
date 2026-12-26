@@ -103,6 +103,10 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 | Method | Path | Body |
 |---|---|---|
 | `GET` | `/api/nodes` | — |
+| `GET` | `/api/nodes/executor-routing` | `projectId?` — per-kind evidence and recommendations |
+| `PUT` | `/api/nodes/executor-routing` | `{ "mode": "Capacity" }` — `Capacity`, `Recommendation`, `Adaptive` (global) |
+| `GET` | `/api/nodes/health` | Per observed model ID: `status` (`unknown`, `healthy`, `degraded`, `login`, `cooldown`, `ready`, `checking`), `reason`, `consecutiveFailures`, `lastSuccess`, `lastFailure`, `retryAt`. No model calls |
+| `POST` | `/api/nodes/background/{task}/test` | `wiki` or `skill`: directly test the saved background model or automatic Planner. Same result as a node test; can use tokens |
 | `GET` | `/api/nodes/pipeline` | — (`isReady`, counts per role, `issues`) |
 | `GET` | `/api/nodes/benchmark/planner-threads` | Up to 10 threads with Planner timings; `measurement` includes initial outcomes, brief time, index reads and `usage[]` by role/model, `null` for older history |
 | `GET` | `/api/nodes/benchmark/changes` | `samples`, `unmatched`, `comparisons[]` by work type and matched case. `configurations[]`: first-pass, checked and unchecked counts, total fix rounds, average initial answer time, total `usage[]` and `threadIds[]`. No model calls |
@@ -150,6 +154,12 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 | `GET` | `/api/projects/{id}/structure/search?q=` | at least 2 characters; at most 100: `kind` (`type`/`member`/`file`), `name`, `detail`, `path`, `line` |
 | `DELETE` | `/api/projects/{id}?includeSharedMemory=false` | threads are kept; memory on this machine is deleted, memory in a shared store only when `includeSharedMemory=true`; when another clone with the same key is still registered, the memory moves to that clone. The unit test catalog follows the memory |
 
+### Activity and deployment
+
+- `GET /api/projects/{id}/team`: `shared` and `active[]` with thread, developer, branch, targets and expiry.
+- `GET /api/projects/{id}/deployments`: environments with refCommit, lastConfirmed and the last ten events.
+- `POST /api/projects/{id}/deployments`: [CI/CD report and token](07-cara-kerja.md#deployment-reports). Identical retry: `duplicate: true`. 503 disabled, 401 unauthorized, 400 invalid, 404 unknown project/environment, 409 different content or ref.
+
 ### Unit tests
 
 A project's [unit test](07-cara-kerja.md#unit-tests) catalog, shared through the project key (`400` when the project has
@@ -187,6 +197,8 @@ no key yet). Responses **never** hold the snapshot of a test file's content; onl
 
 ### Memory
 
+`GET /api/memory?kind=Lesson` lists regression lessons. Manual `POST` and `PUT` cannot create or edit a `Lesson`; `DELETE` remains available.
+
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/memory` | `level`, `type`, `projectId`, `search`, `module`, `layer`, `kind`, `labeled` (`true`/`false`), `needsReview`, `environment` (with `projectId`: only memory whose change reached that environment), `page`, `pageSize` (at most 200). Each memory holds `gitAuthor`, `gitBranch`, `gitCommit` (origin) and `gitState` (the state of its change in the author's clone, from `ThreadChanges`), `fromCommit` (summarized from a commit made outside AIT) |
@@ -220,6 +232,9 @@ Kind`, or the old label when unlabeled), `module`, `layers[]`, `kind`, `area`, `
 
 ### Business memory (business wiki)
 
+- `GET /api/business/projects/{projectId}/rules?search=&uncovered=true&includeArchived=true&skip=0` — optional filters, 50 rules per page.
+- `GET /api/business/projects/{projectId}/rules/{pageId}/{ruleId}` — references, tests, candidates, versions and history.
+
 See [Business memory](06-memory.md#business-memory-business-wiki). `projectId` is always the id of the project on this
 machine; pages are stored per project key.
 
@@ -244,6 +259,8 @@ machine; pages are stored per project key.
 | `GET` | `/api/business/projects/{projectId}/compare?left=&right=` | `left`/`right` = an environment name or `work` (the working wiki) → `pages[]` (`pageId`, `module`, `title`, `status` = `same`/`changed`/`left`/`right`, `leftVersion`, `rightVersion`, `diff[]` (`kind` = `same`/`add`/`del`/`skip`, `text`; `skip` = how many unchanged lines are folded)), `changes[]` (`threadId`, `title`, `author`, `branch`, `side` = `left`/`right`, `commit`) |
 
 ### Thread & dashboard
+
+`TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). No persistent grant.
 
 | Method | Path | Body / query |
 |---|---|---|
@@ -349,6 +366,7 @@ sent every 15 seconds when it is quiet.
 | `memory.changed` | `id`, `action` (`created`, `updated`, `deleted`, `promoted`, `consolidated`, `imported`, `relabel`, `summary`, `changelog`, `merged`, `unmerged`, `suggested`, `rejected`) |
 | `project.changed` | `id`, `action` |
 | `node.changed` | `id`, `action` |
+| `node.health` | `model`, `health` (same status shape as `/api/nodes/health`) |
 | `telegram.changed` | `action` (`status`, `created`, `allowed`, `deleted`, `project`); the chat `id` for chat changes, `status` for bot status changes |
 | `skill.changed` | `sourceId`, `status` (the source status), `action` (`added`, `deleted`) when present, `error` when it failed |
 | `incident.recorded` | `id` — a new incident in the Log menu (the event's `threadId` is set when it belongs to a thread) |

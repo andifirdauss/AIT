@@ -36,7 +36,10 @@ public sealed record PendingDatabaseChange(
 // What the planner waits for permission to do: run a command, read a page on an outside host (Fetch), or carry out a
 // plan that changes files outside the project root (Plan holds it, already validated). Request is what the developer sees.
 public sealed record PlannerApproval(ApprovalRequest Request, ThreadPlan? Plan = null, PendingCommand? Command = null, PendingFetch? Fetch = null,
-    PendingDatabaseChange? DatabaseChange = null);
+    PendingDatabaseChange? DatabaseChange = null)
+{
+    internal TeamOverlap? Team { get; init; }
+}
 
 // A clarifying question from the planner's ask_user tool, in the developer's language; or, with Approval, a request for
 // the developer's permission (not counted as a question).
@@ -103,6 +106,7 @@ public sealed record PlannerConversation(
 {
     // Pending questions are kept in memory. Reuse only this thread's test session on resume.
     internal UnitTestSession? UnitTests { get; init; }
+    internal IReadOnlyList<MemoryItemDto> Lessons { get; init; } = [];
 }
 
 public sealed record PendingQuestion(

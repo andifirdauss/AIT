@@ -105,6 +105,30 @@ public class NineRouterServiceTests
     }
 
     [Fact]
+    public async Task Wrapped_rate_limit_pauses_shared_calls_for_the_requested_milliseconds()
+    {
+        var calls = 0;
+        var handler = new StubHandler(_ =>
+        {
+            calls++;
+            var limited = Json(HttpStatusCode.ServiceUnavailable, """{"error":{"message":"[upstream] [429]: quota"}}""");
+            limited.Headers.Add("retry-after-ms", "834000");
+            return limited;
+        });
+        var health = new ModelHealth(TimeProvider.System);
+        var router = new NineRouterService(new StubFactory(handler), new StubSettings(GoodKey), TestSecrets.Guard(),
+            NullLogger<NineRouterService>.Instance, health: health);
+        var request = new ChatCompletionRequest { Model = "shared", Messages = [ChatMessages.User("hi")] };
+        var first = await Assert.ThrowsAsync<NineRouterException>(() => router.ChatAsync(request));
+        Assert.True(first.IsRateLimited);
+        var state = health.Get("shared");
+        Assert.Equal(TimeSpan.FromSeconds(834), state.RetryAt - state.LastFailure);
+        var second = await Assert.ThrowsAsync<NineRouterException>(() => router.ChatAsync(request));
+        Assert.True(second.IsHealthBlocked);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task Provider_logged_out_is_reported_once_without_retrying_and_allows_fail_over()
     {
         var calls = 0;

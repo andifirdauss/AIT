@@ -487,6 +487,14 @@ public sealed partial class ChatRenderer(bool rich)
     public static IReadOnlyList<ApprovalOption> ApprovalOptions(PendingApprovalDto approval)
     {
         var options = new List<ApprovalOption> { new('y', '1', ApprovalDecision.Once, Lang.T("**Izinkan sekali** — hanya untuk aksi ini", "**Allow once** — for this action only")) };
+        if (approval.Items.Any(i => i.Kind == ApprovalKind.TeamOverlap))
+        {
+            options[0] = new('y', '1', ApprovalDecision.Once, Lang.T("**Tetap lanjut** — hanya rencana ini", "**Continue anyway** — only this plan"));
+            options.Insert(0, new('w', '7', ApprovalDecision.WaitForTeam, Lang.T("**Tunggu tim** — maksimal dua menit", "**Wait for team** — up to two minutes")));
+            if (approval.AllowIndependent) options.Add(new('i', '8', ApprovalDecision.Independent, Lang.T("**Kerjakan bagian lain dulu**", "**Independent tasks first**")));
+            if (approval.SeparateBranch is { } branch) options.Add(new('b', '9', ApprovalDecision.SeparateBranch,
+                Lang.T($"**Buat dan pindah ke branch** `{branch}`", $"**Create and switch to branch** `{branch}`")));
+        }
         if (approval.AllowRehearse)
             options.Insert(0, new('l', '6', ApprovalDecision.Rehearse, Lang.T("**Latihan lokal dulu** (disarankan) — coba perubahan di salinan SQLite lokal; AIT bertanya lagi sesudahnya",
                 "**Rehearse locally first** (suggested) — try the change on a local SQLite copy; AIT asks again afterwards")));

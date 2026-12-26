@@ -10,6 +10,7 @@ namespace AIThread.Service.Implementations;
 public sealed partial class NodeService(
     IDbContextFactory<AIThreadDbContext> dbFactory,
     INineRouterService router,
+    ISettingService settings,
     IEventBus eventBus,
     IActivityLogService activityLog,
     LongMemoryStore unitTests) : INodeService

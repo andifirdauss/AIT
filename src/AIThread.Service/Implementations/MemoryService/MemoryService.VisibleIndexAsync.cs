@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Implementations;
 
@@ -12,14 +13,17 @@ public sealed partial class MemoryService
             .Where(r => r.Type == MemoryType.Knowledge || (scope is not null && scope.Owns(r.ProjectKey, r.ProjectId)))
             .ToDictionary(r => r.Id);
         var longs = await LongIndexAsync(scope, cancellationToken);
-        if (shorts.Count == 0) return longs;
+        if (shorts.Count > 0)
+            foreach (var entry in longs) shorts.Remove(entry.Id);
+        IReadOnlyList<MemoryIndexEntry> entries = shorts.Count == 0 ? longs : [.. shorts.Values.Select(ToIndexEntry), .. longs];
 
-        // Keep the promoted metadata without building a second index over the entire long store.
-        foreach (var entry in longs) shorts.Remove(entry.Id);
-        if (shorts.Count == 0) return longs;
-        var entries = new List<MemoryIndexEntry>(shorts.Count + longs.Count);
-        foreach (var record in shorts.Values) entries.Add(ToIndexEntry(record));
-        entries.AddRange(longs);
-        return entries;
+        // A rollback must remain effective locally even when its external store was offline at the time.
+        var sources = entries.Where(e => e.Kind == MemoryKind.Lesson && e.SourceThreadId.HasValue)
+            .Select(e => e.SourceThreadId!.Value).Distinct().ToList();
+        if (sources.Count == 0) return entries;
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var withdrawn = await db.Threads.AsNoTracking().Where(t => sources.Contains(t.Id) && (t.RolledBackAt != null || t.Status != ThreadStatus.Completed))
+            .Select(t => t.Id).ToHashSetAsync(cancellationToken);
+        return withdrawn.Count == 0 ? entries : entries.Where(e => e.Kind != MemoryKind.Lesson || !withdrawn.Contains(e.SourceThreadId.GetValueOrDefault())).ToList();
     }
 }

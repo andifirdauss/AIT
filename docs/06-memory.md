@@ -6,12 +6,13 @@ penjelasan.
 ## Catatan perubahan (project memory)
 
 Project memory ditulis seperti sebuah `MEMORY.md`: yang disimpan adalah **apa yang berubah**, bukan fakta teknis
-yang lepas-lepas. Isinya dua jenis:
+yang lepas-lepas. Isinya tiga jenis:
 
 | Jenis | Isi | Jumlah |
 |---|---|---|
 | `Change` | Satu entri per thread: judul, fitur yang berubah, **file yang berubah**, validasi yang ditambah/diubah (`sebelum → sesudah`), flow yang ditambah/diubah, dan catatan (jebakan, keputusan, pekerjaan yang belum selesai). | Satu per thread |
 | `Summary` | **Kondisi modul saat ini**: fitur, file utama dan perannya, validasi dan flow yang berlaku, catatan. Diperbarui dari entri `Change` modul itu. | Satu per modul (per project key) |
+| `Lesson` | Pelajaran dari regresi yang diperbaiki dan diuji ulang, dengan nomor test dan thread sumber. | Maksimal lima per thread |
 
 Contoh entri `Change`:
 
@@ -118,7 +119,7 @@ Peran file di codebase-nya sendiri, bukan posisinya di FE atau BE. Satu memory b
 
 ### Jenis
 
-Project memory baru selalu `Change` (catatan perubahan) atau `Summary` (kondisi modul) — lihat
+Project memory baru berupa `Change` (catatan perubahan), `Summary` (kondisi modul), atau `Lesson` (pelajaran regresi) — lihat
 [Catatan perubahan](#catatan-perubahan-project-memory). Jenis di bawah ini adalah format fakta dari versi sebelumnya,
 masih dipakai knowledge memory; untuk project memory dilipat ke `Summary` modulnya.
 
@@ -315,6 +316,23 @@ yang perlu diingat thread berikutnya — penyebab bug, keputusan, aturan atau fl
 tidak ada entri. Thread tanpa project (project dihapus saat thread berjalan) tidak dicatat.
 Proses ini berjalan di belakang dan tidak menunda balasan ke CLI.
 
+## Pelajaran regresi
+
+Contoh: test laporan tanggal akhir lulus sebelum perubahan, gagal setelah filter diubah, lalu lulus setelah
+perbaikan di file yang sama. AIT mencatat kondisi, dugaan penyebab, ringkasan perbaikan dan putaran pengujian.
+Yang terbukti adalah hasil test, bukan bahwa dugaan penyebab berlaku di semua laporan.
+
+- Hanya test lama yang stabil, dengan baseline lulus dan satu sasaran perbaikan yang jelas. Perbaikan harus benar-benar
+  mengubah kode dan test yang sama harus lulus di putaran berikutnya tanpa mengubah test. Hasil parsial, test yang
+  dilewati atau tidak stabil, dan verifikasi gagal tidak memenuhi syarat. Penyembunyian secret harus aktif.
+- Pelajaran langsung masuk long memory per `ProjectKey`, tanpa panggilan model tambahan. Pilih **Memori → Jenis →
+  Lesson** untuk membaca atau menghapusnya. Tidak bisa dibuat atau diedit manual dan tidak dilipat ke ringkasan.
+  Rollback menarik pelajaran thread itu. Bila store tidak bisa dihubungi, periksa peringatan log sebelum memakai
+  salinannya di mesin lain. Gunakan hanya file impor tim yang dipercaya.
+- Planner menerima hingga tiga pelajaran terkait. Setiap Executor menerima maksimal dua yang cocok dengan tugasnya.
+  Nomor test, berkas, simbol, modul dan kata kunci dipakai untuk memilih konteks, termasuk lintas file. Hasil yang
+  diketahui hilang atau berada di branch lain tidak otomatis disisipkan. Ini konteks historis, bukan aturan permanen.
+
 ## Ringkasan modul
 
 Setiap putaran worker konsolidasi (tiap `MemoryConsolidationIntervalMinutes`, default 10 menit), setelah short memory
@@ -508,6 +526,16 @@ Banner *Migrasi label memory* menampilkan fase dan kemajuannya, mis.
 Selama migrasi, memory lama tetap terlihat oleh planner sebagai `unlabeled` (dicocokkan dengan label lamanya). Kolom
 `Label` lama tetap diisi gabungan `Modul · Layer · Jenis | keyword` supaya AIT versi lama yang berbagi store masih bisa
 membacanya. Migrasi butuh node Tools node, Wrapper, atau Planner yang aktif; tanpa itu worker menunggu.
+
+## Katalog aturan bisnis
+
+Di **Memori → Bisnis**, pilih proyek lalu buka katalog aturan. Beri nomor tetap untuk tiap aturan pada halaman wiki. Contoh:
+
+```markdown
+1. **BR-PO-01** — Pesanan di atas Rp10 juta perlu persetujuan manajer. `file:src/Order.cs` `function:Order.Approve` `endpoint:POST /api/orders` `table:Orders` `column:Orders.Status` `UT-0001`
+```
+
+Cari di wiki kerja atau saring aturan tanpa tautan tes aktif. Hanya nomor tes tertulis yang dihitung; kandidat, hasil lulus, dan cakupan nyata berbeda. Perbaiki ID ganda pada halaman yang sama. Detail memuat referensi tertulis, lokasi yang tidak ambigu di clone ini, revisi halaman, thread atau commit sumber serta revisi wiki yang memenuhi syarat per ref Git. Ini bukan konfirmasi deployment. Pertahankan ID saat mengubah aturan; perbaiki tautan lewat wiki. Planner mendapat kutipan relevan, bukan seluruh katalog.
 
 ## Business memory (wiki bisnis)
 

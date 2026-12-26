@@ -197,6 +197,7 @@ public static partial class MemoryLabels
             "pattern" or "solution" or "technique" => MemoryKind.Pattern,
             "change" or "changelog" or "change log" or "perubahan" => MemoryKind.Change,
             "summary" or "state" or "ringkasan" => MemoryKind.Summary,
+            "lesson" or "pelajaran" => MemoryKind.Lesson,
             _ => null
         };
         if (parsed is null) return false;
