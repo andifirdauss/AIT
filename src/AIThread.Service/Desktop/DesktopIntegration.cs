@@ -12,11 +12,12 @@ public static class DesktopIntegration
     // Claude's config is shared by every project, even when links are requested concurrently.
     private static readonly Lock Gate = new();
 
-    public static (bool Cursor, bool Claude, string[] Warnings) Configure(Guid projectId, string root, int port,
-        bool cursor, bool claude, bool files = true, DesktopPaths? paths = null)
+    // A null Codex choice means the Git safety check failed: neither install nor edit the file.
+    public static (bool Cursor, bool Claude, bool Codex, string[] Warnings) Configure(Guid projectId, string root, int port,
+        bool cursor, bool claude, bool files = true, DesktopPaths? paths = null, bool? codex = false)
     {
         paths ??= DesktopPaths.Detect();
-        if (paths == null) return (false, false, [Lang.T(
+        if (paths == null) return (false, false, false, [Lang.T(
             "Jalankan AIT dari instalasi lokal untuk mengatur aplikasi desktop.",
             "Run AIT from a local installation to configure desktop clients.")]);
         lock (Gate)
@@ -24,7 +25,7 @@ public static class DesktopIntegration
             var warnings = new List<string>();
             var store = new DesktopStore(paths.StateDirectory, projectId);
             var canInstall = false;
-            if (cursor || claude)
+            if (cursor || claude || codex == true)
             {
                 try
                 {
@@ -42,7 +43,8 @@ public static class DesktopIntegration
             }
             var cursorReady = Cursor();
             var claudeReady = Claude();
-            return (cursorReady, claudeReady, warnings.ToArray());
+            var codexReady = Codex();
+            return (cursorReady, claudeReady, codexReady, warnings.ToArray());
 
             bool Cursor()
             {
@@ -94,6 +96,20 @@ public static class DesktopIntegration
                 return claude && ok;
             }
 
+            bool Codex()
+            {
+                if (codex is not { } enable || enable && !canInstall || !Path.IsPathFullyQualified(root) || !Directory.Exists(root))
+                    return false;
+                var path = Path.GetFullPath(CodexMcpConfig.FileName, root);
+                var changed = false;
+                var ok = Apply(DesktopPart.CodexMcp, path, enable, ref changed);
+                if (changed) warnings.Add(enable ? Lang.T(
+                    "Mulai ulang Codex Desktop, buka project lokal tepercaya ini, lalu periksa /mcp.",
+                    "Restart Codex Desktop, open this trusted local project, then check /mcp.") :
+                    Lang.T("Mulai ulang Codex Desktop untuk melepas AIT.", "Restart Codex Desktop to disconnect AIT."));
+                return enable && ok;
+            }
+
             bool Apply(DesktopPart part, string path, bool enable, ref bool changed)
             {
                 try
@@ -115,6 +131,33 @@ public static class DesktopIntegration
                 }
                 return false;
             }
+        }
+    }
+
+    // A saved grant is necessary but does not prove the client still has the endpoint. Never repair files on a read.
+    internal static bool IsLinked(DesktopPart part, Guid projectId, string root, int port, DesktopPaths? paths)
+    {
+        if (paths is null || !Directory.Exists(root) || !File.Exists(paths.Exe) ||
+            paths.EntryAssembly is not null && !File.Exists(paths.EntryAssembly)) return false;
+        try
+        {
+            var path = part switch
+            {
+                DesktopPart.CursorMcp => Path.Combine(root, ".cursor", "mcp.json"),
+                DesktopPart.CodexMcp => Path.GetFullPath(CodexMcpConfig.FileName, root),
+                _ => paths.ClaudeConfig
+            };
+            DesktopStore.CheckPath(path);
+            var text = File.ReadAllText(path);
+            var expected = Entry(part, projectId, port, paths, false);
+            var name = $"ait-{projectId:N}";
+            if (part != DesktopPart.CodexMcp) return DesktopConfig.HasServer(text, name, expected);
+            CodexMcpConfig.Validate(text, name, expected);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppValidationException or JsonException or ArgumentException)
+        {
+            return false;
         }
     }
 
@@ -151,7 +194,7 @@ public static class DesktopIntegration
         args.Add("--port");
         args.Add(number);
         args.Add("--source");
-        args.Add(part == DesktopPart.CursorMcp ? "cursor" : "claude");
+        args.Add(part switch { DesktopPart.CursorMcp => "cursor", DesktopPart.CodexMcp => "codex", _ => "claude" });
         return new JsonObject { ["command"] = paths.Exe, ["args"] = args };
     }
 

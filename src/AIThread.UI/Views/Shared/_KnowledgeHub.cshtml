@@ -7,7 +7,7 @@
         <button class="btn btn-outline-secondary btn-sm" type="button" id="hubRefresh">@Lang.T("Muat ulang", "Refresh")</button>
     </div>
     <div class="card-body small">
-        <p class="mb-2">@Lang.T("Gunakan memory dan wiki bisnis project di Cursor atau Claude Desktop. Tidak perlu CLI, 9router, atau akun model tambahan untuk AIT.", "Use project memory and the business wiki in Cursor or Claude Desktop. No CLI, 9router or additional model account for AIT required.")</p>
+        <p class="mb-2">@Lang.T("Gunakan memory dan wiki bisnis project di Cursor, Claude Desktop, atau Codex Desktop. Tidak perlu CLI, 9router, atau akun model tambahan untuk AIT.", "Use project memory and the business wiki in Cursor, Claude Desktop or Codex Desktop. No CLI, 9router or additional model account for AIT required.")</p>
         @if (ViewData["ProjectId"] is null)
         {
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
@@ -23,11 +23,13 @@
             <div class="d-flex flex-wrap gap-2 column-gap-4 mb-2">
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubCursor" />Cursor</label>
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubClaude" />Claude Desktop</label>
+                <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubCodex" aria-describedby="hubCodexHelp" />Codex Desktop</label>
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubFiles" />@Lang.T("File konteks dan kotak masuk", "Context files and inbox")</label>
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubNotifications" />@Lang.T("Notifikasi web dan Windows", "Web and Windows notifications")</label>
             </div>
             <div class="hub-consent mb-2" id="hubConsent">
                 <p class="mb-1">@Lang.T("Dengan mengaktifkan Hub, Anda mengizinkan AIT memantau perubahan file dan Git project ini, mengubah konfigurasi MCP klien pilihan, serta menulis aturan dan hook project untuk Cursor bila dipilih. Opsi file menulis konteks lokal tanpa enkripsi dan membaca laporan JSON dari kotak masuk. Jangan commit file tersebut.", "Enabling the Hub allows AIT to watch file and Git changes in this project, edit the selected clients’ MCP settings, and write project rules and hooks for Cursor if selected. The files option writes unencrypted local context and reads JSON reports from the inbox. Do not commit these files.")</p>
+                <p class="mb-1" id="hubCodexHelp">@Lang.T("Codex Desktop memakai", "Codex Desktop uses") <code>.codex/config.toml</code> @Lang.T("di project tepercaya. Klien lain di host Codex yang sama juga dapat memakai koneksi ini. AIT tidak mengubah login atau penyedia model. Setelah memulai ulang, periksa", "in trusted projects. Other clients on the same Codex host can also use this connection. AIT does not change sign-in or model provider settings. After restarting, check") <code>/mcp</code>.</p>
                 <strong>@Lang.T("Bagikan konteks hanya dengan AI yang disetujui organisasi Anda.", "Share context only with AI approved by your organization.")</strong>
                 @Lang.T("Model klien dapat menerima konteks project. Untuk mode manual saja, kosongkan semua pilihan. Mulai ulang klien setelah mengubah pengaturan.", "Client models can receive project context. Clear all options for manual use only. Restart clients after changing settings.")
             </div>
@@ -38,6 +40,7 @@
             </div>
             <p class="mt-2 mb-0 text-secondary">@Lang.T("AIT tidak membaca kredensial atau riwayat chat. Aktivitas prompt hanya bisa diperkirakan dari hook atau panggilan MCP, bukan dari setiap pesan desktop.", "AIT does not read credentials or chat history. Prompt activity can only be inferred from hooks or MCP calls, not detected for every desktop message.")</p>
             <div id="hubWorkspace" hidden>
+                <p id="hubLinks" class="mt-2 mb-0" role="status" hidden></p>
                 <p id="hubFileHelp" class="mt-2 mb-0" hidden>
                     @Lang.T("Tanpa MCP, minta AI membuka", "Without MCP, ask the AI to open") <code>.aithread/context/CONTEXT.md</code>
                     @Lang.T("lalu menulis laporan sesuai", "and write a report following") <code>.aithread/context/report.schema.json</code>

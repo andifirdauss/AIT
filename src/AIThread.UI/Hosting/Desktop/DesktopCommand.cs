@@ -62,7 +62,7 @@ public static class DesktopCommand
                 case "--project" when project == default && Guid.TryParse(value, out project) && project != default: break;
                 case "--port" when port == 0 && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out port)
                     && port is >= 1 and <= 65535: break;
-                case "--source" when source == "" && value is "cursor" or "claude": source = value; break;
+                case "--source" when source == "" && value is "cursor" or "claude" or "codex": source = value; break;
                 default: return false;
             }
         }

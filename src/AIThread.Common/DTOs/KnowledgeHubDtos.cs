@@ -10,7 +10,8 @@ public sealed record HubReportDto(Guid Id, string Module, string Summary, string
 public sealed record HubChangeDto(Guid Id, string[] Files, string? Commit, DateTime CreatedAt);
 
 public sealed record HubProjectDto(Guid ProjectId, string ProjectName, bool Enabled, bool Cursor, bool Claude, bool Files,
-    bool Notifications, string[] Warnings, HubChangeDto[] Changes, HubReportDto[] Reports, DateTime? LastActivityAt, string? LastActivity);
+    bool Notifications, string[] Warnings, HubChangeDto[] Changes, HubReportDto[] Reports, DateTime? LastActivityAt, string? LastActivity,
+    bool Codex, bool CursorLinked, bool ClaudeLinked, bool CodexLinked, bool FilesReady);
 
-public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true);
+public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true, bool Codex = false);
 public sealed record HubNoticeDto(Guid ProjectId, string ProjectName, string Kind, string Text);

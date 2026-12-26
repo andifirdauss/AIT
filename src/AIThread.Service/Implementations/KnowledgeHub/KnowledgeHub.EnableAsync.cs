@@ -22,7 +22,9 @@ public sealed partial class KnowledgeHub
                 throw new AppValidationException(Lang.T("Identitas proyek berubah. Nonaktifkan hub terlebih dulu.", "Project identity changed. Disable the hub first."));
             var cleanup = !options.Files && state.Exports.Count > 0 ? HubFiles.Clean(p.RootPath, state.Exports) : null;
             var warning = await HubFiles.IgnoreAsync(p.RootPath, options.Cursor, options.Files, ct);
-            var linked = DesktopIntegration.Configure(projectId, p.RootPath, port, options.Cursor, options.Claude, options.Files, desktopPaths);
+            var codexWarning = options.Codex ? await HubFiles.IgnoreAsync(p.RootPath, [CodexMcpConfig.FileName], ct) : null;
+            var linked = DesktopIntegration.Configure(projectId, p.RootPath, port, options.Cursor, options.Claude, options.Files,
+                desktopPaths, codexWarning is null ? options.Codex : null);
             state.Enabled = true;
             state.Options = options;
             state.Port = port;
@@ -30,10 +32,12 @@ public sealed partial class KnowledgeHub
             state.Key = p.ProjectKey;
             state.CursorLinked = options.Cursor && linked.Cursor;
             state.ClaudeLinked = options.Claude && linked.Claude;
+            state.CodexLinked = linked.Codex;
             state.Warnings = warning is null ? linked.Warnings : [.. linked.Warnings, warning];
+            if (codexWarning is not null) state.Warnings = [.. state.Warnings, $"{CodexMcpConfig.FileName}: {codexWarning}"];
             state.BridgeWarning = cleanup;
             Save(session);
             if (options.Files) await ExchangeAsync(session, ct);
-            return View(session);
+            return View(session, justConfigured: true);
         }, ct);
 }

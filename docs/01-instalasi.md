@@ -242,7 +242,9 @@ isi hanya kunci yang diganti); file ini menimpa `appsettings.json` di samping ex
 
 ## 7. Verifikasi
 
-Buka menu **Penyiapan**: tiap langkah menampilkan statusnya dari kondisi AIT saat itu, dan langkah yang belum selesai bisa
+Pada instalasi baru, pilih bahasa di [Basic](05-menu.md#basic-dan-advance), pilih cara kerja, selesaikan kartu yang tersisa, lalu buka dasbor. Pengguna AI desktop tidak perlu login 9router.
+
+Di **Advance**, buka menu **Penyiapan**: tiap langkah menampilkan statusnya dari kondisi AIT saat itu, dan langkah yang belum selesai bisa
 langsung dikerjakan di sana (lihat [Panduan menu → Penyiapan](05-menu.md#penyiapan)). Di **Dasbor**, empat kartu status teratas harus:
 
 | Kartu | Kondisi normal |

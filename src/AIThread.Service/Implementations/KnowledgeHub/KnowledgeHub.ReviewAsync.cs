@@ -49,6 +49,10 @@ public sealed partial class KnowledgeHub
                 if (report.ChangeId is { } changeId) state.Changes.RemoveAll(c => c.Id == changeId);
             }
             state.Reports[index] = report with { Status = approve ? "Approved" : "Rejected" };
+            state.LastActivityAt = clock.GetUtcNow().UtcDateTime;
+            state.LastActivity = approve
+                ? Lang.T($"Laporan {report.Module} disetujui dan disimpan.", $"{report.Module} report approved and saved.")
+                : Lang.T($"Laporan {report.Module} ditolak.", $"{report.Module} report rejected.");
             Save(session);
             if (approve && state.Options.Files) await ExchangeAsync(session, ct);
             return View(session);

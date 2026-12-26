@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using AIThread.Common.Localization;
 using AIThread.Service.Desktop;
+using Tomlyn;
+using Tomlyn.Model;
 
 namespace AIThread.Tests;
 
@@ -12,6 +14,7 @@ public sealed class DesktopIntegrationTests : IDisposable
     private string Name => $"ait-{_id:N}";
     private string Root => Path.Combine(_workspace.Root, "repo");
     private string Mcp => Path.Combine(Root, ".cursor", "mcp.json");
+    private string Codex => Path.Combine(Root, ".codex", "config.toml");
     private string Hooks => Path.Combine(Root, ".cursor", "hooks.json");
     private string Rule => Path.Combine(Root, ".cursor", "rules", "ait-knowledge.mdc");
 
@@ -24,9 +27,9 @@ public sealed class DesktopIntegrationTests : IDisposable
 
     public void Dispose() => _workspace.Dispose();
 
-    private (bool Cursor, bool Claude, string[] Warnings) Save(bool cursor = true, bool claude = true,
-        bool files = true, int port = 5225, DesktopPaths? paths = null) =>
-        DesktopIntegration.Configure(_id, Root, port, cursor, claude, files, paths ?? _paths);
+    private (bool Cursor, bool Claude, bool Codex, string[] Warnings) Save(bool cursor = true, bool claude = true,
+        bool files = true, int port = 5225, DesktopPaths? paths = null, bool codex = false) =>
+        DesktopIntegration.Configure(_id, Root, port, cursor, claude, files, paths ?? _paths, codex);
 
     private static JsonObject Read(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
     private static JsonArray Prompts(string path) => Read(path)["hooks"]!["beforeSubmitPrompt"]!.AsArray();
@@ -38,6 +41,8 @@ public sealed class DesktopIntegrationTests : IDisposable
         var linked = Save();
         Assert.True(linked.Cursor);
         Assert.True(linked.Claude);
+        Assert.False(linked.Codex);
+        Assert.False(File.Exists(Codex));
         Assert.Contains(linked.Warnings, w => w.Contains("Reload the Cursor"));
         Assert.Contains(linked.Warnings, w => w.Contains("quit and reopen Claude Desktop"));
         foreach (var (path, source) in new[] { (Mcp, "cursor"), (_paths.ClaudeConfig, "claude") })
@@ -65,6 +70,66 @@ public sealed class DesktopIntegrationTests : IDisposable
         Assert.False(File.Exists(Hooks));
         Assert.False(File.Exists(Rule));
         Assert.False(File.Exists(_paths.ClaudeConfig));
+    }
+
+    [Fact]
+    public void Codex_uses_the_native_host_and_restores_exact_local_settings_without_changing_login_or_provider()
+    {
+        const string original = "# settings\r\nmodel_provider = 'custom'\r\n[mcp_servers.work]\r\ncommand = 'my-tool'";
+        _workspace.Write("repo/.codex/config.toml", original);
+        var login = _workspace.Write("repo/.codex/auth.json", "user data");
+        var paths = _paths with { EntryAssembly = _workspace.Write("app/Dev build.dll", "") };
+        Assert.True(Save(false, false, paths: paths, codex: true).Codex);
+        Assert.Empty(Save(false, false, paths: paths, codex: true).Warnings);
+        Assert.True(Save(false, false, port: 6300, paths: paths, codex: true).Codex);
+        var installed = File.ReadAllText(Codex);
+        Assert.StartsWith(original + "\r\n", installed);
+        var servers = (TomlTable)TomlSerializer.Deserialize<TomlTable>(installed)!["mcp_servers"];
+        var entry = (TomlTable)servers[Name];
+        Assert.Equal(paths.Exe, entry["command"]);
+        Assert.Equal(new[] { paths.EntryAssembly, "desktop-mcp", "--project", _id.ToString(), "--port", "6300", "--source", "codex" },
+            ((TomlArray)entry["args"]).Cast<string>());
+        Assert.False(File.Exists(Mcp));
+        Assert.False(File.Exists(_paths.ClaudeConfig));
+        Save(false, false);
+        Assert.Equal(original, File.ReadAllText(Codex));
+        Assert.Equal("user data", File.ReadAllText(login));
+    }
+
+    [Fact]
+    public void Codex_unlink_preserves_new_user_tables_but_refuses_edits_inside_or_extending_the_managed_table()
+    {
+        Assert.True(Save(false, false, codex: true).Codex);
+        var installed = File.ReadAllText(Codex);
+        foreach (var edited in new[] { installed.Replace("5225", "6333"), installed + "enabled = false\n" })
+        {
+            File.WriteAllText(Codex, edited);
+            Assert.False(Save(false, false, port: 6400, codex: true).Codex);
+            Assert.Contains(Save(false, false).Warnings, warning => warning.Contains("config.toml"));
+            Assert.Equal(edited, File.ReadAllText(Codex));
+        }
+        const string other = "[mcp_servers.other]\ncommand = 'other'\n";
+        File.WriteAllText(Codex, installed + other);
+        Save(false, false);
+        Assert.Equal(other, File.ReadAllText(Codex));
+    }
+
+    [Theory]
+    [InlineData("[mcp_servers . 'NAME']\ncommand = 'other'")]
+    [InlineData("mcp_servers.\"NAME\".command = 'other'")]
+    [InlineData("mcp_servers = { work = { command = 'other' } }")]
+    [InlineData("model = 'unfinished")]
+    [InlineData("model = 'first'\nmodel = 'second'")]
+    public void Codex_does_not_touch_conflicting_or_malformed_toml(string template)
+    {
+        var original = template.Replace("NAME", Name);
+        _workspace.Write("repo/.codex/config.toml", original);
+        var result = Save(false, true, codex: true);
+        Assert.True(result.Claude);
+        Assert.False(result.Codex);
+        Assert.Contains(result.Warnings, warning => warning.Contains("config.toml"));
+        Save(false, false);
+        Assert.Equal(original, File.ReadAllText(Codex));
     }
 
     [Fact]
@@ -199,18 +264,20 @@ public sealed class DesktopIntegrationTests : IDisposable
         Assert.False(Directory.Exists(Root));
     }
 
-    [Fact]
-    public void Refuses_configuration_through_a_link_to_an_unrelated_directory()
+    [Theory]
+    [InlineData(".cursor")]
+    [InlineData(".codex")]
+    public void Refuses_configuration_through_a_link_to_an_unrelated_directory(string clientFolder)
     {
         var elsewhere = Directory.CreateDirectory(Path.Combine(_workspace.Root, "elsewhere")).FullName;
-        var link = Path.Combine(Root, ".cursor");
+        var link = Path.Combine(Root, clientFolder);
         try { Directory.CreateSymbolicLink(link, elsewhere); }
         catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { return; }
         catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 1314) { return; }
         try
         {
-            var result = Save(claude: false);
-            Assert.False(result.Cursor);
+            var result = Save(cursor: clientFolder == ".cursor", claude: false, codex: clientFolder == ".codex");
+            Assert.False(result.Cursor || result.Codex);
             Assert.Contains(result.Warnings, warning => warning.Contains("symlink"));
             Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
         }

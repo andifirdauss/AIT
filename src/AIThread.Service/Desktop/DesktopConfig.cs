@@ -6,7 +6,7 @@ using AIThread.Service.Models;
 
 namespace AIThread.Service.Desktop;
 
-internal enum DesktopPart { CursorMcp, CursorHook, CursorRule, ClaudeMcp }
+internal enum DesktopPart { CursorMcp, CursorHook, CursorRule, ClaudeMcp, CodexMcp }
 
 // A name or command alone is not proof of ownership. Keep the exact installed fragment and the
 // pre-link file, so unlink can restore its formatting without reverting subsequent unrelated edits.
@@ -22,6 +22,9 @@ internal static class DesktopConfig
             return next?.GetValue<string>();
         }
 
+        if (part == DesktopPart.CodexMcp)
+            return CodexMcpConfig.Merge($"ait-{projectId:N}", current, prior, next);
+
         var root = Parse(current);
         var original = next == null ? Parse(prior?.Original) : null;
         if (part == DesktopPart.CursorHook)
@@ -33,6 +36,9 @@ internal static class DesktopConfig
         if (JsonNode.DeepEquals(next, prior?.Installed)) return current;
         return JsonConfigFile.Write(root);
     }
+
+    internal static bool HasServer(string text, string name, JsonNode expected) =>
+        Parse(text)["mcpServers"] is JsonObject servers && JsonNode.DeepEquals(servers[name], expected);
 
     private static void Mcp(JsonObject root, JsonObject? original, string name, JsonNode? previous, JsonNode? next)
     {

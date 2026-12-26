@@ -243,7 +243,9 @@ Because the `node_modules` folder is overwritten on update, change the configura
 
 ## 7. Verification
 
-Open the **Setup** menu: each step shows its status from the current state of AIT, and an unfinished step can be done
+On a new installation, choose a language in [Basic](05-menu.md#basic-and-advance), select your workflow, finish the remaining cards and open the dashboard. Desktop AI users do not need to sign in to 9router.
+
+In **Advance**, open the **Setup** menu: each step shows its status from the current state of AIT, and an unfinished step can be done
 right there (see [Menu guide → Setup](05-menu.md#setup)). On the **Dashboard**, the four status cards at the top should be:
 
 | Card | Normal state |

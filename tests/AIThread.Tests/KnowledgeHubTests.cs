@@ -56,7 +56,10 @@ public sealed class KnowledgeHubTests
         var id = h.ProjectId;
         var empty = JsonSerializer.SerializeToElement(new { });
         await Assert.ThrowsAsync<AppValidationException>(() => hub.ContextAsync(id, null, default));
-        await hub.EnableAsync(id, new HubEnableRequest(Files: false), 5225, default);
+        var linked = await hub.EnableAsync(id, new HubEnableRequest(Files: false), 5225, default);
+        Assert.True(linked.CursorLinked && linked.ClaudeLinked);
+        Assert.False(linked.FilesReady || linked.Codex || linked.CodexLinked);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
         var setup = await h.Service<ISetupService>().GetStatusAsync("http://localhost:5225");
         Assert.True(setup.IsComplete);
         Assert.Equal(["system", "project"], setup.Steps.Where(x => x.Required).Select(x => x.Id));
@@ -90,6 +93,48 @@ public sealed class KnowledgeHubTests
     }
 
     [Fact]
+    public async Task Codex_opt_in_keeps_config_local_and_revokes_access_on_unlink_or_conflict()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        var config = Path.Combine(h.Project.Root, ".codex", "config.toml");
+        var options = new HubEnableRequest(false, false, false, Codex: true);
+        var empty = JsonSerializer.SerializeToElement(new { });
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["init", "-q"], default)).Ok);
+        var linked = await hub.EnableAsync(id, options, 5225, default);
+        Assert.True(linked.Codex && linked.CodexLinked);
+        Assert.False(linked.CursorLinked || linked.ClaudeLinked || linked.FilesReady);
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["check-ignore", ".codex/config.toml"], default)).Ok);
+        Assert.Contains("Order limit", await hub.ToolAsync(id, "codex", "ait_get_context", empty, default));
+        Assert.Contains("Codex Desktop", (await hub.GetAsync(id, default)).LastActivity);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "codex", "prompt_start", empty, default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "claude", default));
+        var args = JsonSerializer.SerializeToElement(new { module = "Orders", summary = "Limit orders" });
+        await hub.ToolAsync(id, "codex", "ait_report_change", args, default);
+        Assert.Equal("codex", Assert.Single((await hub.GetAsync(id, default)).Reports).Source);
+        var originalConfig = File.ReadAllText(config);
+        File.WriteAllText(config, originalConfig.Replace("5225", "5100"));
+        Assert.False((await hub.GetAsync(id, default)).CodexLinked);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
+        File.WriteAllText(config, originalConfig);
+        Assert.True((await hub.GetAsync(id, default)).CodexLinked);
+        var disabled = await hub.DisableAsync(id, default);
+        Assert.False(disabled.CodexLinked);
+        Assert.False(File.Exists(config));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
+        const string original = "model = 'custom'";
+        File.WriteAllText(config, original);
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["add", "-f", ".codex/config.toml"], default)).Ok);
+        var blocked = await hub.EnableAsync(id, options, 5225, default);
+        Assert.True(blocked.Codex);
+        Assert.False(blocked.CodexLinked);
+        Assert.Equal(original, File.ReadAllText(config));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "codex", "ait_get_context", empty, default));
+    }
+
+    [Fact]
     public async Task Git_ignored_file_bridge_queues_inbox_and_approved_business_rules_without_a_model()
     {
         using var state = new TempWorkspace();
@@ -99,7 +144,8 @@ public sealed class KnowledgeHubTests
         var root = h.Project.Root;
         var init = await GitProcess.RunAsync(root, ["init", "-q"], default);
         Assert.True(init.Ok, init.Error);
-        await hub.EnableAsync(id, new HubEnableRequest(false, false, true, false), 5225, default);
+        var linked = await hub.EnableAsync(id, new HubEnableRequest(false, false, true, false), 5225, default);
+        Assert.True(linked.FilesReady);
         var context = Path.Combine(root, ".aithread/context/CONTEXT.md");
         Assert.Contains("Order limit", File.ReadAllText(context));
         Assert.DoesNotContain("HideMe123456", File.ReadAllText(context));
@@ -111,14 +157,22 @@ public sealed class KnowledgeHubTests
         await hub.RefreshAsync(id, default);
         Assert.False(File.Exists(valid));
         Assert.True(File.Exists(invalid));
-        var proposal = Assert.Single((await hub.GetAsync(id, default)).Reports);
+        var blocked = await hub.GetAsync(id, default);
+        Assert.True(blocked.Files);
+        Assert.False(blocked.FilesReady);
+        var proposal = Assert.Single(blocked.Reports);
+        File.Delete(invalid);
+        await hub.RefreshAsync(id, default);
+        Assert.True((await hub.GetAsync(id, default)).FilesReady);
         var wiki = h.Service<IBusinessMemoryService>();
         Assert.Empty(await wiki.GetPagesAsync(id));
         await hub.ReviewAsync(id, proposal.Id, true, default);
         Assert.Equal(proposal.Summary, Assert.Single(await wiki.GetPagesAsync(id)).Summary);
         Assert.Contains(proposal.Summary, File.ReadAllText(context));
         File.WriteAllText(context, "my edits");
+        Assert.False((await hub.GetAsync(id, default)).FilesReady);
         await hub.RefreshAsync(id, default);
+        Assert.False((await hub.GetAsync(id, default)).FilesReady);
         Assert.Equal("my edits", File.ReadAllText(context));
         await hub.DisableAsync(id, default);
         Assert.Equal("my edits", File.ReadAllText(context));

@@ -1,6 +1,20 @@
 # 5. Panduan menu
 
-Semua halaman memperbarui diri secara live lewat Server-Sent Events — tidak perlu refresh. Menu sidebar dikelompokkan
+## Basic dan Advance
+
+Instalasi baru membuka **Basic**. Pilih bahasa, lanjutkan dari halaman sambutan, lalu pilih cara kerja. Pilihan bahasa berlaku untuk AIT. Tampilan dan langkah terakhir diingat di browser ini.
+
+- **Aplikasi desktop**: empat kartu untuk nama dan privasi, proyek, memori, serta aplikasi. Pilih Claude Desktop, Codex, Cursor, atau file proyek. Tidak perlu masuk lagi melalui 9router. Gunakan hanya konektor yang diizinkan kantor.
+- **Terminal**: enam kartu. Setelah tiga langkah pertama, masuk sendiri ke penyedia AI di 9router, pilih model dan hubungkan CLI. Periksa apakah izin berlaku untuk satu proyek atau semua proyek.
+- **Memori**: instalasi standar memakai komputer ini. Pengaturan khusus tidak diganti otomatis. Memilih penyimpanan lokal saat sudah ada penyimpanan tim berlaku untuk semua proyek dan menghentikan sinkronisasi tim. Periksa peringatan penyalinan sebelum melanjutkan.
+
+Klik kartu untuk mengeditnya atau **Lanjutkan** untuk membuka langkah yang belum selesai. **Buka dasbor** menampilkan aktivitas proyek, termasuk tugas yang berjalan, selesai, gagal atau menunggu masukan. Untuk aplikasi desktop, AIT menampilkan perubahan dan laporan yang perlu Anda tinjau. Perubahan file bukan bukti bahwa AI selesai bekerja. Gunakan **Ubah penyiapan** untuk mengganti pilihan. Mengganti tampilan atau cara kerja tidak mencabut izin aplikasi.
+
+Pilih **Advance** untuk membuka dasbor lengkap. Dari sidebar, pilih **Beralih ke Basic**. Tautan langsung `/Basic` dan `/Advance` juga menyimpan pilihan. Instalasi yang sudah mengakui pemberitahuan privasi lama tetap membuka Advance sampai Anda beralih.
+
+## Navigasi Advance
+
+Menu sidebar dikelompokkan
 menjadi *Ruang kerja* (Dasbor, Project, Memory — dipakai sehari-hari), *Konfigurasi* (Penyiapan, Node, Skill, CLI, Pengaturan) dan
 *Bantuan* (Dokumentasi, Log & diagnostik, Panduan memulai, Catatan rilis). Memori, Pengaturan, dan Log & diagnostik
 terbagi menjadi beberapa bagian yang dipilih lewat sub menu di sidebar (halamannya tidak punya tab): klik menu induk
@@ -27,8 +41,7 @@ notifikasi hanya punya tombol merah.
 
 **Penyiapan belum selesai.** Selama masih ada langkah wajib [Penyiapan](#penyiapan) yang belum selesai, link *Penyiapan* di sidebar
 menampilkan angka (mis. `2/4`) dan di atas tiap halaman muncul banner *Penyiapan AIT belum selesai* berisi langkah yang
-tersisa. Tombol merah banner menyembunyikannya sampai ada langkah lain yang belum selesai. Saat AIT pertama kali dibuka
-(belum ada pipeline node), Dasbor langsung membuka halaman Penyiapan, sekali per browser.
+tersisa. Tombol merah banner menyembunyikannya sampai ada langkah lain yang belum selesai.
 
 **Panduan memulai.** Popup bergambar berisi 9 langkah: mengenal AIT, memasang AIT, menyiapkan 9router, koneksi 9router,
 model per peran, Project, CLI, mulai bekerja, dan selesai. Geser, klik titik, atau pakai tombol panah ← → untuk berpindah
@@ -68,6 +81,7 @@ Gunakan AI desktop kantor tanpa mengarahkan prompt ke AIT. Buka **Penyiapan → 
 
 - **Cursor**: AIT menambahkan konektor MCP lokal, aturan proyek dan hook `beforeSubmitPrompt`. Muat ulang jendela dan setujui izin yang diperbolehkan kantor. Hook memberi tahu AIT ketika prompt akan dikirim, tanpa meneruskan teks, dan tidak memblokir pengiriman jika AIT gagal dihubungi.
 - **Claude Desktop**: AIT menambahkan konektor MCP lokal per proyek pada konfigurasi pengguna. Keluar sepenuhnya dan buka lagi aplikasinya. Periksa nama proyek sebelum memberi izin. AIT baru mengetahui aktivitas saat klien meminta konteks, bukan setiap kali Anda mengetik. Klien dan kebijakan organisasi menentukan apakah alat boleh dipanggil. Jika instalasi, port atau izin berubah, simpan pilihan lagi.
+- **Codex**: AIT menambahkan konektor MCP di `.codex/config.toml` milik proyek, tanpa mengganti akun atau penyedia AI. Mulai ulang Codex Desktop, buka proyek lokal tepercaya dan periksa `/mcp`. Konfigurasi juga dapat digunakan klien Codex lain di proyek itu. Jika file sudah dilacak Git atau tidak aman diubah, AIT tidak menimpanya.
 - **Notifikasi web dan Windows**: AIT yang sedang berjalan memantau nama file sumber dan perubahan HEAD lokal, termasuk setelah restart. Perubahan file pertama memicu pemberitahuan bila belum ada sinyal aktivitas; notifikasi beruntun digabung selama dua menit. Edit manual, checkout dan tool lain juga dapat memicu deteksi; ini bukan bukti siapa yang mengedit. Notifikasi Windows memerlukan AIT di tray dan izin notifikasi Windows.
 - **Tanpa MCP**: file konteks lokal `.aithread/context/CONTEXT.md` berisi cuplikan memori, wiki, peta kode dan perubahan tertunda. Bila diizinkan, arahkan AI untuk membaca file ini dan menulis laporan baru `.aithread/inbox/<nama-unik>.json` sesuai `.aithread/context/report.schema.json`. AIT memproses inbox saat ada perubahan dan berkala sekitar tiga menit. JSON yang diterima masuk antrean lokal dan file asal dihapus; file bermasalah dipertahankan. Jika akses folder juga dilarang, gunakan pratinjau dan salin konteks lalu tempel laporan JSON di kartu Hub.
 

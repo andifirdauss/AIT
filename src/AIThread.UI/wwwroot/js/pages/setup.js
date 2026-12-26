@@ -23,13 +23,6 @@
   let statusRequest = 0;
   let projectRequest = 0;
 
-  // This browser has seen the Setup page: site.js no longer sends a fresh instance here from the dashboard.
-  try {
-    localStorage.setItem('aithread.setup.opened', '1');
-  } catch {
-    // Not remembered; the dashboard may send this browser here once more.
-  }
-
   // --- Status ---
 
   function stateBadge(step) {

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace AIThread.Service.Desktop;
 
-// Per-user ownership records never live under .cursor: a checkout must not be able to claim an
+// Per-user ownership records never live in the project: a checkout must not be able to claim an
 // existing entry. Protect backups too, as other MCP servers may have private environment fields.
 internal sealed class DesktopStore(string stateDirectory, Guid projectId)
 {
@@ -19,6 +19,10 @@ internal sealed class DesktopStore(string stateDirectory, Guid projectId)
         var receipt = Path.Combine(stateDirectory, projectId.ToString("N"), $"{part}.bin");
         var saved = Read(receipt);
         if (saved == null && next == null) return false;
+        if (part == DesktopPart.CodexMcp && Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } home &&
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(home)).Equals(Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase))
+            throw new AppValidationException(Lang.T("Folder .codex ini adalah CODEX_HOME. Pilih project lain.",
+                "This .codex folder is CODEX_HOME. Select a different project."));
         var content = Read(path);
         if (content == null && next == null)
         {

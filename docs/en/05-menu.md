@@ -1,6 +1,20 @@
 # 5. Menu guide
 
-Every page updates itself live through Server-Sent Events — no refresh needed. The sidebar menu is grouped into
+## Basic and Advance
+
+A new installation opens **Basic**. Choose a language, continue past the welcome screen and select your workflow. The language applies across AIT. This browser remembers the view and your last step.
+
+- **Desktop app**: four cards for your name and privacy, project, memory and app. Choose Claude Desktop, Codex, Cursor or project files. No additional 9router sign-in is needed. Use only connections your organization permits.
+- **Terminal**: six cards. After the first three steps, sign in to your AI provider through 9router, choose a model and connect your CLI. Check whether permission applies to one project or all projects.
+- **Memory**: the standard installation stores memory on this computer. Custom settings are not changed automatically. Switching from team to local storage affects all projects and stops team sync. Check any copy warnings before continuing.
+
+Select a card to edit it or **Continue** to open the next unfinished step. **Open dashboard** shows project activity, including running tasks, completed work, failures and requests for input. For desktop apps AIT shows file changes and reports awaiting review. A file change does not prove the AI finished working. Use **Edit setup** to change your choices. Switching views or workflows does not revoke app permissions.
+
+Choose **Advance** for the full dashboard. In the sidebar, choose **Switch to Basic** to return. Direct links to `/Basic` and `/Advance` also remember your choice. Installations that already acknowledged the original privacy notice keep Advance until you switch.
+
+## Advance navigation
+
+The sidebar menu is grouped into
 *Workspace* (Dashboard, Project, Memory — used every day), *Configuration* (Setup, Node, Skill, CLI, Setting) and *Help* (Docs,
 Log & diagnostics, Getting started, Release notes). Memory, Setting, and Log & diagnostics are split into
 sections picked from a submenu in the sidebar (the pages have no tabs): clicking the parent menu only folds/unfolds
@@ -27,8 +41,7 @@ browser. Banners and notifications only have the red button.
 
 **Setup not finished.** As long as a required [Setup](#setup) step is not finished, the *Setup* link in the sidebar shows
 a number (e.g. `2/4`) and an *AIT setup is not finished* banner with the remaining steps shows at the top of every page.
-The banner's red button hides it until another step is unfinished. When AIT is opened for the first time (no node
-pipeline yet), the Dashboard opens the Setup page right away, once per browser.
+The banner's red button hides it until another step is unfinished.
 
 **Getting started.** An illustrated popup with 9 steps: meeting AIT, installing AIT, preparing 9router, the 9router
 connection, a model per role, Project, CLI, starting work, and done. Swipe, click a dot or use the ← → arrow keys to move
@@ -69,6 +82,7 @@ Use a company desktop AI without routing prompts through AIT. In **Setup → AIT
 
 - **Cursor**: AIT adds a local MCP server, project rule and `beforeSubmitPrompt` hook. Reload the window and accept only permissions your company allows. The hook signals submission without forwarding the prompt and lets submission continue if AIT cannot be reached.
 - **Claude Desktop**: AIT registers a per-project local MCP server in the user configuration. Fully quit and reopen the app. Check the project name before granting access. AIT learns of activity on context requests, not on every message. Client and organization policies decide whether tools can run. Save options again after an installation, port or permission change.
+- **Codex**: AIT adds an MCP server to the project’s `.codex/config.toml` without changing your account or AI provider. Restart Codex Desktop, open the trusted local project and check `/mcp`. Other Codex clients in the same project may also use this configuration. AIT leaves Git-tracked files and unsafe configurations untouched.
 - **Web and Windows notifications**: while running, AIT watches source file names and local HEAD changes, resuming Git checks across restarts. The first file change notifies you when there was no earlier activity signal. Bursts are grouped for two minutes. Manual edits, checkouts and other tools can trigger file events too; they do not identify the author. Windows notifications need the AIT tray and Windows permission.
 - **Without MCP**: `.aithread/context/CONTEXT.md` contains excerpts of project memory, the wiki, code map and pending changes. Where permitted, have the AI read it and write a new `.aithread/inbox/<unique-name>.json` following `.aithread/context/report.schema.json`. AIT processes writes and checks again about every three minutes. Accepted JSON moves into the local review queue and the original file is removed; invalid files remain. If folder access is also blocked, preview and copy context, then paste JSON reports in the Hub card.
 

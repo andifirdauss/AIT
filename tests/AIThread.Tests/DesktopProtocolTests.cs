@@ -47,15 +47,17 @@ public class DesktopProtocolTests
             .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
     }
 
-    [Fact]
-    public async Task Negotiates_project_scope_and_forwards_only_valid_arguments_not_client_metadata()
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task Negotiates_project_scope_and_forwards_only_valid_arguments_not_client_metadata(string source)
     {
         var hub = new Hub();
         var messages = await RunAsync(hub, Init + "\n" + """
             {"jsonrpc":"2.0","id":2,"method":"tools/list"}
             {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ait_get_context","_meta":{"other":"private"},"arguments":{"query":"tax"}}}
             {"jsonrpc":"2.0","id":"write","method":"tools/call","params":{"name":"ait_report_change","arguments":{"module":"Tax","summary":"Rounding","files":["tax.cs"],"tests":"passed","business":true}}}
-            """);
+            """, Mcp.Replace("claude", source));
         Assert.Equal(4, messages.Length);
         Assert.Equal("init", messages[0].GetProperty("id").GetString());
         var init = messages[0].GetProperty("result");
@@ -70,9 +72,9 @@ public class DesktopProtocolTests
         Assert.Equal("first line\nsecond line", messages[2].GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString());
         Assert.False(messages[3].GetProperty("result").GetProperty("isError").GetBoolean());
         Assert.Collection(hub.Requests,
-            r => Assert.Equal(("GET", Root + "identity?source=claude", (string?)null), r),
-            r => Assert.Equal(("POST", Root + "tool/ait_get_context?source=claude", """{"query":"tax"}"""), r),
-            r => Assert.Equal(("POST", Root + "tool/ait_report_change?source=claude", """{"module":"Tax","summary":"Rounding","files":["tax.cs"],"tests":"passed","business":true}"""), r));
+            r => Assert.Equal(("GET", Root + "identity?source=" + source, (string?)null), r),
+            r => Assert.Equal(("POST", Root + "tool/ait_get_context?source=" + source, """{"query":"tax"}"""), r),
+            r => Assert.Equal(("POST", Root + "tool/ait_report_change?source=" + source, """{"module":"Tax","summary":"Rounding","files":["tax.cs"],"tests":"passed","business":true}"""), r));
     }
 
     [Fact]
@@ -148,6 +150,7 @@ public class DesktopProtocolTests
     [Theory]
     [InlineData("desktop-prompt --port 0")]
     [InlineData(Prompt + " --source claude")]
+    [InlineData(Prompt + " --source codex")]
     [InlineData(Prompt + " --port 8000")]
     [InlineData(Prompt + " --host example.org")]
     public async Task Invalid_configuration_allows_prompt_without_network_or_stdout_noise(string command)
@@ -160,6 +163,8 @@ public class DesktopProtocolTests
 
     [Theory]
     [InlineData(Mcp + " --project " + Project)]
+    [InlineData(Mcp + " --source codex")]
+    [InlineData("desktop-mcp --project " + Project + " --port 6123 --source codex&other")]
     [InlineData("desktop-mcp --project " + Project + " --port 65536 --source cursor")]
     [InlineData("desktop-mcp --project " + Project + " --port 6123 --source cursor&other")]
     [InlineData("desktop-mcp --project " + Project + " --port 6123")]

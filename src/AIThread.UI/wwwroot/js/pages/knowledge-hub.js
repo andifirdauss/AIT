@@ -7,7 +7,8 @@
   const controls = el('hubControls');
   const context = el('hubContext');
   const report = el('hubReport');
-  const options = { cursor: el('hubCursor'), claude: el('hubClaude'), files: el('hubFiles'), notifications: el('hubNotifications') };
+  const options = { cursor: el('hubCursor'), claude: el('hubClaude'), codex: el('hubCodex'), files: el('hubFiles'), notifications: el('hubNotifications') };
+  const clients = { cursor: 'Cursor', claude: 'Claude Desktop', codex: 'Codex Desktop' };
   let projectId = '';
   let state = null;
   let revision = 0;
@@ -116,7 +117,11 @@
     el('hubActivity').textContent = next.lastActivity ? `${fmt.dateTime(next.lastActivityAt)} · ${next.lastActivity}` : '';
     el('hubSave').textContent = next.enabled ? t('Simpan pilihan', 'Save options') : t('Setuju & aktifkan Hub', 'Agree & enable Hub');
     el('hubWorkspace').hidden = el('hubDisable').hidden = !next.enabled;
-    el('hubFileHelp').hidden = !next.files;
+    const links = Object.entries(clients).filter(([key]) => next[key]).map(([key, name]) =>
+      `${name}: ${next[`${key}Linked`] ? t('MCP terkonfigurasi', 'MCP configured') : t('Belum terhubung', 'Not linked')}`);
+    if (next.files) links.push(next.filesReady ? t('Pertukaran file siap', 'File exchange ready') : t('Pertukaran file tertahan', 'File exchange blocked'));
+    message('hubLinks', links.join(' · '));
+    el('hubFileHelp').hidden = !next.filesReady;
     if (!next.enabled) clearManual();
     const pending = next.reports.filter(item => item.status === 'Pending');
     el('hubReportCount').textContent = fmt.number(pending.length);

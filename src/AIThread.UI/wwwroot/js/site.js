@@ -626,8 +626,7 @@
   }
 
   // The illustrated tour (install → 9router → Setting → Node → Project → CLI → use), opened from the sidebar button or
-  // the Setup page at the step last seen. A fresh instance goes to the Setup page instead (initSetupStatus), which does
-  // the steps in place.
+  // the Setup page at the step last seen.
   function initOnboarding() {
     const modalElement = document.getElementById('onboardingModal');
     if (!modalElement) return;
@@ -723,8 +722,6 @@
     notice.classList.remove('d-none');
   }
 
-  // Resolves true when the page is leaving for the Setup page: a fresh instance (no pipeline yet) opening the
-  // dashboard is sent there once per browser, the way the tour used to open by itself.
   async function initSetupStatus() {
     const notice = document.getElementById('setupNotice');
     notice?.addEventListener('closed.bs.alert', () => {
@@ -735,26 +732,11 @@
       }
     });
 
-    let status;
     try {
-      status = await api.get('/api/setup/status');
+      renderSetupStatus(await api.get('/api/setup/status'));
     } catch {
-      return false; // Server not ready; the next page load tries again.
+      // Server not ready; the next page load tries again.
     }
-    renderSetupStatus(status);
-
-    let opened = null;
-    try {
-      opened = localStorage.getItem('aithread.setup.opened');
-    } catch {
-      opened = '1'; // Without storage the redirect could repeat on every visit.
-    }
-    const fresh = status.steps.some(s => s.id === 'nodes' && s.required && !s.done);
-    if (fresh && !opened && ['/', '/home', '/home/index'].includes(location.pathname.toLowerCase())) {
-      location.replace('/Setup');
-      return true;
-    }
-    return false;
   }
 
   // The secret guard in one line, for the security notice and the Setting tab.
@@ -770,7 +752,7 @@
   // Security & privacy: opens by itself until it is closed once on this installation (the server remembers it, so
   // another browser does not show it again), and from the sidebar button. Resolves when it is closed, or at once when
   // it does not open, so the next first-run dialog never stacks on it.
-  async function initSecurityNotice() {
+  async function initSecurityNotice(openOnFirstRun = true) {
     const modalElement = document.getElementById('securityNoticeModal');
     if (!modalElement) return;
     const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
@@ -804,6 +786,7 @@
       modal.show();
     });
 
+    if (!openOnFirstRun) return;
     const first = await refresh();
     if (!first || first.noticeAcknowledgedAt) return;
     const closed = new Promise(resolve => modalElement.addEventListener('hidden.bs.modal', resolve, { once: true }));
@@ -911,8 +894,12 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    if (!hubSubscribed) stream('types=hub.notice', {});
     initWindows();
+    if (document.body.classList.contains('basic')) {
+      initSecurityNotice(false);
+      return;
+    }
+    if (!hubSubscribed) stream('types=hub.notice', {});
     initMobileMenu();
     initNavGroups();
     initThemeToggle();
@@ -920,8 +907,7 @@
     initUpdateBar();
     initNpmUpdate();
     initOnboarding();
-    initSetupStatus().then(async leaving => {
-      if (leaving) return;
+    initSetupStatus().then(async () => {
       await initSecurityNotice();
       await initDeveloperName();
       document.dispatchEvent(new Event('aithread:startup-ready'));

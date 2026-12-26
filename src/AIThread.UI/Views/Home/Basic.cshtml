@@ -1,0 +1,96 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="@Lang.Current" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AIT · Basic</title>
+    <link rel="icon" href="~/img/aithread.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/basic.css" asp-append-version="true" />
+</head>
+<body class="basic" data-local-cache="@(ViewData["LocalCache"] is true ? "yes" : "no")" data-local-db="@(ViewData["LocalDatabase"] is true ? "yes" : "no")">
+    <svg class="d-none" aria-hidden="true">
+        <symbol id="b-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+        <symbol id="b-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" /></symbol>
+        <symbol id="b-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></symbol>
+        <symbol id="b-project" viewBox="0 0 24 24"><path d="M2 18V6a2 2 0 0 1 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Zm0-7h20" /></symbol>
+        <symbol id="b-memory" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3.5"/><path d="M4 6v12a8 3.5 0 0 0 16 0V6M4 12a8 3.5 0 0 0 16 0" /></symbol>
+        <symbol id="b-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4m0-14v6m-3-3h6" /></symbol>
+        <symbol id="b-router" viewBox="0 0 24 24"><path d="M9 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2m4 5a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2" /></symbol>
+        <symbol id="b-model" viewBox="0 0 24 24"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6" /></symbol>
+        <symbol id="b-cli" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5" /></symbol>
+        <symbol id="b-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+    </svg>
+    <div class="basic-shell">
+        <header class="basic-bar">
+            <div class="basic-brand"><img src="~/img/aithread.svg" alt="" width="34" height="34" />AIT <span>Basic</span></div>
+            <div class="basic-tools">
+                <button id="changeLanguage" hidden><svg class="b-icon" aria-hidden="true"><use href="#b-globe"/></svg>@Lang.T("Bahasa", "Language")</button>
+                <a asp-controller="Home" asp-action="Advance" aria-label="@Lang.T("Beralih ke Advance", "Switch to Advance")">Advance <svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></a>
+            </div>
+        </header>
+        <main id="basicMain" tabindex="-1">
+            <section id="language" class="opening" hidden>
+                <div class="globe-art" aria-hidden="true"><svg class="b-icon"><use href="#b-globe"/></svg><b>ID</b><b>EN</b></div>
+                <h1>@Lang.T("Pilih bahasa Anda", "Choose your language")</h1>
+                <p class="subtitle" lang="@Lang.T("en", "id")">@Lang.T("Choose your language", "Pilih bahasa Anda")</p>
+                <div class="language-list">
+                    <button data-language="id" lang="id"><span>ID</span>Bahasa Indonesia<svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></button>
+                    <button data-language="en" lang="en"><span>EN</span>English<svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></button>
+                </div>
+            </section>
+            <section id="welcome" class="opening" hidden>
+                <div class="welcome-mark"><img src="~/img/aithread.svg" alt="" width="80" height="80" /></div>
+                <h1>@Lang.T("Selamat datang di", "Welcome to")<br/><strong>Artificial Intelligence Thread</strong></h1>
+                <p class="subtitle">@Lang.T("Bantu AI memahami proyek Anda, agar Anda tidak perlu menjelaskannya dari awal setiap kali bekerja.", "Give your AI the context of your project so you don’t have to start from scratch every time.")</p>
+                <button class="btn btn-primary round-next" id="welcomeNext" aria-label="@Lang.T("Lanjutkan", "Continue")"><svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></button>
+            </section>
+            <section id="choice" class="opening" hidden>
+                <h1>@Lang.T("Bagaimana Anda menggunakan AI?", "How do you work with AI?")</h1>
+                <p class="subtitle">@Lang.T("Pilih cara kerja Anda. Pilihan ini bisa diubah nanti.", "Choose the option that fits your day. You can change it later.")</p>
+                <div class="path-list">
+                    <button data-path="desktop" class="path-card">
+                        <span class="b-tile"><svg class="b-icon" aria-hidden="true"><use href="#b-desktop"/></svg></span>
+                        <strong>@Lang.T("Saya pakai aplikasi desktop", "I use a desktop app")</strong>
+                        <span class="path-apps">Claude Desktop · Codex · Cursor</span>
+                        <span>@Lang.T("Bagikan memori proyek dengan aplikasi yang sudah Anda gunakan. Cocok jika kantor mengelola akun Anda dan Anda tidak bisa masuk sendiri.", "Share project memory with the app you already use. Choose this if your company manages your sign-in and you can’t sign in on your own.")</span>
+                        <span class="path-action">@Lang.T("Hubungkan aplikasi", "Connect an app") <svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></span>
+                    </button>
+                    <button data-path="cli" class="path-card">
+                        <span class="b-tile"><svg class="b-icon" aria-hidden="true"><use href="#b-cli"/></svg></span>
+                        <strong>@Lang.T("Saya pakai terminal", "I work in a terminal")</strong>
+                        <span class="path-apps">9router + CLI</span>
+                        <span>@Lang.T("Kirim tugas dari terminal. AIT akan merencanakan dan menjalankannya. Anda perlu bisa masuk sendiri ke penyedia AI melalui 9router.", "Send tasks from your terminal and let AIT plan and run them. You’ll need to sign in to an AI provider through 9router yourself.")</span>
+                        <span class="path-action">@Lang.T("Siapkan terminal", "Set up my terminal") <svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></span>
+                    </button>
+                </div>
+                <p class="choice-note">@Lang.T("Akun kantor? Tetap masuk di aplikasi Anda dan ikuti kebijakan integrasi kantor.", "Using a work account? Stay signed in to your app and follow your company’s integration policy.")</p>
+            </section>
+            <section id="setup" hidden></section>
+            <section id="editor" hidden></section>
+            <section id="dashboard" hidden></section>
+            <div id="basicError" role="alert" hidden></div>
+            <noscript>@Lang.T("Aktifkan JavaScript untuk melanjutkan.", "Enable JavaScript to continue.")</noscript>
+        </main>
+        <footer class="basic-bar">
+            <button id="basicBack" hidden><svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg>@Lang.T("Kembali", "Back")</button>
+            <div id="basicProgress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <button id="securityNoticeOpen" hidden>@Lang.T("Privasi", "Privacy")</button>
+        </footer>
+    </div>
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
+    <partial name="_ProjectBrowser" />
+    <partial name="_SecurityNotice" />
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/select-search.js" asp-append-version="true"></script>
+    <script src="~/js/project-browser.js" asp-append-version="true"></script>
+    <script src="~/js/pages/basic-cli.js" asp-append-version="true"></script>
+    <script src="~/js/pages/basic-dashboard.js" asp-append-version="true"></script>
+    <script src="~/js/pages/basic.js" asp-append-version="true"></script>
+</body>
+</html>

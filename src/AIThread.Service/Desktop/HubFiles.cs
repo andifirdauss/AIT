@@ -25,9 +25,12 @@ internal static class HubFiles
     private static string Unsafe => Lang.T("Berkas Knowledge Hub harus lokal, tidak dilacak Git, dan bukan tautan. Periksa aturan Git dan izin folder.",
         "Knowledge Hub files must be local, untracked and not links. Check Git rules and folder permissions.");
 
-    internal static async Task<string?> IgnoreAsync(string root, bool cursor, bool files, CancellationToken ct)
+    internal static Task<string?> IgnoreAsync(string root, bool cursor, bool files, CancellationToken ct) =>
+        IgnoreAsync(root, cursor && files ? [.. LocalFiles, .. CursorFiles] : cursor ? CursorFiles : files ? LocalFiles : [], ct);
+
+    internal static async Task<string?> IgnoreAsync(string root, string[] paths, CancellationToken ct)
     {
-        if (!cursor && !files) return null;
+        if (paths.Length == 0) return null;
         var git = GitRoot(root);
         if (git is null) return null;
         try
@@ -36,7 +39,7 @@ internal static class HubFiles
             if (relative.IndexOfAny(['*', '[', ']', '?', '\n', '\r']) >= 0) return Unsafe;
             var prefix = relative == "." ? "/" : "/" + relative + "/";
             var exclude = SafePath(git, ".git/info/exclude");
-            var patterns = (files ? LocalFiles : []).Concat(cursor ? CursorFiles : []).Select(x => prefix + x);
+            var patterns = paths.Select(x => prefix + x);
             var existing = File.Exists(exclude) ? await File.ReadAllLinesAsync(exclude, ct) : [];
             var missing = patterns.Except(existing, StringComparer.Ordinal).ToArray();
             if (missing.Length != 0 && Directory.Exists(Path.Combine(git, ".git")))
@@ -44,9 +47,9 @@ internal static class HubFiles
                 Directory.CreateDirectory(Path.GetDirectoryName(exclude)!);
                 await File.AppendAllTextAsync(exclude, "\n# AIT Knowledge Hub\n" + string.Join('\n', missing) + "\n", ct);
             }
-            return await IgnoredAsync(root, (files ? LocalFiles : []).Concat(cursor ? CursorFiles : []), ct) ? null : Unsafe;
+            return await IgnoredAsync(root, paths, ct) ? null : Unsafe;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Unsafe; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Models.AppValidationException) { return Unsafe; }
     }
 
     private static string? GitRoot(string root)
@@ -59,7 +62,7 @@ internal static class HubFiles
     internal static async Task<bool> IgnoredAsync(string root, IEnumerable<string> paths, CancellationToken ct)
     {
         if (GitRoot(root) is null) return true;
-        var list = paths.ToArray();
+        var list = paths as string[] ?? paths.ToArray();
         var result = await GitProcess.RunAsync(root, ["check-ignore", "-z", "--stdin"], ct,
             string.Join('\0', list) + '\0', localOnly: true);
         return result.Ok && GitProcess.Entries(result.Output).Count == list.Length;
@@ -102,6 +105,22 @@ internal static class HubFiles
             exports[name] = hash;
         }
         finally { File.Delete(temp); }
+    }
+
+    internal static bool Ready(string root, Dictionary<string, string> exports)
+    {
+        try
+        {
+            return Directory.Exists(SafePath(root, Inbox)) && Matches(Context) && Matches(Schema);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Models.AppValidationException) { return false; }
+
+        bool Matches(string file)
+        {
+            if (!exports.TryGetValue(file, out var hash)) return false;
+            var path = SafePath(root, file);
+            return new FileInfo(path).Length <= 128 * 1024 && Hash(File.ReadAllText(path)) == hash;
+        }
     }
 
     internal static string? Clean(string root, Dictionary<string, string> exports)

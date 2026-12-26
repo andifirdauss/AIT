@@ -33,6 +33,7 @@ public sealed partial class KnowledgeHub(IDbContextFactory<AIThreadDbContext> fa
         public HubEnableRequest Options { get; set; } = new();
         public bool CursorLinked { get; set; }
         public bool ClaudeLinked { get; set; }
+        public bool CodexLinked { get; set; }
         public string[] Warnings { get; set; } = [];
         public List<HubChangeDto> Changes { get; set; } = [];
         public List<HubReportDto> Reports { get; set; } = [];
