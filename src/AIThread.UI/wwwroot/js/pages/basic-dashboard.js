@@ -17,6 +17,27 @@
       <span>${esc(title)}</span><small>${esc(status)}</small><time>${fmt.dateTime(date)}</time></${tag}>`;
   };
 
+  const healthItem = (label, value, good, action) => `<div class="health-item">
+    <span class="health-dot ${good ? 'good' : 'bad'}" aria-hidden="true"></span>
+    <span class="health-label">${esc(label)}</span><strong>${esc(value)}</strong>
+    ${action ? `<a class="text-action" href="${action.url}">${esc(action.label)}</a>` : ''}</div>`;
+
+  function healthView(snapshot, desktop, result) {
+    const rows = [];
+    const router = snapshot.router?.isOnline === true;
+    rows.push(healthItem(t('Penyedia AI', 'AI provider'), router ? t('Terhubung', 'Connected') : t('Belum terhubung', 'Not connected'), router, { url: '/Setup', label: t('Periksa', 'Check') }));
+    const storage = snapshot.storage;
+    const storageOk = storage && ['shortMemoryStatus', 'longMemoryStatus', 'businessMemoryStatus'].every(k => storage[k]?.connected || storage[k]?.localReplica);
+    rows.push(healthItem(t('Memori', 'Memory'), storageOk ? t('Tersedia', 'Available') : t('Perlu diperiksa', 'Needs attention'), !!storageOk, { url: '/Setting#memory', label: t('Detail', 'Details') }));
+    if (desktop) {
+      const linked = result?.enabled && [result.cursor ? result.cursorLinked : true, result.claude ? result.claudeLinked : true, result.codex ? result.codexLinked : true].every(Boolean);
+      rows.push(healthItem(t('Aplikasi desktop', 'Desktop app'), linked ? t('Terhubung', 'Connected') : t('Belum diuji', 'Not checked'), !!linked, { url: '/Setup#knowledgeHub', label: t('Uji', 'Test') }));
+    } else {
+      rows.push(healthItem('9router + CLI', snapshot.router?.isOnline ? t('Siap diperiksa', 'Ready to check') : t('Perlu login', 'Sign-in needed'), router, { url: '/Setup', label: t('Buka', 'Open') }));
+    }
+    return `<section class="basic-surface health-center" aria-labelledby="healthCenterTitle"><div class="step-header"><div><h2 id="healthCenterTitle">${t('Status AIT', 'AIT status')}</h2><p>${t('Ringkasan koneksi dan memori proyek.', 'A quick view of connections and project memory.')}</p></div><button class="text-action" id="refreshHealth">${t('Periksa lagi', 'Recheck')}</button></div><div class="health-list">${rows.join('')}</div></section>`;
+  }
+
   function threadView(threads) {
     const active = threads.filter(r => isActiveStatus(r.status));
     const waiting = threads.find(r => r.status === 'AwaitingInput');
@@ -80,13 +101,14 @@
     const memoryLabel = !memory.live ? t('Salinan lokal', 'Offline copy') : memory.local ? t('Memori lokal', 'Local memory') : t('Penyimpanan khusus', 'Custom storage');
     host.innerHTML = `<div class="step-header"><div><div class="eyebrow">${t('Dasbor', 'Dashboard')}</div><h1>${esc(project.name)}</h1></div>
       <button class="btn btn-outline-secondary" id="basicSettings">${t('Ubah penyiapan', 'Edit setup')}</button></div>
-      <div class="basic-status" role="status"></div><div class="pending-reports"></div>
+      <div class="basic-status" role="status"></div><div class="pending-reports"></div><div id="healthHost"></div>
       <div class="basic-surface activity"><div class="step-header"><h2>${t('Aktivitas terbaru', 'Recent activity')}</h2>
       <button id="reloadActivity" class="text-action">${t('Perbarui', 'Refresh')}</button></div><div class="activity-list"></div></div>`;
     const status = host.querySelector('.basic-status');
     const reports = host.querySelector('.pending-reports');
     const list = host.querySelector('.activity-list');
-    let disposed = false, sequence = 0, saving = false;
+    const healthHost = host.querySelector('#healthHost');
+    let disposed = false, sequence = 0, saving = false, healthSnapshot;
     function render(result) {
       const view = desktop ? hubView(result) : threadView(result);
       const disconnected = desktop && (!result.enabled || result.cursor && !result.cursorLinked || result.claude && !result.claudeLinked || result.codex && !result.codexLinked || result.files && !result.filesReady);
@@ -113,12 +135,15 @@
       }
       const items = view.rows.join('') || `<p class="muted mt-3 mb-0">${t('Belum ada aktivitas untuk proyek ini.', 'No activity for this project yet.')}</p>`;
       if (list.innerHTML !== items) list.innerHTML = items;
+      if (healthSnapshot) healthHost.innerHTML = healthView(healthSnapshot, desktop, result);
+      healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
     }
     async function refresh() {
       if (disposed || saving || document.hidden) return;
       const request = ++sequence;
       try {
-        const result = await api.get(url);
+        const [result, router, storage] = await Promise.all([api.get(url), api.get('/api/router/status?refresh=false').catch(() => null), api.get('/api/settings/memory-storage').catch(() => null)]);
+        healthSnapshot = { router, storage };
         if (!disposed && request === sequence) render(result);
       } catch {
         if (disposed || request !== sequence) return;
@@ -142,8 +167,14 @@
     };
     host.querySelector('#basicSettings').onclick = setup;
     host.querySelector('#reloadActivity').onclick = () => location.reload();
-    if (desktop) render(data.hub);
-    else {
+    if (desktop) {
+      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub);
+      healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
+      render(data.hub);
+      refresh();
+    } else {
+      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub);
+      healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
       status.textContent = t('Memuat aktivitas…', 'Loading activity…');
       refresh();
     }

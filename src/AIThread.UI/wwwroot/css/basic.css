@@ -110,7 +110,15 @@
 .basic-status h2 { font-size: clamp(1.65rem,2.9vw,2.5rem); font-weight: 630; margin: .6rem 0; letter-spacing: -.035em; }
 .basic-status p { max-width: 68ch; margin: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 #dashboard .activity { margin-top: 1.45rem; padding-block: 1.6rem; }
-.activity h2 { margin: 0; font-size: 1.3rem; font-weight: 650; letter-spacing: -.02em; }
+.health-center { margin-top: 1.45rem; padding: 1.25rem 1.5rem; }
+.health-center h2 { margin: 0; font-size: 1.3rem; font-weight: 650; letter-spacing: -.02em; }
+.health-center p { color: var(--muted); margin: .35rem 0 0; font-size: .95rem; }
+.health-list { display: grid; gap: .65rem; margin-top: 1rem; }
+.health-item { display: grid; grid-template-columns: .65rem minmax(0, 1fr) auto auto; align-items: center; gap: .65rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+.health-item strong { font-size: .95rem; font-weight: 600; }
+.health-label { color: var(--muted); }
+.health-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #b45309; }
+.health-dot.good { background: var(--green); }
 .activity-item { padding-block: 1rem; border-top: 1px solid var(--line); font-size: 1rem; }
 .activity-item span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: 1; }
 .activity-item time { color: var(--muted); font-size: .9rem; }
@@ -146,6 +154,8 @@
   .step-footer .action-row { width: 100%; justify-content: space-between; }
   .step-footer .progress-info { max-width: none; }
   .activity-item { flex-wrap: wrap; }
+  .health-item { grid-template-columns: .65rem minmax(0, 1fr) auto; }
+  .health-item .text-action { grid-column: 2 / -1; }
   .activity-item span { flex: 0 0 100%; }
   .basic-shell .btn { padding-inline: 1rem; }
   .basic-shell:has(#setup:not([hidden])) .basic-bar { min-height: 48px; }
