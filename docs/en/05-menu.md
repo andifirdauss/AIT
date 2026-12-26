@@ -2,7 +2,7 @@
 
 Every page updates itself live through Server-Sent Events — no refresh needed. The sidebar menu is grouped into
 *Workspace* (Dashboard, Project, Memory — used every day), *Configuration* (Setup, Node, Skill, CLI, Setting) and *Help* (Docs,
-Log & diagnostics, Getting started). Memory, Setting, and Log & diagnostics are split into
+Log & diagnostics, Getting started, Release notes). Memory, Setting, and Log & diagnostics are split into
 sections picked from a submenu in the sidebar (the pages have no tabs): clicking the parent menu only folds/unfolds
 the submenu, clicking a submenu item opens that page with that one section. The submenu of the open page is always
 unfolded; the fold state of the other menus is remembered by the browser. The *Needs review* and *Incidents* badges
@@ -31,6 +31,8 @@ pipeline yet), the Dashboard opens the Setup page right away, once per browser.
 connection, a model per role, Project, CLI, starting work, and done. Swipe, click a dot or use the ← → arrow keys to move
 between steps; the *Do it in Setup* button opens the same step on the Setup page. Open it with the *Getting started*
 menu in the sidebar's *Help* group (continues from the last step seen) or *Illustrated guide* on the Setup page.
+
+**Release notes.** The banner at the top of the page summarizes the latest release. Select *See all versions* or open *Help → Release notes*, even after dismissing the banner. Open a version to see the *Before / After* comparison, how to try it, and related guides.
 
 ## Dashboard
 

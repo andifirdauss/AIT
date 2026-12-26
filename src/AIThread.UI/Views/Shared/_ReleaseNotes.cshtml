@@ -1,0 +1,207 @@
+@functions {
+    private sealed record Guide(string Label, string Url);
+    private sealed record Release(string Version, string Summary, string Before, string After,
+        string How, string[] Details, Guide[] Guides);
+}
+@{
+    var releases = new Release[]
+    {
+        new("1.26.0",
+            Lang.T("Pindai repo Git lokal untuk mengisi memori proyek dan wiki bisnis.",
+                "Scan a local Git repository to populate project memory and the business wiki."),
+            Lang.T("Saat membuka proyek yang belum punya memori, Anda perlu menjelaskan struktur dan konteks proyek di prompt.",
+                "When a project has no memory yet, you need to explain its structure and context in your prompt."),
+            Lang.T("Pindai repo sebelum membuat thread. AIT membaca commit lokal dan menyimpan ringkasan modul ke memori proyek dan wiki bisnis.",
+                "Scan the repository before starting a thread. AIT reads local commits and saves module summaries to project memory and the business wiki."),
+            Lang.T("Pilih satu atau beberapa repo di popup, atau balas “pindai repo” dari CLI yang terhubung ke proyek.",
+                "Select one or more repositories in the popup, or reply “scan repo” in the CLI connected to the project."),
+            [
+                Lang.T("Pemindaian hanya membaca commit lokal, bukan perubahan yang belum di-commit. Halaman wiki yang sudah diedit manual tidak ditimpa.",
+                    "The scan reads local commits, not uncommitted changes. It does not overwrite manually edited wiki pages."),
+                Lang.T("AIT mengingat checkpoint terakhir dan memberi tahu jika checkout belum tersedia. AIT tidak menjalankan clone atau fetch sendiri.",
+                    "AIT remembers the last checkpoint and warns if the checkout is unavailable. It does not clone or fetch on its own.")
+            ],
+            [new(Lang.T("Panduan pindai repo", "Repository scan guide"), Lang.T("/Docs/06-memory#baseline-dari-repo-git", "/Docs/06-memory#baseline-from-a-git-repository"))]),
+        new("1.25.1",
+            Lang.T("Atur delegasi Planner, skill, dan node cadangan sekaligus dari menu Node.",
+                "Set Planner delegation, skills, and fallback nodes in bulk from the Node menu."),
+            Lang.T("Untuk mengarahkan semua tool baca Planner ke satu Tools Node, Anda memilih tujuan satu per satu.",
+                "To send all Planner read tools to one Tools Node, you set the destination one tool at a time."),
+            Lang.T("Pilih satu tujuan dan terapkan ke semua tool. Anda masih bisa mengubah pilihan per tool bila perlu.",
+                "Pick one destination and apply it to all tools. You can still adjust individual tools if needed."),
+            Lang.T("Buka Node → Edit Planner. Di bagian delegasi, gunakan Semua tool → Terapkan ke semua.",
+                "Open Node → Edit Planner. Under delegation, use All tools → Apply to all."),
+            [Lang.T("Skill bisa dipasang atau dilepas sekaligus. Node cadangan juga bisa diterapkan ke semua node dengan peran yang sama.",
+                "Attach or detach multiple skills at once. You can also apply a fallback to every node in the same role.")],
+            [new(Lang.T("Panduan menu Node", "Node menu guide"), "/Docs/05-menu#node")]),
+        new("1.20.0",
+            Lang.T("Cari deklarasi JavaScript dan bedakan referensi antar-overload C#.",
+                "Find JavaScript declarations and distinguish references to C# overloads."),
+            Lang.T("Saat dua metode C# punya nama yang sama, hasil pencarian referensi bisa mencampur pemanggil keduanya.",
+                "When two C# methods share a name, reference results can mix callers of both overloads."),
+            Lang.T("Pada solution tepercaya, AIT bisa membedakan pemanggil berdasarkan overload yang dipakai, bukan hanya nama metode.",
+                "In a trusted solution, AIT can distinguish callers by the overload they use, not just the method name."),
+            Lang.T("Pada solution C# tepercaya, minta AIT mencari pemanggil satu overload dan sertakan tipe parameternya.",
+                "In a trusted C# solution, ask AIT to find callers of one overload and include its parameter types."),
+            [Lang.T("Pencarian simbol JavaScript memakai Tree-sitter. Pencarian literal ASCII dengan cakupan luas dapat memakai ripgrep jika path executable tepercaya dikonfigurasi.",
+                "JavaScript symbol search uses Tree-sitter. Wide ASCII literal searches can use ripgrep when a trusted executable path is configured.")],
+            [new(Lang.T("Tool pencarian Planner", "Planner search tools"), "/Docs/07-cara-kerja#3-planner")]),
+        new("1.19.2",
+            Lang.T("AIT bisa mulai mengerjakan tugas yang siap sambil menyusun sisa rencana.",
+                "AIT can start ready tasks while planning the rest."),
+            Lang.T("Untuk perubahan besar, Executor menunggu Planner menyelesaikan seluruh rencana sebelum mulai bekerja.",
+                "For a large change, the Executor waits for the Planner to finish the whole plan before starting."),
+            Lang.T("Executor mulai dari tugas yang sudah pasti. Planner melanjutkan rencana, membaca hasil batch, dan bisa menambah tugas perbaikan.",
+                "The Executor starts tasks that are already settled. The Planner continues, reviews batch results, and can add fix-up tasks."),
+            Lang.T("Aktifkan Eksekusi selama planning di Pengaturan, lalu jalankan perubahan dengan beberapa tugas independen.",
+                "Enable Execute while planning in Settings, then start a change with several independent tasks."),
+            [
+                Lang.T("Untuk perubahan kecil, aktifkan Planner baca langsung agar tidak menunggu Tools Node. Dalam uji lima pasang perubahan kecil, waktu planning turun dari 34 ke 14 detik. File kecil yang disebut prompt langsung masuk ke brief Planner.",
+                    "For small changes, enable Planner reads directly to avoid waiting for a Tools Node. In a test of five pairs of small changes, planning took 14 seconds instead of 34. Small files named in the prompt go straight into the Planner brief."),
+                Lang.T("Build verifikasi bersifat inkremental dan bisa berjalan bersama Reviewer; unit test tidak membangun ulang. Perubahan kecil yang lolos semua pemeriksaan tidak menunggu Wrapper.",
+                    "Verification builds are incremental and can run alongside the Reviewer; unit tests do not rebuild. Small changes that pass all checks do not wait for the Wrapper."),
+                Lang.T("Panggilan yang timeout tidak diulang ke model yang sama. Setiap langkah Planner dicatat, dan pekerjaan latar belakang tidak lagi membuat Planner mengantre.",
+                    "A timed-out call is not retried on the same model. Each Planner step is logged, and background work no longer queues the Planner."),
+                Lang.T("Menu Node punya Benchmark. Proses Claude Code sebagai mesin model disiapkan lebih awal, dan AIT tidak menunggu proses CLI itu menutup diri.",
+                    "The Node menu has Benchmark. Claude Code model-engine processes start ahead of use, and AIT no longer waits for the CLI process to exit."),
+                Lang.T("Hasil ekstraksi memori tampil di web dan desktop Windows; Mode senyap menonaktifkannya. Autostart tidak lagi memunculkan konsol.",
+                    "Memory extraction results appear on the web and Windows desktop; Silent mode disables the notices. Autostart no longer opens a console.")
+            ],
+            [
+                new(Lang.T("Eksekusi selama planning", "Execute while planning"), Lang.T("/Docs/07-cara-kerja#eksekusi-selama-planning", "/Docs/07-cara-kerja#execution-while-planning")),
+                new(Lang.T("Planner baca langsung", "Planner reads directly"), Lang.T("/Docs/02-konfigurasi#tools-node-planner", "/Docs/02-konfigurasi#planner-tools-node"))
+            ]),
+        new("1.18.1",
+            Lang.T("CLI yang sudah terintegrasi bisa meneruskan permintaan perubahan kode ke AIT.",
+                "An integrated CLI can hand code-change requests off to AIT."),
+            Lang.T("Anda perlu memulai pekerjaan melalui AIT ketika ingin memakai alur perencanaan dan verifikasinya.",
+                "You need to start the work through AIT when you want its planning and verification workflow."),
+            Lang.T("Kirim prompt dari CLI seperti biasa. Permintaan perubahan kode diteruskan ke AIT, sementara tanya jawab tetap ditangani AI bawaan CLI.",
+                "Send a prompt from your CLI as usual. Code changes go to AIT; questions are still answered by the CLI's built-in AI."),
+            Lang.T("Jalankan npx -y aithread skill install all, atau pasang plugin AIT untuk Claude Code.",
+                "Run npx -y aithread skill install all, or install the AIT plugin for Claude Code."),
+            [
+                Lang.T("Jika AIT belum terpasang, integrasi meminta konfirmasi sebelum memasangnya. Hook menolak edit langsung pada proyek yang siap; aithread skill off menonaktifkan integrasi untuk proyek itu.",
+                    "If AIT is missing, the integration asks before installing it. The hook blocks direct edits in a ready project; aithread skill off disables the integration for that project."),
+                Lang.T("Pemasangan skill mencakup Codex CLI, Gemini CLI, opencode, Qwen Code, dan oh-my-pi.",
+                    "Skill installation covers Codex CLI, Gemini CLI, opencode, Qwen Code, and oh-my-pi."),
+                Lang.T("Tersedia perintah agen doctor, setup auto, project add, dan thread wait. Paket aplikasi juga lebih kecil.",
+                    "Agent commands include doctor, setup auto, project add, and thread wait. The app package is also smaller.")
+            ],
+            [new(Lang.T("Panduan integrasi CLI", "CLI integration guide"), "/Docs/03-integrasi-cli"),
+             new(Lang.T("Plugin Claude Code", "Claude Code plugin"), Lang.T("/Docs/03-integrasi-cli#plugin-claude-code-ait-sebagai-skill", "/Docs/03-integrasi-cli#claude-code-plugin-ait-as-a-skill"))]),
+        new("1.17.0",
+            Lang.T("Rangkum commit dari luar AIT ke memori proyek.",
+                "Summarize commits made outside AIT into project memory."),
+            Lang.T("Saat membuat commit dari editor atau CLI lain di branch kerja, Planner belum punya catatan perubahan itu sebelum merge.",
+                "When you commit through an editor or another CLI on a working branch, the Planner does not have that change in memory before merge."),
+            Lang.T("Bila perangkuman commit diaktifkan, AIT membaca commit di branch yang sedang dibuka. Planner bisa memakai ringkasannya sebelum merge.",
+                "When commit ingestion is enabled, AIT reads commits on the checked-out branch. The Planner can use the summaries before merge."),
+            Lang.T("Di Proyek → Detail → Git, pilih Nyalakan & rangkum. Pembacaan branch kerja bisa dimatikan per proyek.",
+                "Under Project → Detail → Git, select Turn on & summarize. You can disable working-branch ingestion per project."),
+            [
+                Lang.T("AIT memakai git patch-id dan blob untuk mengenali rebase, amend, cherry-pick, dan squash agar tidak merangkum perubahan dua kali. Planner melewati memori dari branch yang dibuang tanpa merge.",
+                    "AIT uses git patch-id and blobs to recognize rebases, amends, cherry-picks, and squashes without summarizing changes twice. The Planner skips memory from branches dropped without a merge."),
+                Lang.T("Planner juga melihat path dan jumlah baris untuk perubahan yang belum di-commit dan bukan buatan AIT, tanpa perangkuman model. Saat fitur mati, kartu Git menghitung commit 30 hari terakhir yang belum dikenal.",
+                    "The Planner also sees paths and line counts for uncommitted changes not made by AIT, without model summaries. While ingestion is off, the Git card counts unknown commits from the last 30 days.")
+            ],
+            [new(Lang.T("Commit di luar AIT", "Commits made outside AIT"), Lang.T("/Docs/07-cara-kerja#commit-di-luar-ait", "/Docs/07-cara-kerja#commits-made-outside-ait"))]),
+        new("1.16.0",
+            Lang.T("Gunakan Codex CLI, Gemini CLI, atau Antigravity sebagai mesin model node AIT.",
+                "Use Codex CLI, Gemini CLI, or Antigravity as an AIT node's model engine."),
+            Lang.T("Jika ingin memakai CLI resmi sebagai mesin model, pilihannya hanya Claude Code.",
+                "If you want to use an official CLI as a model engine, Claude Code is the only option."),
+            Lang.T("Pilih juga Codex CLI, Gemini CLI, atau Antigravity. CLI memakai login Anda di mesin ini; AIT tetap mengatur pekerjaan dan menulis file.",
+                "You can also choose Codex CLI, Gemini CLI, or Antigravity. The CLI uses your local login; AIT still orchestrates the work and writes files."),
+            Lang.T("Login ke CLI yang ingin dipakai, lalu pilih model cli: dari menu Node.",
+                "Sign in to the CLI you want to use, then select a cli: model from the Node menu."),
+            [
+                Lang.T("Contoh model: cli:codex, cli:gemini:pro, cli:gemini:flash, dan cli:agy:<model>. Daftar model Antigravity berasal dari akun Anda.",
+                    "Example models: cli:codex, cli:gemini:pro, cli:gemini:flash, and cli:agy:<model>. Antigravity's model list comes from your account."),
+                Lang.T("CLI berjalan di folder kosong dengan prompt sistem AIT dan tanpa tool bawaannya. AIT melewati konfigurasi proxy lokal yang mengarah kembali ke AIT.",
+                    "The CLI runs in an empty folder with AIT's system prompt and without its built-in tools. AIT skips local proxy settings that would route the request back to AIT."),
+                Lang.T("Gemini CLI dan Antigravity belum menerima gambar. Percakapan Antigravity yang dibuat untuk panggilan AIT dibersihkan sesudahnya.",
+                    "Gemini CLI and Antigravity do not accept images in this integration. Antigravity conversations created for AIT calls are cleaned up afterwards.")
+            ],
+            [new(Lang.T("CLI sebagai mesin model", "CLI as a model engine"), Lang.T("/Docs/03-integrasi-cli#cli-resmi-sebagai-mesin-model-tanpa-9router", "/Docs/03-integrasi-cli#official-cli-as-the-model-engine-no-9router"))]),
+        new("1.15.0",
+            Lang.T("Baca database proyek dari AIT; perubahan data memerlukan backup dan persetujuan.",
+                "Read project databases from AIT; data changes require a backup and approval."),
+            Lang.T("Untuk memeriksa atau mengubah data yang terkait dengan thread, Anda menjalankan query sendiri di luar AIT.",
+                "To inspect or change data related to a thread, you run the query yourself outside AIT."),
+            Lang.T("AIT bisa membaca data lewat koneksi proyek. Untuk perubahan, Anda melihat hasil uji, cakupan backup, dan estimasi waktu penguncian sebelum menyetujui.",
+                "AIT can read data through a project connection. For changes, you see the test results, backup scope, and estimated lock time before approving."),
+            Lang.T("Tambahkan koneksi Development di Proyek → Detail → Database, lalu minta AIT menjalankan kueri baca.",
+                "Add a Development connection under Project → Detail → Database, then ask AIT to run a read query."),
+            [
+                Lang.T("Mendukung SQL Server, PostgreSQL, MySQL, Oracle, dan SQLite. Koneksi per lingkungan disimpan di mesin ini dengan password terenkripsi.",
+                    "Supports SQL Server, PostgreSQL, MySQL, Oracle, and SQLite. Connections per environment stay on this machine with encrypted passwords."),
+                Lang.T("Planner dan Tester membaca lewat query_database dalam transaksi baca-saja yang di-rollback; nilai kolom sensitif disamarkan dari model.",
+                    "The Planner and Tester read through query_database in a read-only transaction that is rolled back; sensitive column values are masked from the model."),
+                Lang.T("change_database memerlukan backup terverifikasi tanpa batas baris sesuai cakupan: baris yang cocok, kunci baris baru, atau seluruh tabel. Uji perubahan dan pemulihan di-rollback sebelum permintaan persetujuan. Backup bisa dipulihkan dari kartu Database.",
+                    "change_database requires a verified backup with no row limit for its scope: matching rows, keys of new rows, or the whole table. The change and restore test is rolled back before requesting approval. Backups can be restored from the Database card."),
+                Lang.T("Production tidak bisa diberi izin selalu dan menawarkan latihan lokal di SQLite sebelum eksekusi.",
+                    "Production writes cannot be permanently approved and offer a local SQLite rehearsal before execution.")
+            ],
+            [new(Lang.T("Panduan database proyek", "Project database guide"), "/Docs/05-menu#database")])
+    };
+    var latest = releases[0];
+}
+<div id="updateBar" class="alert release-banner win-dismissible fade show mb-3 d-none" data-version="@latest.Version">
+    <win-controls for="alert" />
+    <div class="release-banner-body">
+        <p class="fw-semibold mb-1">@Lang.T("Yang baru di AIT", "What's new in AIT") <span class="release-version">@latest.Version</span></p>
+        <p class="release-prose mb-1">@latest.Summary</p>
+        <div class="d-flex flex-wrap column-gap-3 row-gap-1 align-items-baseline small">
+            <a href="@latest.Guides[0].Url">@latest.Guides[0].Label</a>
+            <button type="button" class="btn btn-link p-0 border-0 small" data-bs-toggle="modal" data-bs-target="#releaseNotesModal">@Lang.T("Lihat semua versi", "See all versions")</button>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="releaseNotesModal" tabindex="-1" aria-labelledby="releaseNotesTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h2 class="modal-title fs-6" id="releaseNotesTitle">@Lang.T("Catatan rilis", "Release notes")</h2>
+            </div>
+            <div class="modal-body">
+                @foreach (var release in releases)
+                {
+                    <details class="release-entry" name="ait-release-history">
+                        <summary>
+                            <span class="release-version small fw-semibold text-body-secondary">@release.Version</span>
+                            <span class="release-prose">@release.Summary</span>
+                        </summary>
+                        <div class="px-2 pt-2 pb-3">
+                            <dl class="release-comparison mb-3">
+                                <div>
+                                    <dt class="small mb-1">@Lang.T("Sebelum", "Before")</dt>
+                                    <dd class="mb-0">@release.Before</dd>
+                                </div>
+                                <div>
+                                    <dt class="small mb-1">@Lang.T("Sesudah", "After")</dt>
+                                    <dd class="mb-0">@release.After</dd>
+                                </div>
+                            </dl>
+                            <p class="release-prose mb-2"><strong>@Lang.T("Cara mencoba", "How to try it"):</strong> @release.How</p>
+                            <p class="small fw-semibold mb-1">@Lang.T("Rincian", "Details")</p>
+                            <ul class="release-prose text-body-secondary ps-3 mb-2">
+                                @foreach (var detail in release.Details)
+                                {
+                                    <li class="mb-1">@detail</li>
+                                }
+                            </ul>
+                            <div class="d-flex flex-wrap column-gap-3 row-gap-1 small">
+                                @foreach (var guide in release.Guides)
+                                {
+                                    <a href="@guide.Url">@guide.Label</a>
+                                }
+                            </div>
+                        </div>
+                    </details>
+                }
+            </div>
+        </div>
+    </div>
+</div>

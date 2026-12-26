@@ -2,7 +2,7 @@
 
 Semua halaman memperbarui diri secara live lewat Server-Sent Events — tidak perlu refresh. Menu sidebar dikelompokkan
 menjadi *Ruang kerja* (Dasbor, Project, Memory — dipakai sehari-hari), *Konfigurasi* (Penyiapan, Node, Skill, CLI, Pengaturan) dan
-*Bantuan* (Dokumentasi, Log & diagnostik, Panduan memulai). Memori, Pengaturan, dan Log & diagnostik
+*Bantuan* (Dokumentasi, Log & diagnostik, Panduan memulai, Catatan rilis). Memori, Pengaturan, dan Log & diagnostik
 terbagi menjadi beberapa bagian yang dipilih lewat sub menu di sidebar (halamannya tidak punya tab): klik menu induk
 hanya membuka/menutup sub menu, klik sub menu membuka halaman itu dengan satu bagian saja. Sub menu halaman yang sedang
 dibuka selalu terbuka; buka/tutup menu lain diingat browser. Badge *Perlu review* dan *Insiden* tampil di sub menu.
@@ -31,6 +31,8 @@ tersisa. Tombol merah banner menyembunyikannya sampai ada langkah lain yang belu
 model per peran, Project, CLI, mulai bekerja, dan selesai. Geser, klik titik, atau pakai tombol panah ← → untuk berpindah
 langkah; tombol *Kerjakan di Penyiapan* membuka langkah yang sama di halaman Penyiapan. Buka lewat menu *Panduan memulai* di
 grup *Bantuan* sidebar (melanjutkan dari langkah terakhir yang dilihat) atau *Panduan bergambar* di halaman Penyiapan.
+
+**Catatan rilis.** Banner di atas halaman merangkum rilis terbaru. Pilih *Lihat semua versi* atau buka *Bantuan → Catatan rilis*, termasuk setelah banner ditutup. Buka satu versi untuk melihat perbandingan *Sebelum / Sesudah*, cara mencoba, dan tautan panduan yang terkait.
 
 ## Dasbor
 
