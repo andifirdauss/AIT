@@ -16,7 +16,9 @@ public sealed partial class BusinessMemoryWriter
 
         List<BusinessPage> existing;
         await using (var db = await store.CreateAsync(cancellationToken))
-            existing = await db.BusinessPages.AsNoTracking().Where(p => p.ProjectKey == projectKey).ToListAsync(cancellationToken);
+            existing = await db.BusinessPages.AsNoTracking().Where(p => p.ProjectKey == projectKey
+                && !db.BusinessPageRevisions.Any(r => r.PageId == p.Id && r.EditKind == AIThread.Common.Enums.BusinessEditKind.RepoScan))
+                .ToListAsync(cancellationToken);
 
         var plan = await RouteAsync(model, projectName, existing, labels, cancellationToken);
         if (plan is null)

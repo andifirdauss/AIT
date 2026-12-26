@@ -20,7 +20,7 @@ public static class GitProcess
         ["--no-pager", "-c", "color.ui=never", "-c", "core.quotepath=false", "-c", "log.showSignature=false"];
 
     public static async Task<GitResult> RunAsync(string directory, IReadOnlyList<string> arguments, CancellationToken cancellationToken,
-        string? input = null, TimeSpan? timeout = null)
+        string? input = null, TimeSpan? timeout = null, bool localOnly = false)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -39,6 +39,11 @@ public static class GitProcess
         startInfo.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         startInfo.Environment["GIT_TERMINAL_PROMPT"] = "0";
         startInfo.Environment["GCM_INTERACTIVE"] = "never";
+        if (localOnly)
+        {
+            startInfo.Environment["GIT_NO_LAZY_FETCH"] = "1";
+            startInfo.Environment["GIT_ALLOW_PROTOCOL"] = string.Empty;
+        }
 
         using var process = new Process { StartInfo = startInfo };
         try

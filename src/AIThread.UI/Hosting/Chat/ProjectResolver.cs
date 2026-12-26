@@ -28,8 +28,14 @@ public static class ProjectResolver
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { }
 
-        if (folder is not null && (Directory.Exists(folder) || File.Exists(folder)) && ByFolder(projects, folder) is { } inside)
-            return new ProjectResolution(inside, null);
+        if (folder is not null)
+        {
+            var exists = Directory.Exists(folder) || File.Exists(folder);
+            if (ByFolder(projects, folder) is { } inside && (exists || !inside.Exists))
+                return new ProjectResolution(inside, null);
+            if (!exists && Path.IsPathFullyQualified(wanted))
+                return new ProjectResolution(null, Lang.T($"Path '{folder}' tidak tersedia di komputer ini.", $"Path '{folder}' is unavailable on this computer."));
+        }
 
         return new ProjectResolution(null, Lang.T($"Project '{wanted}' tidak ditemukan (bukan nama project terdaftar maupun folder di dalamnya).", $"Project '{wanted}' was not found (neither the name of a registered project nor a folder inside one)."));
     }

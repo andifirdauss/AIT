@@ -121,6 +121,7 @@
             <div class="col-md-2">
                 <select class="form-select form-select-sm" id="filterKind">
                     <option value="">@Lang.T("Semua jenis", "All kinds")</option><option value="Change">@Lang.T("Change (catatan perubahan)", "Change (change log)")</option><option value="Summary">@Lang.T("Summary (kondisi modul)", "Summary (module state)")</option>
+                    <option value="RepoBaseline">@Lang.T("Baseline repo", "Repository baseline")</option>
                     <option value="Lesson">@Lang.T("Lesson (pelajaran regresi)", "Lesson (regression lesson)")</option>
                     <option>Pitfall</option><option>Rule</option><option>Flow</option><option>Convention</option><option>Architecture</option><option>Pattern</option>
                 </select>
@@ -389,6 +390,7 @@
                         <select class="form-select" id="memoryKind" required>
                             <option value="Change">@Lang.T("Change — catatan perubahan (fitur, file, validasi, flow)", "Change — change log (feature, files, validation, flow)")</option>
                             <option value="Summary">@Lang.T("Summary — kondisi modul saat ini", "Summary — current state of a module")</option>
+                            <option value="RepoBaseline">@Lang.T("Baseline repo — hasil pemindaian", "Repository baseline — scan result")</option>
                             <option value="Lesson" disabled>@Lang.T("Lesson — pelajaran regresi", "Lesson — regression lesson")</option>
                             <optgroup label="@Lang.T("Format lama (project: dilipat ke ringkasan modul)", "Older format (project: folded into the module summary)")">
                                 <option value="Pitfall">@Html.Raw(Lang.T("Pitfall — jebakan/bug &amp; solusinya", "Pitfall — trap/bug &amp; its fix"))</option>

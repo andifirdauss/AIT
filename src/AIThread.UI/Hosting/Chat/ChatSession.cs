@@ -4,6 +4,7 @@ using AIThread.Common.Chat;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Service.Memory;
 
 namespace AIThread.UI.Hosting.Chat;
 
@@ -76,7 +77,17 @@ public sealed class ChatSession
             _attachments.Clear();
             try
             {
+                if (images.Count == 0 && RepoScanReply.Language(prompt) is { } scanLanguage)
+                {
+                    using var language = Lang.Use(scanLanguage);
+                    var status = await _api.ScanRepoAsync(_project.Id, scanLanguage, cancellationToken);
+                    _renderer.Success(RepoScanReply.Success(status.ProjectName));
+                    continue;
+                }
+
                 var threadId = await _api.StartThreadAsync(_project.Id, prompt, images, _sessionId, cancellationToken);
+                if (await _api.GetRepoNoticeAsync(_project.Id, TextLanguage.LangOfPrompt(prompt), cancellationToken) is { } notice)
+                    _renderer.Info(notice);
                 // The prompt answered a planner question of the last thread: that thread goes on, from AwaitingInput.
                 await RunThreadAsync(threadId, restarted: threadId == _lastThread, cancellationToken);
             }

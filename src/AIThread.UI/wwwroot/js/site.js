@@ -142,7 +142,7 @@
     document.body.classList.toggle('win-modal-docked', !!document.querySelector('.modal.show.win-docked'));
     const trap = bootstrap.Modal.getInstance(modal)?._focustrap;
     if (docked) trap?.deactivate();
-    else trap?.activate();
+    else if (modal.classList.contains('show')) trap?.activate();
   }
 
   function toggleModalMax(modal) {
@@ -846,7 +846,8 @@
     initSetupStatus().then(async leaving => {
       if (leaving) return;
       await initSecurityNotice();
-      initDeveloperName();
+      await initDeveloperName();
+      document.dispatchEvent(new Event('aithread:startup-ready'));
     });
     refreshRouterPill();
     setInterval(refreshRouterPill, 20000);

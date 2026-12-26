@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AIThread.Common.Chat;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -35,6 +36,34 @@ public sealed class ChatApiClient(int port) : IDisposable
         CancellationToken cancellationToken) =>
         SendAsync<Guid>(HttpMethod.Post, "/api/threads", new StartThreadRequest(projectId, prompt, images is { Count: > 0 } ? images : null, sessionId),
             cancellationToken);
+
+    public async Task<RepoMemoryStatusDto> ScanRepoAsync(Guid projectId, string language, CancellationToken cancellationToken)
+    {
+        using var scope = Lang.Use(language);
+        try
+        {
+            return await SendAsync<RepoMemoryStatusDto>(HttpMethod.Post, $"/api/repo-memory/{projectId}/scan?language={language}", null, cancellationToken, _stream);
+        }
+        catch (Exception ex) when (ex is ChatApiException or HttpRequestException)
+        {
+            throw new ChatApiException($"{RepoScanReply.Failure} {ex.Message}");
+        }
+    }
+
+    public async Task<string?> GetRepoNoticeAsync(Guid projectId, string language, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            return await SendAsync<string?>(HttpMethod.Post, $"/api/repo-memory/{projectId}/offer?language={language}", null, timeout.Token);
+        }
+        catch (Exception ex) when (ex is ChatApiException or HttpRequestException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            // An optional offer must not interrupt the developer's prompt.
+            return null;
+        }
+    }
 
     public Task<IReadOnlyList<ChatSessionDto>> GetSessionsAsync(Guid projectId, int take, CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<ChatSessionDto>>(HttpMethod.Get, $"/api/threads/sessions?projectId={projectId}&take={take}", null, cancellationToken);
@@ -165,7 +194,7 @@ public sealed class ChatApiClient(int port) : IDisposable
         }
     }
 
-    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
+    private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken cancellationToken, HttpClient? client = null)
     {
         using var request = new HttpRequestMessage(method, BaseUrl + path);
         if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: Json);
@@ -173,7 +202,7 @@ public sealed class ChatApiClient(int port) : IDisposable
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, cancellationToken);
+            response = await (client ?? _http).SendAsync(request, cancellationToken);
         }
         catch (HttpRequestException ex)
         {

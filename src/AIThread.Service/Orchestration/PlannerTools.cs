@@ -260,7 +260,7 @@ public static partial class PlannerTools
               "properties": {
                 "module": { "type": "string", "description": "Module from the memory map or the code map, e.g. \"User\"." },
                 "layer": { "type": "string", "enum": ["UI", "Entry", "Logic", "Data", "Infra", "Test"], "description": "Optional: only memories about this layer." },
-                "kind": { "type": "string", "enum": ["Change", "Summary", "Lesson", "Pitfall", "Rule", "Flow", "Convention", "Architecture", "Pattern"], "description": "Optional: only memories of this kind. Change = one entry of the change log; Summary = the current state of a module; Lesson = a regression and repair checked by the same test, not a permanent rule; the others are older facts and knowledge memory." },
+                "kind": { "type": "string", "enum": ["Change", "Summary", "RepoBaseline", "Lesson", "Pitfall", "Rule", "Flow", "Convention", "Architecture", "Pattern"], "description": "Optional: only memories of this kind. Change = one entry of the change log; Summary = the current state of a module; RepoBaseline = observations from a local Git snapshot, not proof of deployment; Lesson = a regression and repair checked by the same test, not a permanent rule; the others are older facts and knowledge memory." },
                 "keywords": { "type": "array", "items": { "type": "string" }, "description": "Search terms: entities, fields, identifiers, in English and in the developer's words, e.g. [\"Description\", \"Deskripsi\", \"UserValidator\"]." },
                 "query": { "type": "string", "description": "Free text instead of keywords." }
               }

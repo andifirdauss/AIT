@@ -198,6 +198,7 @@ public static partial class MemoryLabels
             "change" or "changelog" or "change log" or "perubahan" => MemoryKind.Change,
             "summary" or "state" or "ringkasan" => MemoryKind.Summary,
             "lesson" or "pelajaran" => MemoryKind.Lesson,
+            "repobaseline" or "repo baseline" => MemoryKind.RepoBaseline,
             _ => null
         };
         if (parsed is null) return false;

@@ -229,6 +229,16 @@ Item memory membawa `projectKey`; `projectId`/`projectName` menunjuk project di 
 sama bila memory ditulis developer lain). Label berstruktur: `label` (tampilan `Modul · Layer · Jenis`, atau label lama
 bila belum berlabel), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `labeled`, `legacyLabel`, `reviewReason`.
 
+### Baseline repo
+
+| Method | Path | Keterangan |
+|---|---|---|
+| `GET` | `/api/repo-memory` | Status repo lokal: `projectId`, `projectName`, `currentCommit`, `scannedCommit`, `isStale`, `isScanning`, `scannedAt`, `blockedReason` |
+| `POST` | `/api/repo-memory/{projectId}/scan` | Pindai commit lokal untuk long memory dan wiki bisnis kerja; mengembalikan status terbaru |
+| `POST` | `/api/repo-memory/{projectId}/offer` | Ambil tawaran CLI (atau alasan scan tertahan) maksimal sekali per delapan jam, atau `null` |
+
+Semua endpoint menerima `language=id` atau `language=en` opsional.
+
 ### Business memory (wiki bisnis)
 
 - `GET /api/business/projects/{projectId}/rules?search=&uncovered=true&includeArchived=true&skip=0` — filter opsional, 50 aturan per halaman.

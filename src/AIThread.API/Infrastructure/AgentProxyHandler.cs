@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using System.Text;
+using AIThread.Common.Chat;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.CliBackend;
@@ -32,7 +33,8 @@ public sealed class AgentProxyHandler(
     IActivityLogService activityLog,
     IContextKeeper contextKeeper,
     ISecretGuard secrets,
-    ILogger<AgentProxyHandler> logger)
+    ILogger<AgentProxyHandler> logger,
+    IRepoMemoryService repoMemory)
 {
     private static readonly string[] AnthropicForwardedHeaders = ["anthropic-version", "anthropic-beta"];
     private static readonly string[] InspectedHeaders =
@@ -61,10 +63,18 @@ public sealed class AgentProxyHandler(
 
         if (settings.OrchestrationEnabled && info.IsOrchestratable)
         {
+            var userTurn = IsCurrentUserTurn(canonical);
             var project = await ResolveSessionProjectAsync(info, cancellationToken);
+            if (userTurn && info.Images.Count == 0 && RepoScanReply.Language(info.Prompt) is { } scanLanguage)
+            {
+                using var scanScope = Lang.Use(scanLanguage);
+                await ScanRepoAsync(http, call, info, project?.ProjectId, cancellationToken);
+                return;
+            }
+
             if (project is not null)
             {
-                await OrchestrateAsync(http, call, info, project, canonical, cancellationToken);
+                await OrchestrateAsync(http, call, info, project, canonical, userTurn, cancellationToken);
                 return;
             }
             reason = "session outside any project (no project marker)";
@@ -92,7 +102,8 @@ public sealed class AgentProxyHandler(
         }
     }
 
-    private async Task OrchestrateAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, ProjectContext project, JsonObject canonical, CancellationToken cancellationToken)
+    private async Task OrchestrateAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, ProjectContext project, JsonObject canonical,
+        bool userTurn, CancellationToken cancellationToken)
     {
         // With a context pack, only the turns after the thread that wrote it still need to travel as conversation.
         var session = await ResolveSessionAsync(info, project, cancellationToken);
@@ -102,6 +113,7 @@ public sealed class AgentProxyHandler(
 
         // Also for the errors below: the CLI gets them in the language of its prompt.
         using var language = Lang.Use(TextLanguage.LangOfPrompt(info.Prompt, conversation));
+        var notice = userTurn ? await RepoNoticeAsync(project.ProjectId, cancellationToken) : null;
 
         var request = new ThreadRequest(
             ThreadSource.ClaudeCode,
@@ -122,7 +134,8 @@ public sealed class AgentProxyHandler(
                 var result = await orchestrator.RunAsync(request, NullThreadObserver.Instance, cancellationToken);
                 http.Response.ContentType = "application/json";
                 await http.Response.WriteAsync(
-                    JsonSerializer.Serialize(ClientResponses.Message(call.Protocol, info.Model, result.FinalText, info.EstimatedInputTokens)), cancellationToken);
+                    JsonSerializer.Serialize(ClientResponses.Message(call.Protocol, info.Model,
+                        notice is null ? result.FinalText : notice + "\n\n" + result.FinalText, info.EstimatedInputTokens)), cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -136,6 +149,7 @@ public sealed class AgentProxyHandler(
         await writer.StartAsync(info.EstimatedInputTokens, cancellationToken);
         try
         {
+            if (notice is not null) await writer.TextAsync(notice + "\n\n", cancellationToken);
             await orchestrator.RunAsync(request, new SseThreadObserver(writer), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -146,6 +160,67 @@ public sealed class AgentProxyHandler(
         }
 
         if (!cancellationToken.IsCancellationRequested) await writer.FinishAsync(cancellationToken);
+    }
+
+    // An assistant prefill after the last user message must not claim an offer or grant consent.
+    private static bool IsCurrentUserTurn(JsonObject canonical)
+    {
+        if (canonical["messages"] is not JsonArray messages) return false;
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            var role = messages[i]?["role"]?.ToString();
+            if (!string.Equals(role, "system", StringComparison.OrdinalIgnoreCase))
+                return string.Equals(role, "user", StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    private async Task<string?> RepoNoticeAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await repoMemory.GetCliNoticeAsync(projectId, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Could not retrieve the repository memory offer for project {ProjectId}.", projectId);
+            return null;
+        }
+    }
+
+    private async Task ScanRepoAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, Guid? projectId, CancellationToken cancellationToken)
+    {
+        if (!info.Stream)
+        {
+            var text = await ScanRepoTextAsync(projectId, cancellationToken);
+            http.Response.ContentType = "application/json";
+            await http.Response.WriteAsync(JsonSerializer.Serialize(ClientResponses.Message(call.Protocol, info.Model, text, info.EstimatedInputTokens)), cancellationToken);
+            return;
+        }
+
+        await using var writer = ClientResponses.CreateWriter(call.Protocol, http.Response, info.Model);
+        await writer.StartAsync(info.EstimatedInputTokens, cancellationToken);
+        await writer.TextAsync(await ScanRepoTextAsync(projectId, cancellationToken), cancellationToken);
+        if (!cancellationToken.IsCancellationRequested) await writer.FinishAsync(cancellationToken);
+    }
+
+    private async Task<string> ScanRepoTextAsync(Guid? projectId, CancellationToken cancellationToken)
+    {
+        if (projectId is not { } id) return RepoScanReply.MissingProject;
+        try
+        {
+            var status = await repoMemory.ScanAsync(id, cancellationToken);
+            return RepoScanReply.Success(status.ProjectName);
+        }
+        catch (AppValidationException ex)
+        {
+            return $"{RepoScanReply.Failure} {ex.Message}";
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Repository memory scan failed for project {ProjectId}.", projectId);
+            return RepoScanReply.Failure;
+        }
     }
 
     // A failed lookup only costs continuity: the planner then gets the recent conversation as before.

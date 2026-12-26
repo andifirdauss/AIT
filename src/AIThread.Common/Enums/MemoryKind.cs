@@ -32,5 +32,8 @@ public enum MemoryKind
     Summary = 8,
 
     // A code regression and the repair followed by a passing recheck of the same unchanged test.
-    Lesson = 9
+    Lesson = 9,
+
+    // Evidence-backed snapshot of committed code, maintained separately from the change log.
+    RepoBaseline = 10
 }

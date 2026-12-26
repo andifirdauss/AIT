@@ -16,7 +16,7 @@
   let editorDirty = false;
   let selectedRevision = null;
 
-  const editKinds = { Ai: 'AI', Manual: 'manual', Restore: t('dipulihkan', 'restored') };
+  const editKinds = { Ai: 'AI', Manual: 'manual', Restore: t('dipulihkan', 'restored'), RepoScan: t('scan repo', 'repository scan') };
 
   // --- Tabs: #bisnis opens this tab, and the hash follows the open tab ---
 

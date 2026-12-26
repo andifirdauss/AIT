@@ -4,6 +4,7 @@ using AIThread.Common.Chat;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Service.Memory;
 using AIThread.UI.Hosting.Agent;
 using Spectre.Console;
 
@@ -70,16 +71,23 @@ public static class ChatCommand
         try
         {
             var projects = await api.GetProjectsAsync(quit.Token);
+            var scanLanguage = options.Prompt is { } prompt ? RepoScanReply.Language(prompt) : null;
+            using var scanScope = scanLanguage is null ? null : Lang.Use(scanLanguage);
             var resolution = ProjectResolver.Resolve(projects, options.Project, Environment.CurrentDirectory);
             if (resolution.Error is { } error)
             {
-                renderer.Error(error);
+                renderer.Error(scanLanguage is null ? error : $"{error} {RepoScanReply.MissingProject}");
                 return BadArguments;
             }
 
             var project = resolution.Project;
             if (project is null)
             {
+                if (scanLanguage is not null)
+                {
+                    renderer.Error(RepoScanReply.MissingProject);
+                    return BadArguments;
+                }
                 if (projects.Count == 0)
                 {
                     renderer.Error(Lang.T("Belum ada project terdaftar. Daftarkan lewat Web UI → Project.", "No project is registered yet. Register one in the Web UI → Project."));
@@ -91,6 +99,15 @@ public static class ChatCommand
                     return BadArguments;
                 }
                 project = PickProject(projects);
+            }
+
+            if (scanLanguage is not null)
+            {
+                var status = await api.ScanRepoAsync(project.Id, scanLanguage, quit.Token);
+                var message = RepoScanReply.Success(status.ProjectName);
+                if (options.Json) AgentOutput.Write(new { project = status.ProjectName, status.ScannedCommit, message });
+                else renderer.Success(message);
+                return Ok;
             }
 
             var session = await StartingSessionAsync(api, renderer, project, options, quit.Token);
@@ -166,6 +183,7 @@ public static class ChatCommand
             return BadArguments;
         }
 
+        var (prompt, images) = attachments.Build(text);
         var follower = new ThreadFollower(api, renderer);
         // First Ctrl+C cancels the thread and waits for it to stop; a second one ends the process.
         Console.CancelKeyPress += (_, e) =>
@@ -175,19 +193,22 @@ public static class ChatCommand
             follower.CancelRequested = true;
         };
 
-        var (prompt, images) = attachments.Build(text);
         // A planner question waiting in a resumed session is answered by this prompt: the same thread goes on.
         var waiting = options.Continue || options.Resume is not null
             ? (await api.GetSessionThreadsAsync(project.Id, sessionId, 1, cancellationToken)).FirstOrDefault()?.Id
             : null;
         var threadId = await api.StartThreadAsync(project.Id, prompt, images, sessionId, cancellationToken);
         var shortId = ChatSessionKey.Short(sessionId);
+        var notice = await api.GetRepoNoticeAsync(project.Id, TextLanguage.LangOfPrompt(prompt), cancellationToken);
         if (options.Detach)
         {
+            if (notice is not null) Console.Error.WriteLine(notice);
             if (options.Json) AgentOutput.Write(new { threadId, sessionId, session = shortId, project = project.Name, url = api.ThreadUrl(threadId) });
             else Console.WriteLine($"{threadId} {shortId} {api.ThreadUrl(threadId)}");
             return Ok;
         }
+
+        if (notice is not null) renderer.Info(notice);
 
         renderer.Info(Lang.T($"Thread {threadId} · {project.Name} · sesi {shortId} (lanjutkan: -r {shortId})",
             $"Thread {threadId} · {project.Name} · session {shortId} (resume: -r {shortId})"));

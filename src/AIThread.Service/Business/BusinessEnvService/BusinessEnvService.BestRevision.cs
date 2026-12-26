@@ -12,6 +12,8 @@ public sealed partial class BusinessEnvService
         var threads = new List<Guid>();
         foreach (var revision in revisions.OrderBy(r => r.Version))
         {
+            // A repository scan describes a local checkout; it is not evidence that a revision reached this environment.
+            if (revision.EditKind == AIThread.Common.Enums.BusinessEditKind.RepoScan) break;
             var sources = ThreadIds(revision.SourceThreadIds);
             if (!sources.All(holds)) break;
             best = revision;

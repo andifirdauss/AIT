@@ -588,6 +588,14 @@ thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
 - Halaman yang **dikunci** (*Diperbarui AI* dimatikan) tidak pernah diubah penulis wiki — cocok untuk halaman yang
   sudah dikurasi manual.
 
+### Baseline dari repo Git
+
+AIT menampilkan popup jika proyek Git belum dipindai atau branch/commit `HEAD` lokal berubah sejak checkpoint terakhir. Klik **Pindai sekarang** untuk satu proyek, atau centang proyek yang diinginkan (atau **Pilih semua**) lalu klik **Periksa yang dipilih**. AIT memindai pilihan satu per satu; repo yang tertahan atau sedang dipindai tidak bisa dipilih. Di CLI yang terhubung ke proyek melalui AIT, balas `pindai repo`. Prompt biasa tetap dijalankan; tawaran muncul paling banyak sekali tiap delapan jam per proyek di mesin ini, termasuk setelah AIT dimulai ulang. Pemindaian baru berjalan setelah diperintahkan.
+
+AIT membaca cuplikan hingga 60 file yang memenuhi syarat dari **commit lokal**, bukan perubahan kerja yang belum di-commit. Cuplikan dikirim ke model yang dikonfigurasi, dengan kebijakan penyamaran secret AIT. Hasil berdasarkan rujukan file/baris disimpan sebagai **Baseline repo** di long memory dan sebagai halaman terpisah per modul dan branch di wiki bisnis kerja. Halaman yang sudah diedit manual tidak ditimpa. Pemindaian tidak menjalankan tes atau membuktikan deployment; hasilnya tidak ditampilkan sebagai wiki environment.
+
+Checkpoint hanya maju setelah long memory dan wiki selesai ditulis. Jika checkout atau objek Git belum ada di lokal, AIT tidak menjalankan clone/fetch: sambungkan VPN perusahaan jika diperlukan, clone atau sinkronkan repo sendiri, lalu klik **Periksa lagi** atau ulangi perintah CLI.
+
 ### Mengedit manual
 
 Menu **Memori → Business memory**: pilih project, buka halaman, lalu *Edit*, atau buat *Halaman baru*. Tempel screenshot

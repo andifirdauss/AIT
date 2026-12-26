@@ -424,7 +424,7 @@
     // A module summary is written by AIT from the change entries (one per module): it can be edited, not added.
     const adding = !el('memoryId').value;
     [...el('memoryKind').options].forEach(o => {
-      o.disabled = o.value === 'Lesson' || (knowledge && !['Pitfall', 'Pattern', 'Architecture'].includes(o.value)) || (adding && o.value === 'Summary');
+      o.disabled = o.value === 'Lesson' || (knowledge && !['Pitfall', 'Pattern', 'Architecture'].includes(o.value)) || (adding && ['Summary', 'RepoBaseline'].includes(o.value));
     });
     if (!el('memoryLabelFields').disabled && el('memoryKind').selectedOptions[0]?.disabled) el('memoryKind').value = knowledge ? 'Pattern' : 'Change';
     closeModuleEdit();

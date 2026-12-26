@@ -321,6 +321,21 @@ public class ChatTests
         Assert.Contains("was not found", missing.Error);
     }
 
+    [Fact]
+    public void Missing_checkout_path_resolves_registered_project_or_reports_unavailable_path()
+    {
+        using var language = Lang.Use("en");
+        using var workspace = new TempWorkspace();
+        var checkout = Path.Combine(workspace.Root, "company-repo");
+        var registered = Project("Repo", checkout) with { Exists = false };
+
+        Assert.Equal(registered, ProjectResolver.Resolve([registered], checkout, workspace.Root).Project);
+        var missing = ProjectResolver.Resolve([], checkout, workspace.Root);
+        Assert.Null(missing.Project);
+        Assert.Contains(checkout, missing.Error);
+        Assert.Contains("unavailable on this computer", missing.Error);
+    }
+
     // ---- Image rules ----
 
     [Fact]

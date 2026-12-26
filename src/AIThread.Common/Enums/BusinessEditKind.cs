@@ -9,5 +9,8 @@ public enum BusinessEditKind
     Manual = 2,
 
     // An earlier revision put back.
-    Restore = 3
+    Restore = 3,
+
+    // A description of a local Git snapshot, not an environment or deployment record.
+    RepoScan = 4
 }

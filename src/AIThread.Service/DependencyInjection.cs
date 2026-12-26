@@ -201,6 +201,7 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessMemoryWriter, BusinessMemoryWriter>();
         services.AddSingleton<IBusinessDigestRunner, BusinessDigestRunner>();
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
+        services.AddSingleton<IRepoMemoryService, RepoMemoryService>();
 
         // First, so every text shown after it is in the chosen language and memory is read from the configured stores.
         services.AddHostedService<LanguageInitializer>();

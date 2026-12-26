@@ -608,6 +608,14 @@ thread done (each developer) ──► waiting to be summarized (local)
 - A **locked** page (*Updated by AI* turned off) is never changed by the wiki writer — suits pages that are curated by
   hand.
 
+### Baseline from a Git repository
+
+AIT shows a popup if a Git project has no scan, or its local branch or `HEAD` commit has changed since the last checkpoint. Select **Scan now** for one project, or check the projects you want (or **Select all**) and choose **Scan selected**. AIT scans the selection one at a time; blocked projects or scans already running cannot be selected. In a CLI connected to the project through AIT, reply `scan repo`. Ordinary prompts continue; AIT offers the scan at most once every eight hours per project on this machine, including after a restart. The scan requires an explicit request.
+
+AIT reads excerpts from up to 60 eligible files in the **local commit**, not uncommitted working changes. It sends excerpts to the configured model under AIT's secret-masking policy. Findings with file and line references are saved as a **Repository baseline** in long memory and as separate per-module, per-branch pages in the working business wiki. Manually edited pages are not overwritten. The scan does not run tests or prove deployment; scan pages are not shown as environment wiki pages.
+
+The checkpoint advances only after long memory and wiki writes finish. If the checkout or necessary Git objects are missing locally, AIT does not clone or fetch them: connect to your company VPN if needed, clone or sync the repository yourself, then select **Recheck** or retry the CLI command.
+
 ### Editing by hand
 
 The **Memory → Business memory** menu: choose a project, open a page, then *Edit*, or create a *New page*. Paste a

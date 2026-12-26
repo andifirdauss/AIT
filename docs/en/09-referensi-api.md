@@ -230,6 +230,16 @@ same project when the memory was written by another developer). Structured label
 Kind`, or the old label when unlabeled), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `labeled`, `legacyLabel`,
 `reviewReason`.
 
+### Repository baseline
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/repo-memory` | Local repository status: `projectId`, `projectName`, `currentCommit`, `scannedCommit`, `isStale`, `isScanning`, `scannedAt`, `blockedReason` |
+| `POST` | `/api/repo-memory/{projectId}/scan` | Scan the local commit for long memory and the working business wiki; returns updated status |
+| `POST` | `/api/repo-memory/{projectId}/offer` | Claim a CLI offer (or blocked reason) at most once per eight hours, or `null` |
+
+All endpoints take optional `language=id` or `language=en`.
+
 ### Business memory (business wiki)
 
 - `GET /api/business/projects/{projectId}/rules?search=&uncovered=true&includeArchived=true&skip=0` — optional filters, 50 rules per page.
