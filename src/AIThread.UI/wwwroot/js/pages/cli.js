@@ -121,7 +121,7 @@
     return (isEn ? `
       <p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
 
-      <div class="d-flex align-items-center gap-3 border rounded p-2 mb-2">
+      <div class="cli-global-status d-flex align-items-center gap-2 border rounded p-2 mb-2">
         ${switchHtml(cli, 'Global', null, global.enabled, false)}
         <div class="flex-grow-1">
           <div>Global <span class="text-secondary small">— every ${escapeHtml(cli.name)} session on this computer</span></div>
@@ -145,7 +145,7 @@
       ${cli.id === CLAUDE ? sectionHtml('cli-hooks', 'Hooks: Context Keeper <span class="mono">/clear</span> &amp; secret restorer', hooksShell()) : ''}` : `
       <p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
 
-      <div class="d-flex align-items-center gap-3 border rounded p-2 mb-2">
+      <div class="cli-global-status d-flex align-items-center gap-2 border rounded p-2 mb-2">
         ${switchHtml(cli, 'Global', null, global.enabled, false)}
         <div class="flex-grow-1">
           <div>Global <span class="text-secondary small">— semua sesi ${escapeHtml(cli.name)} di komputer ini</span></div>

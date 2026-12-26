@@ -589,6 +589,21 @@ body {
   font-size: .8rem;
 }
 
+.cli-global-status > .form-switch {
+  flex: none;
+}
+
+.cli-global-status > .flex-grow-1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cli-global-status > .badge {
+  max-width: 45%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Each CLI card is tinted with its tool's logo color (data-cli-brand = the integration id) so the cards no longer blend
    together: a soft corner gradient plus a solid top edge. Unknown ids keep the plain card. */
 .cli-card[data-cli-brand] {
