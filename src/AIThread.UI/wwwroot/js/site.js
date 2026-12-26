@@ -64,6 +64,11 @@
     bootstrap.Toast.getOrCreateInstance(element, { delay: type === 'error' ? 7000 : 3500 }).show();
   }
 
+  function recoveryError(error, happened, next) {
+    const reason = error?.message || t('server tidak memberikan rincian.', 'the server did not provide details.');
+    return `${happened} ${t('Penyebab:', 'Reason:')} ${reason} ${t('Tindakan:', 'Next:')} ${next}`;
+  }
+
   // --- Window controls (macOS style): the project standard for close / minimize / maximize. ---
   // Razor views use <win-controls /> (TagHelpers/WinControlsTagHelper.cs); this renders the same markup.
   //   kind: 'window' (a .win panel), 'modal', 'alert' or 'toast' (the last two get the close button alone)
@@ -916,5 +921,5 @@
     setInterval(refreshRouterPill, 20000);
   });
 
-  window.AIThread = { lang, isEn, locale, t, api, toast, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, initThreadList, bindRowLinks, renderRouterPill, routerKeyState, pager, renderSetupStatus, securityStatusText };
+  window.AIThread = { lang, isEn, locale, t, api, toast, recoveryError, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, initThreadList, bindRowLinks, renderRouterPill, routerKeyState, pager, renderSetupStatus, securityStatusText };
 })();

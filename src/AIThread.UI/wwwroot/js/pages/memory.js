@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, toDate, stream, debounce } = window.AIThread;
+  const { isEn, t, api, toast, recoveryError, escapeHtml, fmt, toDate, stream, debounce } = window.AIThread;
   const el = id => document.getElementById(id);
   const shortMemoryHours = 24;
   const pageSize = 10;
@@ -56,7 +56,7 @@
       const html = await api.post('/api/business/preview', { content: text });
       if (request === previewRequest) el('memoryPreview').innerHTML = html;
     } catch (error) {
-      if (request === previewRequest) el('memoryPreview').innerHTML = `<span class="text-danger">${escapeHtml(error.message)}</span>`;
+      if (request === previewRequest) el('memoryPreview').innerHTML = `<span class="text-danger">${escapeHtml(recoveryError(error, t('Pratinjau memory tidak dapat dimuat.', 'Memory preview could not be loaded.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')))}</span>`;
     }
   }
 
@@ -170,7 +170,7 @@
       el('memorySyncNotice').textContent = notes.join(' ');
       el('btnConsolidate').disabled = offline;
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Status penyimpanan memory tidak dapat dimuat.', 'Memory storage status could not be loaded.'), t('Periksa koneksi, lalu muat ulang halaman.', 'Check the connection, then reload the page.')), 'error');
     }
   }
 
@@ -318,7 +318,7 @@
       el('btnPrev').disabled = page <= 1;
       el('btnNext').disabled = page * pageSize >= total;
     } catch (error) {
-      tbody.innerHTML = `<tr><td colspan="7" class="empty-state text-danger">${escapeHtml(error.message)}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty-state text-danger">${escapeHtml(recoveryError(error, t('Daftar memory tidak dapat dimuat.', 'The memory list could not be loaded.'), t('Periksa filter atau koneksi, lalu coba lagi.', 'Check the filters or connection, then try again.')))}</td></tr>`;
     }
   }
 
@@ -408,7 +408,7 @@
         toast((isEn ? `Module ${old} → ${module.name}.` : `Modul ${old} → ${module.name}.`));
         refreshAll();
       } catch (error) {
-        toast(error.message, 'error');
+        toast(recoveryError(error, t('Nama modul tidak dapat diubah.', 'The module name could not be changed.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
         return;
       }
     }
@@ -526,7 +526,7 @@
       toast(t('Memory tersimpan.', 'Memory saved.'));
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Memory tidak dapat disimpan.', 'Memory could not be saved.'), t('Periksa isian dan koneksi, lalu coba lagi.', 'Check the fields and connection, then try again.')), 'error');
     }
   });
 
@@ -536,7 +536,7 @@
       toast(t('Memory dipindah ke long memory.', 'Memory moved to long memory.'));
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Memory tidak dapat dipindahkan.', 'Memory could not be moved.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
     }
   }
 
@@ -547,7 +547,7 @@
       toast(t('Memory dihapus.', 'Memory deleted.'));
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Memory tidak dapat dihapus.', 'Memory could not be deleted.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
     }
   }
 
@@ -565,7 +565,7 @@
       toast(moved ? (isEn ? `${moved} memories moved to long memory.` : `${moved} memory dipindah ke long memory.`) : t('Belum ada short memory yang siap dipindahkan.', 'No short memory is ready to move.'), 'info');
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Konsolidasi memory tidak dapat dijalankan.', 'Memory consolidation could not start.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
     }
   });
 
@@ -575,7 +575,7 @@
       toast(t('Migrasi label dijalankan di belakang.', 'Label migration started in the background.'), 'info');
       setTimeout(loadRelabel, 800);
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Migrasi label tidak dapat dijalankan.', 'Label migration could not start.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
     }
   });
 
@@ -649,7 +649,7 @@
           </div>`).join('')
         : t('<div class="list-group-item text-secondary small">Tidak ada kandidat duplikat.</div>', '<div class="list-group-item text-secondary small">No duplicate candidates.</div>');
     } catch (error) {
-      el('reviewMemories').innerHTML = `<div class="list-group-item text-danger small">${escapeHtml(error.message)}</div>`;
+      el('reviewMemories').innerHTML = `<div class="list-group-item text-danger small">${escapeHtml(recoveryError(error, t('Daftar memory yang perlu review tidak dapat dimuat.', 'Memories needing review could not be loaded.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')))}</div>`;
     }
   }
 
@@ -665,7 +665,7 @@
       toast(action === 'accept' ? t('Modul digabung.', 'Modules merged.') : t('Saran ditolak.', 'Suggestion rejected.'));
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Tindakan review memory tidak tersimpan.', 'The memory review action was not saved.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
     }
   });
 
@@ -774,7 +774,7 @@
       el('importPreview').innerHTML = importSummary(result);
       el('btnImportConfirm').disabled = result.added + result.updated + result.unitTestsAdded + result.unitTestsUpdated === 0;
     } catch (error) {
-      el('importPreview').innerHTML = `<div class="text-danger small">${escapeHtml(error.message)}</div>`;
+      el('importPreview').innerHTML = `<div class="text-danger small">${escapeHtml(recoveryError(error, t('File memory tidak dapat diperiksa.', 'The memory file could not be checked.'), t('Pilih file JSON AIT yang valid, lalu coba lagi.', 'Choose a valid AIT JSON file, then try again.')))}</div>`;
     }
   }
 
@@ -806,7 +806,7 @@
         + (result.unitTestsAdded + result.unitTestsUpdated ? (isEn ? ` Unit tests: ${result.unitTestsAdded} added, ${result.unitTestsUpdated} updated.` : ` Unit test: ${result.unitTestsAdded} ditambahkan, ${result.unitTestsUpdated} diperbarui.`) : ''));
       refreshAll();
     } catch (error) {
-      toast(error.message, 'error');
+      toast(recoveryError(error, t('Memory tidak dapat diimpor.', 'Memory could not be imported.'), t('Periksa file dan koneksi, lalu coba lagi.', 'Check the file and connection, then try again.')), 'error');
       el('btnImportConfirm').disabled = false;
     }
   });

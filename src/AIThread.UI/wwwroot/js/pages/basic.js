@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { t, isEn, api, toast, escapeHtml: esc, basicCli, basicDashboard, projectBrowser } = window.AIThread;
+  const { t, isEn, api, toast, recoveryError, escapeHtml: esc, basicCli, basicDashboard, projectBrowser } = window.AIThread;
   const el = id => document.getElementById(id);
   const memoryUrl = '/api/settings/memory-storage';
   const key = 'aithread.basic';
@@ -26,7 +26,7 @@
   }
   function showError(error, retry) {
     const box = el('basicError');
-    box.textContent = error.message;
+    box.textContent = recoveryError(error, t('AIT tidak dapat memuat langkah ini.', 'AIT could not load this step.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.'));
     if (retry) {
       const button = document.createElement('button');
       button.textContent = t('Coba lagi', 'Try again');
@@ -97,7 +97,7 @@
         if (language === document.documentElement.lang) return go(next);
         remember({ page: next });
         location.reload();
-      } catch (error) { showError(error); }
+      } catch (error) { showError(error, () => go('language')); }
       finally { el('language').inert = false; }
     };
   }
@@ -248,7 +248,7 @@
     picker.onchange = () => { folder.value = ''; folder.required = !picker.value; };
     folder.oninput = () => { if (folder.value) picker.value = ''; folder.required = !picker.value; };
     el('basicBrowse').onclick = () => projectBrowser.open({ startPath: folder.value.trim(), onRegistered: async () => {
-      const projects = await api.get('/api/projects').catch(error => { toast(error.message, 'error'); return null; });
+      const projects = await api.get('/api/projects').catch(error => { toast(recoveryError(error, t('Daftar proyek tidak dapat diperbarui.', 'The project list could not be refreshed.'), t('Periksa koneksi, lalu buka kembali pemilih folder.', 'Check the connection, then reopen the folder picker.')), 'error'); return null; });
       if (!projects || !form.isConnected) return;
       const added = projects.filter(p => !data.projects.some(old => p.id === old.id));
       data.projects = projects;
