@@ -57,11 +57,12 @@
     window.scrollTo(0, 0);
   }
   async function go(name) {
-    if (!['desktop', 'cli'].includes(state.path) && ['setup', 'dashboard'].includes(name)) name = 'choice';
+    if (!['desktop', 'cli'].includes(state.path) && ['setup', 'dashboard', 'editor'].includes(name)) name = 'choice';
+    if (name === 'editor' && !state.step) name = 'setup';
     show(name);
     remember({ page: name });
-    if (!['setup', 'dashboard'].includes(name)) return;
-    el(name).innerHTML = loading;
+    if (!['setup', 'dashboard', 'editor'].includes(name)) return;
+    if (name !== 'editor') el(name).innerHTML = loading;
     const request = revision;
     try {
       const current = await load();
@@ -70,6 +71,8 @@
       if (name === 'dashboard' && !data.project) return go('setup');
       if (name === 'dashboard') {
         stopDashboard = basicDashboard.open(el(name), data, () => go('setup'));
+      } else if (name === 'editor') {
+        edit(state.step);
       } else grid();
     } catch (error) {
       if (revision !== request) return;
@@ -176,6 +179,7 @@
   }
 
   function edit(id) {
+    remember({ page: 'editor', step: id });
     show('editor');
     const list = order();
     el('editor').innerHTML = `<div class="basic-surface"><div class="eyebrow">${t('Langkah', 'Step')} ${list.indexOf(id) + 1} / ${list.length}</div>
@@ -183,7 +187,7 @@
     const host = el('stepForm');
     const done = async patch => {
       if (!host.isConnected) return;
-      if (patch) remember(patch);
+      remember({ step: null, ...(patch || {}) });
       await go('setup');
     };
     el('editor').setAttribute('aria-label', steps[id][0]);
@@ -299,5 +303,5 @@
       for (const notice of result.warnings) toast(notice, 'info');
     };
   }
-  go(pages.includes(state.page) && state.page !== 'editor' ? state.page : 'language');
+  go(pages.includes(state.page) ? state.page : 'language');
 })();
