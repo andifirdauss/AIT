@@ -1,3 +1,4 @@
+using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Data.Cache;
@@ -10,6 +11,19 @@ namespace AIThread.Tests;
 
 public class MemoryStorageTests
 {
+    [Fact]
+    public void Memory_store_status_preserves_replica_trust_metadata()
+    {
+        var synced = new DateTime(2026, 12, 26, 12, 34, 56, DateTimeKind.Utc);
+        var status = new MemoryStoreStatusDto(true, "server", "PostgreSQL", true, 2, synced, "Local replica", "PostgreSQL", "Local + server", ["row-1", "row-2"]);
+
+        Assert.True(status.LocalReplica);
+        Assert.Equal(synced, status.LastSynchronizedAtUtc);
+        Assert.Equal("Local replica", status.LocalLabel);
+        Assert.Equal("PostgreSQL", status.ServerLabel);
+        Assert.Equal("Local + server", status.MergedLabel);
+        Assert.Equal(["row-1", "row-2"], status.ConflictDetails);
+    }
     [Fact]
     public void PostgreSql_connection_string_carries_server_and_credentials()
     {

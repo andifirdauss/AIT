@@ -13,7 +13,17 @@ public record MemoryStoreDto(
     string? Options);
 
 // Connected describes the configured endpoint, not the availability of its local replica.
-public record MemoryStoreStatusDto(bool Connected, string Description, bool LocalReplica = false, int SyncConflicts = 0);
+public record MemoryStoreStatusDto(
+    bool Connected,
+    string Description,
+    string? SourceProvider = null,
+    bool LocalReplica = false,
+    int SyncConflicts = 0,
+    DateTime? LastSynchronizedAtUtc = null,
+    string? LocalLabel = null,
+    string? ServerLabel = null,
+    string? MergedLabel = null,
+    IReadOnlyList<string>? ConflictDetails = null);
 
 // BusinessMemory is where the business wiki is kept (relational stores only).
 public record MemoryStorageSettingsDto(

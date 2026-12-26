@@ -678,6 +678,13 @@ body {
   min-width: 0;
 }
 
+.memory-store-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 /* Memori → Short & long memory: the foldable "Perlu review" part. */
 .review-section > summary {
   cursor: pointer;

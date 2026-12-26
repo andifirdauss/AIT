@@ -18,6 +18,7 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
     private volatile bool _connected;
     private volatile bool _writeBlocked;
     private volatile int _conflicts;
+    private DateTime? _lastSynchronizedAtUtc;
 
     public ShortMemoryReplica(MemoryStoreConnection local, IShortMemoryStore remote)
     {
@@ -32,6 +33,15 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
     public bool IsConnected => true;
     public bool RemoteConnected => _connected && !_writeBlocked && (_remote is not RedisShortMemoryStore || _remote.IsConnected);
     public int SyncConflicts => _conflicts;
+    public DateTime? LastSynchronizedAtUtc => _lastSynchronizedAtUtc;
+    public IReadOnlyList<string> ConflictDetails
+    {
+        get
+        {
+            using var db = new ReplicaDb(_options);
+            return db.Items.Where(x => x.Conflict).Select(x => x.Id.ToString()).ToList();
+        }
+    }
 
     public Task SaveAsync(ShortMemoryRecord record) => ChangeAsync(record.Id, record);
 
@@ -131,6 +141,7 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
                 if (!await PushAsync(id, cancellationToken)) return;
             }
             _writeBlocked = false;
+            _lastSynchronizedAtUtc = DateTime.UtcNow;
         }
         finally { _exchange.Release(); }
     }

@@ -255,6 +255,11 @@
       if (status.syncConflicts) details.push(isEn ? `${status.syncConflicts} sync conflicts. Local and server changes have been kept separate.` : `${status.syncConflicts} konflik sinkronisasi. Perubahan lokal dan server disimpan terpisah.`);
       notice.hidden = !details.length;
       notice.textContent = details.join(' ');
+      const trust = memEl(prefix, 'Trust');
+      const labels = [status.sourceProvider, status.localLabel, status.serverLabel, status.mergedLabel].filter(Boolean);
+      const when = status.lastSynchronizedAtUtc ? new Date(status.lastSynchronizedAtUtc).toLocaleString(locale) : t('Belum tersinkron', 'Not synchronized yet');
+      trust.innerHTML = `<span>${escapeHtml(t('Sumber', 'Source'))}: ${escapeHtml(labels.join(' · ') || t('Tidak diketahui', 'Unknown'))}</span><span>${escapeHtml(t('Sinkron terakhir', 'Last sync'))}: ${escapeHtml(when)}</span>`;
+      if (status.conflictDetails?.length) trust.innerHTML += `<span class="text-warning">${escapeHtml(t('Detail konflik', 'Conflict details'))}: ${escapeHtml(status.conflictDetails.join(', '))}</span>`;
       applyMemoryProvider(prefix);
     }
   }

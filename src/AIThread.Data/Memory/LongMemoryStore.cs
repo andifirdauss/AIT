@@ -18,6 +18,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
     public bool HasReplica => _current.Replica is not null;
     public bool RemoteConnected => _current.Connected;
     public int SyncConflicts => _current.Conflicts;
+    public DateTime? LastSynchronizedAtUtc => _current.LastSynchronizedAtUtc;
+    public IReadOnlyList<string> ConflictDetails => _current.ConflictDetails;
 
     public MemoryStoreConnection Connection => _current.Connection;
 
@@ -79,6 +81,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                     conflicts += await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, cancellationToken);
 
                 remote.Conflicts = conflicts;
+                remote.LastSynchronizedAtUtc = DateTime.UtcNow;
+                remote.ConflictDetails = conflicts == 0 ? [] : [$"{conflicts} record(s) need review"];
                 remote.Connected = true;
                 remote.ReportedDown = false;
             }
@@ -136,6 +140,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
         public Backend Live => Replica ?? this;
         public volatile bool Connected = true;
         public volatile int Conflicts;
+        public DateTime? LastSynchronizedAtUtc;
+        public volatile IReadOnlyList<string> ConflictDetails = [];
         public bool ReportedDown;
 
         public static Backend Create(MemoryStoreConnection connection, bool live = false)

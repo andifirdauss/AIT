@@ -29,6 +29,8 @@ public sealed class SwitchableShortMemoryStore(
     public bool HasReplica => _current.Store is ShortMemoryReplica;
     public bool RemoteConnected => _current.Store is ShortMemoryReplica replica ? replica.RemoteConnected : IsConnected;
     public int SyncConflicts => (_current.Store as ShortMemoryReplica)?.SyncConflicts ?? 0;
+    public DateTime? LastSynchronizedAtUtc => (_current.Store as ShortMemoryReplica)?.LastSynchronizedAtUtc;
+    public IReadOnlyList<string> ConflictDetails => (_current.Store as ShortMemoryReplica)?.ConflictDetails ?? [];
     public Task SyncAsync(CancellationToken cancellationToken) =>
         (_current.Store as ShortMemoryReplica)?.SyncAsync(cancellationToken) ?? Task.CompletedTask;
 
