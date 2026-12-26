@@ -14,6 +14,7 @@
 </div>
 
 <div class="setup-pane">
+    <partial name="_KnowledgeHub" />
     <div class="card mb-3">
         <div class="card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
@@ -183,7 +184,10 @@
     <div class="card border-success-subtle bg-success-subtle mt-3 d-none" id="setupDone">
         <div class="card-body">
             <div class="fw-semibold text-success-emphasis">@Lang.T("Penyiapan selesai 🎉", "Setup done 🎉")</div>
-            <p class="small mb-2">
+            <p class="small mb-2" id="setupHubDone" hidden>
+                @Lang.T("Mulai ulang klien desktop yang dipilih. Tinjau laporan di Knowledge Hub pada halaman ini atau di detail project.", "Restart the selected desktop clients. Review reports in Knowledge Hub here or in project details.")
+            </p>
+            <p class="small mb-2" id="setupCliDone">
                 @Html.Raw(Lang.T("Buka <strong>sesi baru</strong> CLI Anda di folder project dan beri perintah seperti biasa. Progres (rencana, tugas paralel, build &amp; review) tampil langsung di CLI; detail dan diff per file ada di Dasbor.", "Open a <strong>new session</strong> of your CLI in the project folder and give commands as usual. The progress (plan, parallel tasks, build &amp; review) shows right in the CLI; details and per-file diffs are in the Dashboard."))
             </p>
             <div class="d-flex flex-wrap gap-2">
@@ -240,5 +244,6 @@
 
 @section Scripts {
     <script src="~/js/project-browser.js" asp-append-version="true"></script>
+    <script src="~/js/pages/knowledge-hub.js" asp-append-version="true"></script>
     <script src="~/js/pages/setup.js" asp-append-version="true"></script>
 }

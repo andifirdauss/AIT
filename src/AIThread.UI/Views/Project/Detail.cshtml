@@ -20,6 +20,8 @@
     <div class="col-md-3"><div class="card stat-card h-100"><div class="card-body"><div class="stat-label">@Lang.T("Terakhir dipakai", "Last used")</div><div class="stat-value fs-5" id="statLastSeen">–</div></div></div></div>
 </div>
 
+<partial name="_KnowledgeHub" />
+
 <div class="row g-3">
     <div class="col-xl-4">
         <div class="card mb-3">
@@ -606,6 +608,7 @@
 
 @section Scripts {
     <script>window.projectId = '@projectId';</script>
+    <script src="~/js/pages/knowledge-hub.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-detail.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-unittests.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-testaccounts.js" asp-append-version="true"></script>

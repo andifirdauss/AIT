@@ -1,0 +1,71 @@
+using System.Net;
+using System.Text.Json;
+using AIThread.Common.DTOs;
+using AIThread.Service.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+
+namespace AIThread.API.Controllers;
+
+[ApiController]
+[Route("api/hub/{projectId:guid}")]
+[RequestSizeLimit(64 * 1024)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, IAsyncActionFilter
+{
+    async Task IAsyncActionFilter.OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var address = HttpContext.Connection.RemoteIpAddress;
+        var host = Request.Host.Host;
+        var desktop = context.ActionDescriptor.RouteValues["action"] is nameof(Tool) or nameof(Identity);
+        var origin = Request.Headers.Origin;
+        // Only local clients. Require an explicit non-simple header on writes and reject cross-origin requests,
+        // including rebinding to an arbitrary hostname. MCP never has a tool to toggle permissions or approve.
+        if (address is null || !IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address)
+            || !Uri.TryCreate($"{Request.Scheme}://{host}", UriKind.Absolute, out var local) || !local.IsLoopback
+            || origin.Count != 0 && !string.Equals(origin, $"{Request.Scheme}://{Request.Host}", StringComparison.OrdinalIgnoreCase)
+            || desktop && (origin.Count > 0 || Request.Headers["X-AIT-Desktop"] != "1")
+            || !desktop && (Request.Headers.ContainsKey("X-AIT-Desktop") || Request.Method != "GET" && Request.Headers["X-AIT-Hub-UI"] != "1"))
+        {
+            context.Result = StatusCode(403);
+            return;
+        }
+        await next();
+    }
+
+    [HttpGet]
+    public async Task<ApiResponse<HubProjectDto>> Get(Guid projectId, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.GetAsync(projectId, ct));
+
+    [HttpPut]
+    public async Task<ApiResponse<HubProjectDto>> Enable(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.EnableAsync(projectId, options, HttpContext.Connection.LocalPort, ct));
+
+    [HttpDelete]
+    public async Task<ApiResponse<HubProjectDto>> Disable(Guid projectId, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.DisableAsync(projectId, ct));
+
+    [HttpGet("context")]
+    public async Task<ApiResponse<string>> Context(Guid projectId, [FromQuery] string? query, CancellationToken ct) =>
+        ApiResponse<string>.Ok(await hub.ContextAsync(projectId, query, ct));
+
+    [HttpPost("reports")]
+    public async Task<ApiResponse<HubReportDto>> Propose(Guid projectId, [FromBody] HubReportRequest report, CancellationToken ct) =>
+        ApiResponse<HubReportDto>.Ok(await hub.ProposeAsync(projectId, report, ct));
+
+    [HttpPost("reports/{reportId:guid}/approve")]
+    public async Task<ApiResponse<HubProjectDto>> Approve(Guid projectId, Guid reportId, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.ReviewAsync(projectId, reportId, true, ct));
+
+    [HttpPost("reports/{reportId:guid}/reject")]
+    public async Task<ApiResponse<HubProjectDto>> Reject(Guid projectId, Guid reportId, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.ReviewAsync(projectId, reportId, false, ct));
+
+    [HttpGet("identity")]
+    public async Task<ApiResponse<string>> Identity(Guid projectId, [FromQuery] string source, CancellationToken ct) =>
+        ApiResponse<string>.Ok(await hub.IdentityAsync(projectId, source, ct));
+
+    [HttpPost("tool/{name}")]
+    public async Task<ApiResponse<string>> Tool(Guid projectId, string name, [FromQuery] string source, [FromBody] JsonElement arguments, CancellationToken ct) =>
+        ApiResponse<string>.Ok(await hub.ToolAsync(projectId, source, name, arguments, ct));
+}

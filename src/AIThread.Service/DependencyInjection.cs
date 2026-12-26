@@ -202,6 +202,7 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessDigestRunner, BusinessDigestRunner>();
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
         services.AddSingleton<IRepoMemoryService, RepoMemoryService>();
+        services.AddSingleton<IKnowledgeHub, KnowledgeHub>();
 
         // First, so every text shown after it is in the chosen language and memory is read from the configured stores.
         services.AddHostedService<LanguageInitializer>();
@@ -218,6 +219,7 @@ public static class DependencyInjection
         services.AddHostedService<BusinessMemoryWorker>();
         services.AddHostedService<FunctionCallWorker>();
         services.AddHostedService<GitWatchWorker>();
+        services.AddHostedService<HubWatchWorker>();
 
         // Registered last so it stops first: cancelled threads can still log through ActivityLogWriter.
         services.AddHostedService<ThreadLifecycleWorker>();

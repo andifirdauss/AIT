@@ -26,18 +26,25 @@ public class TrayNotificationTests
         Assert.Null(TrayNotifications.Text(Extracted(0, false)));
 
     [Fact]
-    public async Task Only_memory_extractions_reach_the_desktop_until_the_tray_closes()
+    public async Task Memory_extractions_and_project_notices_reach_the_desktop_until_the_tray_closes()
     {
         var bus = new InProcessEventBus();
-        var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var stop = new CancellationTokenSource();
-        var forwarding = TrayNotifications.ForwardAsync(bus, text => shown.TrySetResult(text), stop.Token);
+        var shown = new List<string>();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var forwarding = TrayNotifications.ForwardAsync(bus, text =>
+        {
+            shown.Add(text);
+            if (shown.Count == 2) stop.Cancel();
+        }, stop.Token);
 
-        bus.Publish(AppEvent.Create(AppEventTypes.ThreadUpdated, new { Id = 1 }));
+        var notice = new HubNoticeDto(Guid.NewGuid(), "Billing", "report", "Laporan menunggu persetujuan.");
+        bus.Publish(AppEvent.Create(AppEventTypes.ThreadUpdated, notice));
         bus.Publish(Extracted(2, false));
+        bus.Publish(AppEvent.Create(AppEventTypes.HubNotice, notice));
 
-        Assert.Contains("2", await shown.Task.WaitAsync(TimeSpan.FromSeconds(10)));
-        await stop.CancelAsync();
         await forwarding.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Collection(shown,
+            text => Assert.Contains("2", text),
+            text => Assert.Equal("Billing: Laporan menunggu persetujuan.", text));
     }
 }

@@ -14,6 +14,7 @@ public sealed partial class ProjectService(
     IShortMemoryStore shortMemoryStore,
     LongMemoryStore longMemoryStore,
     IProjectMemoryKeys memoryKeys,
+    IKnowledgeHub hub,
     IEventBus eventBus,
     IActivityLogService activityLog,
     ILogger<ProjectService> logger) : IProjectService

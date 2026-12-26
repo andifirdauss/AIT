@@ -1,0 +1,39 @@
+using AIThread.Common.DTOs;
+using AIThread.Common.Localization;
+using AIThread.Service.Desktop;
+using AIThread.Service.Models;
+using AIThread.Service.Security;
+
+namespace AIThread.Service.Implementations;
+
+public sealed partial class KnowledgeHub
+{
+    public Task<HubProjectDto> EnableAsync(Guid projectId, HubEnableRequest options, int port, CancellationToken ct) =>
+        WithProjectAsync(projectId, false, async session =>
+        {
+            var (p, state, _) = session;
+            DesktopStore.CheckPath(p.RootPath);
+            if (!Directory.Exists(p.RootPath) || string.IsNullOrWhiteSpace(p.ProjectKey) || SecretPaths.IsProtected(p.RootPath, null, null)
+                || Path.GetPathRoot(p.RootPath) == p.RootPath || Path.TrimEndingDirectorySeparator(p.RootPath).Equals(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase))
+                throw new AppValidationException(Lang.T("Pilih folder proyek lokal yang tersedia, bukan root drive atau tautan.",
+                    "Select an available local project folder, not a drive root or link."));
+            if (state.Key.Length > 0 && (state.Key != p.ProjectKey || state.Root != p.RootPath))
+                throw new AppValidationException(Lang.T("Identitas proyek berubah. Nonaktifkan hub terlebih dulu.", "Project identity changed. Disable the hub first."));
+            var cleanup = !options.Files && state.Exports.Count > 0 ? HubFiles.Clean(p.RootPath, state.Exports) : null;
+            var warning = await HubFiles.IgnoreAsync(p.RootPath, options.Cursor, options.Files, ct);
+            var linked = DesktopIntegration.Configure(projectId, p.RootPath, port, options.Cursor, options.Claude, options.Files, desktopPaths);
+            state.Enabled = true;
+            state.Options = options;
+            state.Port = port;
+            state.Root = p.RootPath;
+            state.Key = p.ProjectKey;
+            state.CursorLinked = options.Cursor && linked.Cursor;
+            state.ClaudeLinked = options.Claude && linked.Claude;
+            state.Warnings = warning is null ? linked.Warnings : [.. linked.Warnings, warning];
+            state.BridgeWarning = cleanup;
+            Save(session);
+            if (options.Files) await ExchangeAsync(session, ct);
+            return View(session);
+        }, ct);
+}

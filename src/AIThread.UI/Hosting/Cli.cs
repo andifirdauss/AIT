@@ -7,6 +7,7 @@ using AIThread.Data;
 using AIThread.Data.Messaging;
 using AIThread.UI.Hosting.Agent;
 using AIThread.UI.Hosting.Chat;
+using AIThread.UI.Hosting.Desktop;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIThread.UI.Hosting;
@@ -189,6 +190,8 @@ public static class Cli
 
     public static async Task<int> RunAsync(string[] args)
     {
+        if (args is ["desktop-mcp" or "desktop-prompt", ..])
+            return await DesktopCommand.RunAsync(args, Console.OpenStandardInput(), Console.OpenStandardOutput(), SpawnTray, Version);
         // The menu and the commands speak the language chosen in the web UI; the server applies its own on start.
         var settings = CliSettings.Load();
         Lang.Set(settings.Language);

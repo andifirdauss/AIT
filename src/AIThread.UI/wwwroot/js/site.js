@@ -12,6 +12,7 @@
 
   async function api(method, url, body) {
     const options = { method, headers: { Accept: 'application/json' } };
+    if (method !== 'GET' && String(url).startsWith('/api/hub/')) options.headers['X-AIT-Hub-UI'] = '1';
     if (body instanceof FormData) {
       // A file upload: the browser sets the multipart boundary itself.
       options.body = body;
@@ -303,8 +304,20 @@
     return `<span class="status-dot ${ok ? 'ok' : warn ? 'warn' : 'err'}"></span>`;
   }
 
-  // One EventSource per page. handlers: { 'task.updated': payload => ... }; payload = { data, threadId, timestamp }.
+  // Piggyback on the first non-thread feed; pages without one subscribe at DOMContentLoaded.
+  let hubSubscribed = false;
+  function hubNotice({ data }) {
+    toast(`${data.projectName}: ${data.text}`, 'info');
+    document.dispatchEvent(new CustomEvent('aithread:hub-notice', { detail: data }));
+  }
+
+  // handlers: { 'task.updated': payload => ... }; payload = { data, threadId, timestamp }.
   function stream(query, handlers) {
+    if (!hubSubscribed && (!query || query.startsWith('types='))) {
+      if (query && query !== 'types=hub.notice') query += ',hub.notice';
+      handlers = { ...handlers, 'hub.notice': hubNotice };
+      hubSubscribed = true;
+    }
     const source = new EventSource(`/api/stream${query ? `?${query}` : ''}`);
     for (const [type, handler] of Object.entries(handlers)) {
       source.addEventListener(type, event => {
@@ -736,7 +749,7 @@
     } catch {
       opened = '1'; // Without storage the redirect could repeat on every visit.
     }
-    const fresh = status.steps.some(s => s.id === 'nodes' && !s.done);
+    const fresh = status.steps.some(s => s.id === 'nodes' && s.required && !s.done);
     if (fresh && !opened && ['/', '/home', '/home/index'].includes(location.pathname.toLowerCase())) {
       location.replace('/Setup');
       return true;
@@ -898,6 +911,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    if (!hubSubscribed) stream('types=hub.notice', {});
     initWindows();
     initMobileMenu();
     initNavGroups();

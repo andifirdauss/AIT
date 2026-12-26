@@ -75,6 +75,20 @@ Error validasi → `400`, error 9router → `502`, tidak ditemukan → `404`, de
 | `GET` | `/api/router/models?refresh=true` | model & combo 9router (cache 60 detik) + model CLI resmi yang terpasang (`cli:claude:…`, `cli:codex`, `cli:gemini:…`, `cli:agy:…`) |
 | `GET` | `/api/router/cli?refresh=true` | CLI resmi yang bisa jadi mesin model: Claude Code, Codex, Gemini, Antigravity (terpasang, path, versi) |
 
+### AIT Knowledge Hub
+
+Hanya loopback. Awalan `/api/hub/{projectId}`. Mutasi web memerlukan `X-AIT-Hub-UI: 1`. Lihat [izin dan laporan](05-menu.md#ait-knowledge-hub).
+
+| Method | Path relatif | Hasil / body |
+|---|---|---|
+| GET, PUT, DELETE | `/` | Status, aktifkan atau ubah `{cursor, claude, files, notifications}` (boolean), nonaktifkan. Status berisi `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| GET | `/context?query=` | Teks konteks proyek untuk disalin. |
+| POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Status awal `Pending`. |
+| POST | `/reports/{id}/approve` atau `/reports/{id}/reject` | Tinjauan manusia. Hasil `Approved` atau `Rejected`. |
+| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Khusus konektor lokal `cursor` atau `claude` dengan `X-AIT-Desktop: 1`, tanpa Origin. Tidak menyediakan persetujuan. |
+
+SSE `hub.notice`: `projectId`, `projectName`, `kind` (`prompt`, `context`, `files`, `commit`, `report`, `warning`), `text`. Tidak membawa isi prompt.
+
 ### Penyiapan
 
 | Method | Path | Body / query |

@@ -29,6 +29,16 @@ public sealed partial class SetupService
             CliStep(clis),
             MemoryStep(storage)
         ];
+        if (databaseConnected && projectCount > 0 && await Safe(async () => (await hub.TargetsAsync(cancellationToken)).Count > 0, false))
+        {
+            steps = steps.Select(step => step.Id switch
+            {
+                "router" or "nodes" or "cli" => step with { Required = false },
+                "project" => step with { Required = true, Detail = Lang.T("Knowledge Hub aktif. Node, 9router dan CLI opsional untuk mode ini.",
+                    "Knowledge Hub is enabled. Nodes, 9router and the CLI are optional in this mode.") },
+                _ => step
+            }).ToArray();
+        }
         var required = steps.Count(s => s.Required);
         var done = steps.Count(s => s.Required && s.Done);
         return new SetupStatusDto(steps, required, done, done == required);

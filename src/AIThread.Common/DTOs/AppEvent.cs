@@ -24,6 +24,7 @@ public static class AppEventTypes
     public const string TaskOutput = "task.output";
     public const string MemoryChanged = "memory.changed";
     public const string MemoryExtracted = "memory.extracted";
+    public const string HubNotice = "hub.notice";
     public const string ProjectChanged = "project.changed";
     public const string NodeChanged = "node.changed";
     public const string NodeHealth = "node.health";

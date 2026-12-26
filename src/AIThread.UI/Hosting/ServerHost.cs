@@ -73,6 +73,7 @@ public sealed class ServerHost : IAsyncDisposable
                 context => !context.Request.Path.StartsWithSegments("/v1")
                            && !context.Request.Path.StartsWithSegments("/v1beta")
                            && !context.Request.Path.StartsWithSegments("/mcp")
+                           && !context.Request.Path.StartsWithSegments("/api/hub")
                            && !context.Request.Path.StartsWithSegments("/api/hooks"),
                 branch => branch.UseHttpsRedirection());
         }

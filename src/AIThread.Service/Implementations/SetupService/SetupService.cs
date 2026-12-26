@@ -20,6 +20,7 @@ public sealed partial class SetupService(
     ISettingService settingService,
     IShortMemoryStore shortMemoryStore,
     IMemoryStorageService memoryStorage,
+    IKnowledgeHub hub,
     IEnumerable<ICliIntegration> integrations,
     IActivityLogService activityLog,
     IOptions<AIThreadOptions> options,

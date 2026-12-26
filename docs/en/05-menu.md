@@ -10,6 +10,9 @@ show in the submenu. Links such as `/Setting#telegram` or `/Memory#bisnis` still
 between dark and light mode, and the language box switches between Bahasa Indonesia and English
 ([Display language](02-konfigurasi.md#display-language)).
 
+**Search dropdowns.** Open a dropdown and type an option or group name. Use ↑/↓ and Enter to select, or Esc to close
+without changing the selection. You can also start typing while the dropdown has focus.
+
 **Window buttons.** Every window, dialog, log panel and code block uses three macOS-style buttons at the left of the
 title bar (their symbols show when the cursor is over them):
 
@@ -60,6 +63,19 @@ menu and return focus to the **Menu** button.
 **Live log**: newest entries at the top. A level filter (*Info+* default, *All (debug)*, *Warning+*, *Error*) and a
 *Pause* button. The debug log holds planner tool calls and passthrough requests.
 
+## AIT Knowledge Hub
+
+Use a company desktop AI without routing prompts through AIT. In **Setup → AIT Knowledge Hub**, register or select a trusted project folder, review permissions and choose **Agree & enable Hub**. Manage it in **Project → Detail**. Once enabled, only the main database, short memory and a project are required for Hub setup. Orchestration still has separate requirements for nodes, 9router and CLI access.
+
+- **Cursor**: AIT adds a local MCP server, project rule and `beforeSubmitPrompt` hook. Reload the window and accept only permissions your company allows. The hook signals submission without forwarding the prompt and lets submission continue if AIT cannot be reached.
+- **Claude Desktop**: AIT registers a per-project local MCP server in the user configuration. Fully quit and reopen the app. Check the project name before granting access. AIT learns of activity on context requests, not on every message. Client and organization policies decide whether tools can run. Save options again after an installation, port or permission change.
+- **Web and Windows notifications**: while running, AIT watches source file names and local HEAD changes, resuming Git checks across restarts. The first file change notifies you when there was no earlier activity signal. Bursts are grouped for two minutes. Manual edits, checkouts and other tools can trigger file events too; they do not identify the author. Windows notifications need the AIT tray and Windows permission.
+- **Without MCP**: `.aithread/context/CONTEXT.md` contains excerpts of project memory, the wiki, code map and pending changes. Where permitted, have the AI read it and write a new `.aithread/inbox/<unique-name>.json` following `.aithread/context/report.schema.json`. AIT processes writes and checks again about every three minutes. Accepted JSON moves into the local review queue and the original file is removed; invalid files remain. If folder access is also blocked, preview and copy context, then paste JSON reports in the Hub card.
+
+Example: `{"module":"Orders","summary":"Restrict cancellation after approval","files":["Order.cs"],"tests":"UT-0042"}`. A report becomes project memory only after **Approve**. `business: true` proposes a new wiki page instead of overwriting an existing one. Use `changeId` for a matching set of pending files. Git evidence verifies file names in local changes or a commit reachable from HEAD, not the meaning of a business rule. Only comma-separated `UT-…` IDs with passing catalog results and matching input hashes can be verified. Other test text is self-reported. **Reject** does not update memory.
+
+Only authorize company-approved AI: the model provider may receive context. AIT does not read chat history or account sessions. Keep unencrypted local files out of commits. In Git projects, AIT adds local exclusions and blocks export if context files are not ignored. **Disable Hub** revokes access and monitoring and removes unchanged managed configuration and exports. Check any manually changed files. Local reports are kept under `%LOCALAPPDATA%\AIThread\knowledge-hub`.
+
 ## Setup
 
 Every first step on one page (`/Setup`), so there is no need to move between Setting, Node, Project and CLI. The status
@@ -67,6 +83,8 @@ of each step is computed from the current state of AIT (not stored), so this pag
 again* checks everything, and the page checks again by itself when you come back from another tab (e.g. the 9router
 dashboard). The first unfinished required step opens automatically; once it is done, that step folds and the next step
 opens.
+
+The table below covers full orchestration. For desktop AI without a CLI, see [AIT Knowledge Hub](#ait-knowledge-hub).
 
 | # | Step | Required | Done when | What can be done in place |
 |---|---|---|---|---|

@@ -1,0 +1,80 @@
+<link rel="stylesheet" href="~/css/knowledge-hub.css" asp-append-version="true" />
+<section class="card win mb-3" id="knowledgeHub" data-win-id="knowledge-hub" aria-labelledby="hubTitle">
+    <div class="card-header win-bar">
+        <win-controls disabled="close" />
+        <span class="win-title" id="hubTitle">AIT Knowledge Hub</span>
+        <span class="badge text-bg-secondary" id="hubState" role="status">@Lang.T("Memuat…", "Loading…")</span>
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="hubRefresh">@Lang.T("Muat ulang", "Refresh")</button>
+    </div>
+    <div class="card-body small">
+        <p class="mb-2">@Lang.T("Gunakan memory dan wiki bisnis project di Cursor atau Claude Desktop. Tidak perlu CLI, 9router, atau akun model tambahan untuk AIT.", "Use project memory and the business wiki in Cursor or Claude Desktop. No CLI, 9router or additional model account for AIT required.")</p>
+        @if (ViewData["ProjectId"] is null)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <label class="fw-semibold" for="hubProject">Project</label>
+                <select class="form-select form-select-sm" id="hubProject" disabled></select>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="hubBrowse">@Lang.T("Daftarkan folder…", "Register folder…")</button>
+            </div>
+        }
+        <div id="hubError" class="text-danger mb-2" role="alert" hidden></div>
+        <div id="hubWarnings" class="text-warning-emphasis mb-2" role="status" hidden></div>
+        <fieldset id="hubControls" disabled hidden>
+            <legend class="fs-6 mb-1">@Lang.T("Izin untuk project ini", "Permissions for this project")</legend>
+            <div class="d-flex flex-wrap gap-2 column-gap-4 mb-2">
+                <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubCursor" />Cursor</label>
+                <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubClaude" />Claude Desktop</label>
+                <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubFiles" />@Lang.T("File konteks dan kotak masuk", "Context files and inbox")</label>
+                <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubNotifications" />@Lang.T("Notifikasi web dan Windows", "Web and Windows notifications")</label>
+            </div>
+            <div class="hub-consent mb-2" id="hubConsent">
+                <p class="mb-1">@Lang.T("Dengan mengaktifkan Hub, Anda mengizinkan AIT memantau perubahan file dan Git project ini, mengubah konfigurasi MCP klien pilihan, serta menulis aturan dan hook project untuk Cursor bila dipilih. Opsi file menulis konteks lokal tanpa enkripsi dan membaca laporan JSON dari kotak masuk. Jangan commit file tersebut.", "Enabling the Hub allows AIT to watch file and Git changes in this project, edit the selected clients’ MCP settings, and write project rules and hooks for Cursor if selected. The files option writes unencrypted local context and reads JSON reports from the inbox. Do not commit these files.")</p>
+                <strong>@Lang.T("Bagikan konteks hanya dengan AI yang disetujui organisasi Anda.", "Share context only with AI approved by your organization.")</strong>
+                @Lang.T("Model klien dapat menerima konteks project. Untuk mode manual saja, kosongkan semua pilihan. Mulai ulang klien setelah mengubah pengaturan.", "Client models can receive project context. Clear all options for manual use only. Restart clients after changing settings.")
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button class="btn btn-primary btn-sm" type="button" id="hubSave" aria-describedby="hubConsent"></button>
+                <button class="btn btn-outline-danger btn-sm" type="button" id="hubDisable" hidden>@Lang.T("Nonaktifkan Hub", "Disable Hub")</button>
+                <span class="text-secondary" id="hubActivity"></span>
+            </div>
+            <p class="mt-2 mb-0 text-secondary">@Lang.T("AIT tidak membaca kredensial atau riwayat chat. Aktivitas prompt hanya bisa diperkirakan dari hook atau panggilan MCP, bukan dari setiap pesan desktop.", "AIT does not read credentials or chat history. Prompt activity can only be inferred from hooks or MCP calls, not detected for every desktop message.")</p>
+            <div id="hubWorkspace" hidden>
+                <p id="hubFileHelp" class="mt-2 mb-0" hidden>
+                    @Lang.T("Tanpa MCP, minta AI membuka", "Without MCP, ask the AI to open") <code>.aithread/context/CONTEXT.md</code>
+                    @Lang.T("lalu menulis laporan sesuai", "and write a report following") <code>.aithread/context/report.schema.json</code>
+                    @Lang.T("ke", "to") <code>.aithread/inbox/*.json</code>.
+                </p>
+                <div class="row g-3 mt-0">
+                    <div class="col-lg-4">
+                        <h3 class="fs-6">@Lang.T("Perubahan menunggu laporan", "Changes awaiting reports") <span id="hubChangeCount" class="badge text-bg-secondary"></span></h3>
+                        <div id="hubChanges" class="hub-list"></div>
+                    </div>
+                    <div class="col-lg-8">
+                        <h3 class="fs-6">@Lang.T("Laporan untuk ditinjau", "Reports to review") <span id="hubReportCount" class="badge text-bg-secondary"></span></h3>
+                        <p class="text-secondary mb-2">@Lang.T("Tinjau isi sebelum menyetujui penyimpanan ke memory atau wiki bisnis. Bukti perubahan file tidak membuktikan kebenaran ringkasan atau hasil test.", "Review the contents before approving a write to memory or the business wiki. File change evidence does not prove the summary or test results are accurate.")</p>
+                        <div id="hubReports" class="hub-list"></div>
+                    </div>
+                </div>
+                <details class="mt-3" id="hubManual">
+                    <summary class="fw-semibold">@Lang.T("Tanpa integrasi: salin konteks atau tempel laporan JSON", "Without integration: copy context or paste a JSON report")</summary>
+                    <div class="row g-3 mt-0">
+                        <div class="col-md-6">
+                            <label for="hubQuery" class="form-label">@Lang.T("Fokus konteks (opsional)", "Context focus (optional)")</label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input id="hubQuery" class="form-control" autocomplete="off" />
+                                <button class="btn btn-outline-primary" type="button" id="hubLoadContext">@Lang.T("Lihat konteks", "Preview context")</button>
+                            </div>
+                            <textarea class="form-control form-control-sm mono mb-2" aria-label="@Lang.T("Konteks project", "Project context")" id="hubContext" rows="6" readonly spellcheck="false"></textarea>
+                            <button class="btn btn-outline-primary btn-sm" type="button" id="hubCopy" disabled>@Lang.T("Salin konteks", "Copy context")</button>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="hubReport" class="form-label">@Lang.T("Tempel satu laporan JSON tanpa secret", "Paste one JSON report without secrets")</label>
+                            <textarea class="form-control form-control-sm mono mb-2" id="hubReport" rows="8" spellcheck="false" autocomplete="off" placeholder='@Lang.T("{\"module\":\"Billing\",\"summary\":\"Perbarui perhitungan pajak\",\"files\":[\"Tax.cs\"],\"tests\":\"Belum dijalankan\",\"business\":false}", "{\"module\":\"Billing\",\"summary\":\"Update tax calculation\",\"files\":[\"Tax.cs\"],\"tests\":\"Not run\",\"business\":false}")'></textarea>
+                            <button class="btn btn-primary btn-sm" type="button" id="hubSubmit">@Lang.T("Kirim untuk ditinjau", "Submit for review")</button>
+                            <div class="form-text"><code>business: true</code> = @Lang.T("wiki bisnis; selain itu memory. Sertakan changeId untuk menautkan perubahan.", "business wiki; otherwise memory. Include changeId to link a change.")</div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </fieldset>
+    </div>
+</section>

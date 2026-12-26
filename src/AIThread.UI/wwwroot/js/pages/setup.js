@@ -20,6 +20,8 @@
 
   let status = null;
   let firstRender = true;
+  let statusRequest = 0;
+  let projectRequest = 0;
 
   // This browser has seen the Setup page: site.js no longer sends a fresh instance here from the dashboard.
   try {
@@ -40,7 +42,7 @@
     el('setupSummary').textContent = isComplete
       ? (isEn ? `All ${requiredCount} required steps done.` : `Semua ${requiredCount} langkah wajib selesai.`)
       : (isEn ? `${requiredDone} of ${requiredCount} required steps done.` : `${requiredDone} dari ${requiredCount} langkah wajib selesai.`);
-    el('setupChecked').textContent = `diperiksa ${fmt.time(new Date())}`;
+    el('setupChecked').textContent = `${t('Diperiksa', 'Checked')} ${fmt.time(new Date())}`;
     const percent = requiredCount ? Math.round(requiredDone * 100 / requiredCount) : 0;
     el('setupBar').style.width = `${percent}%`;
     el('setupBar').classList.toggle('bg-success', isComplete);
@@ -69,17 +71,23 @@
       justDone.forEach(s => el(`step-${s.id}`)?.removeAttribute('open'));
       if (next) el(`step-${next.id}`)?.setAttribute('open', '');
     }
+    const desktop = steps.some(s => s.id === 'router' && !s.required);
+    el('setupHubDone').hidden = !desktop;
+    el('setupCliDone').hidden = desktop;
     el('setupDone').classList.toggle('d-none', !isComplete);
   }
 
   async function loadStatus(refresh = false) {
+    const request = ++statusRequest;
     try {
+      const result = await api.get(`/api/setup/status${refresh ? '?refresh=true' : ''}`);
+      if (request !== statusRequest) return;
       const previous = status;
-      status = await api.get(`/api/setup/status${refresh ? '?refresh=true' : ''}`);
+      status = result;
       renderStatus(previous);
       window.AIThread.renderSetupStatus?.(status);
     } catch (error) {
-      el('setupSummary').textContent = error.message;
+      if (request === statusRequest) el('setupSummary').textContent = error.message;
     }
   }
 
@@ -297,13 +305,18 @@
   // --- Project ---
 
   async function loadProjects() {
+    const request = ++projectRequest;
     try {
       const list = await api.get('/api/projects');
+      if (request !== projectRequest) return;
+      window.AIThread.knowledgeHub.setProjects(list);
       const shown = list.slice(0, 12);
       el('setupProjects').innerHTML = list.length
         ? `<div class="d-flex flex-wrap gap-1">${shown.map(p => `<a class="badge text-bg-secondary text-decoration-none" href="/Project/Detail/${p.id}" title="${escapeHtml(p.rootPath)}">${escapeHtml(p.name)}</a>`).join('')}${list.length > shown.length ? `<span class="text-secondary ms-1">+${list.length - shown.length} lainnya</span>` : ''}</div>`
         : t('<span class="text-secondary">Belum ada project terdaftar.</span>', '<span class="text-secondary">No project registered yet.</span>');
     } catch (error) {
+      if (request !== projectRequest) return;
+      window.AIThread.knowledgeHub.projectsFailed(error.message);
       el('setupProjects').innerHTML = `<span class="text-danger">${escapeHtml(error.message)}</span>`;
     }
   }
@@ -323,8 +336,14 @@
     }
   });
 
-  el('btnSetupBrowse').addEventListener('click', () =>
-    window.AIThread.projectBrowser.open({ startPath: el('setupProjectPath').value.trim(), onRegistered: projectsChanged }));
+  const browse = () => window.AIThread.projectBrowser.open({ startPath: el('setupProjectPath').value.trim(), onRegistered: projectsChanged });
+  el('btnSetupBrowse').addEventListener('click', browse);
+  el('hubBrowse').addEventListener('click', () => {
+    document.querySelector('#knowledgeHub.win-maximized .win-max')?.click();
+    browse();
+  });
+  document.addEventListener('aithread:hub-changed', () => loadStatus());
+  document.addEventListener('aithread:hub-reload-projects', loadProjects);
 
   // --- CLI ---
 

@@ -10,6 +10,7 @@ public sealed partial class ProjectService
     private async Task OnKeyChangedAsync(Project project, string previous, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(previous) || previous == project.ProjectKey) return;
+        await hub.DisableAsync(project.Id, cancellationToken);
 
         var moved = await memoryKeys.RekeyAsync(previous, project.ProjectKey, project.Name, cancellationToken);
         activityLog.Info("project",

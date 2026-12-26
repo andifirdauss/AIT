@@ -10,6 +10,9 @@ Link `/Setting#telegram`, `/Memory#bisnis`, dsb. tetap membuka bagiannya. Pill d
 antara mode gelap dan terang, dan kotak bahasa beralih antara Bahasa Indonesia dan English
 ([Bahasa tampilan](02-konfigurasi.md#bahasa-tampilan)).
 
+**Cari di daftar pilihan.** Buka dropdown lalu ketik nama pilihan atau kelompoknya. Gunakan ↑/↓ dan Enter untuk
+memilih, atau Esc untuk menutup tanpa mengubah pilihan. Saat dropdown mendapat fokus, langsung mengetik juga membuka pencarian.
+
 **Tombol jendela.** Semua jendela, dialog, panel log, dan blok kode memakai tiga tombol gaya macOS di kiri title
 bar (simbolnya muncul saat kursor di atasnya):
 
@@ -59,12 +62,27 @@ untuk menutup menu dan mengembalikan fokus ke tombol **Menu**.
 **Log langsung**: log terbaru di atas. Filter level (*Info+* default, *Semua (debug)*, *Warning+*, *Error*) dan
 tombol *Jeda*. Log debug berisi panggilan tool planner dan request passthrough.
 
+## AIT Knowledge Hub
+
+Gunakan AI desktop kantor tanpa mengarahkan prompt ke AIT. Buka **Penyiapan → AIT Knowledge Hub**, daftarkan atau pilih folder proyek tepercaya, periksa izin, lalu klik **Setuju & aktifkan Hub**. Kelola lagi di **Proyek → Detail**. Saat ada proyek aktif, database utama, short memory dan proyek cukup untuk penyiapan Hub; 9router, node dan CLI tetap diperlukan sesuai mode orkestrasi, bukan untuk Hub.
+
+- **Cursor**: AIT menambahkan konektor MCP lokal, aturan proyek dan hook `beforeSubmitPrompt`. Muat ulang jendela dan setujui izin yang diperbolehkan kantor. Hook memberi tahu AIT ketika prompt akan dikirim, tanpa meneruskan teks, dan tidak memblokir pengiriman jika AIT gagal dihubungi.
+- **Claude Desktop**: AIT menambahkan konektor MCP lokal per proyek pada konfigurasi pengguna. Keluar sepenuhnya dan buka lagi aplikasinya. Periksa nama proyek sebelum memberi izin. AIT baru mengetahui aktivitas saat klien meminta konteks, bukan setiap kali Anda mengetik. Klien dan kebijakan organisasi menentukan apakah alat boleh dipanggil. Jika instalasi, port atau izin berubah, simpan pilihan lagi.
+- **Notifikasi web dan Windows**: AIT yang sedang berjalan memantau nama file sumber dan perubahan HEAD lokal, termasuk setelah restart. Perubahan file pertama memicu pemberitahuan bila belum ada sinyal aktivitas; notifikasi beruntun digabung selama dua menit. Edit manual, checkout dan tool lain juga dapat memicu deteksi; ini bukan bukti siapa yang mengedit. Notifikasi Windows memerlukan AIT di tray dan izin notifikasi Windows.
+- **Tanpa MCP**: file konteks lokal `.aithread/context/CONTEXT.md` berisi cuplikan memori, wiki, peta kode dan perubahan tertunda. Bila diizinkan, arahkan AI untuk membaca file ini dan menulis laporan baru `.aithread/inbox/<nama-unik>.json` sesuai `.aithread/context/report.schema.json`. AIT memproses inbox saat ada perubahan dan berkala sekitar tiga menit. JSON yang diterima masuk antrean lokal dan file asal dihapus; file bermasalah dipertahankan. Jika akses folder juga dilarang, gunakan pratinjau dan salin konteks lalu tempel laporan JSON di kartu Hub.
+
+Contoh laporan: `{"module":"Orders","summary":"Batasi pembatalan setelah persetujuan","files":["Order.cs"],"tests":"UT-0042"}`. Laporan hanya menjadi memori proyek setelah Anda memilih **Setujui**. `business: true` mengusulkan halaman wiki baru, bukan menimpa halaman lama. `changeId` menautkan daftar file yang sama dari antrean. Bukti Git memeriksa nama file pada perubahan lokal atau commit yang terjangkau dari HEAD, bukan kebenaran aturan bisnis. Hanya daftar nomor `UT-…` dipisahkan koma dengan hasil lulus dan hash input cocok di katalog yang dapat diverifikasi. Teks tes lainnya hanya laporan. **Tolak** tidak mengubah memori.
+
+Hanya izinkan AI yang disetujui organisasi: konteks dapat diteruskan ke penyedia model. AIT tidak membaca riwayat chat atau sesi login. Berkas lokal tidak terenkripsi; jangan commit. Pada repo Git, AIT menambahkan pengecualian lokal dan menahan ekspor bila berkas konteks tidak diabaikan Git. **Nonaktifkan Hub** menghentikan akses dan pemantauan, serta melepas konfigurasi dan ekspor yang masih dikelola AIT. Periksa file yang sudah diedit sendiri. Laporan lokal tersimpan di `%LOCALAPPDATA%\AIThread\knowledge-hub`.
+
 ## Penyiapan
 
 Semua langkah awal di satu halaman (`/Setup`), jadi tidak perlu berpindah antara Pengaturan, Node, Project, dan CLI. Status
 tiap langkah dihitung dari kondisi AIT saat itu (bukan disimpan), sehingga halaman ini juga dipakai untuk memeriksa ulang:
 *Cek ulang* memeriksa semuanya, dan halaman memeriksa lagi sendiri saat Anda kembali dari tab lain (mis. dashboard 9router).
 Langkah wajib pertama yang belum selesai terbuka otomatis; begitu selesai, langkah itu dilipat dan langkah berikutnya dibuka.
+
+Tabel berikut untuk orkestrasi penuh. Untuk AI desktop tanpa CLI, gunakan [AIT Knowledge Hub](#ait-knowledge-hub).
 
 | # | Langkah | Wajib | Selesai bila | Yang bisa dikerjakan di tempat |
 |---|---|---|---|---|

@@ -821,6 +821,49 @@ body {
 .role-WikiWriter { border-left-color: #5fbf9a; }
 .role-SkillOrchestrator { border-left-color: #d68ad0; }
 
+/* One floating search panel shared by all single-choice selects. */
+.select-search.dropdown-menu.show {
+  position: fixed;
+  inset: auto;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: .5rem;
+  gap: .375rem;
+  overflow: hidden;
+  font-size: .875rem;
+}
+
+.select-search input { flex: none; }
+.select-search [role="listbox"] { overflow-y: auto; overscroll-behavior: contain; }
+.select-search .dropdown-header, .select-search .dropdown-item {
+  padding: .45rem .625rem;
+  overflow-wrap: anywhere;
+}
+.select-search .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  border-radius: var(--bs-border-radius-sm);
+  cursor: pointer;
+}
+.select-search .dropdown-item[aria-selected="true"]::after {
+  content: '';
+  flex: none;
+  width: .4rem;
+  height: .7rem;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.select-search .dropdown-item[aria-disabled] {
+  color: var(--bs-dropdown-link-disabled-color);
+  background: none;
+  cursor: not-allowed;
+}
+
 .model-combo {
   position: relative;
 }

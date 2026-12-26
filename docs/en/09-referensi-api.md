@@ -75,6 +75,20 @@ Validation error → `400`, 9router error → `502`, not found → `404`, with `
 | `GET` | `/api/router/models?refresh=true` | 9router models & combos (60-second cache) + models of the installed official CLIs (`cli:claude:…`, `cli:codex`, `cli:gemini:…`, `cli:agy:…`) |
 | `GET` | `/api/router/cli?refresh=true` | official CLIs usable as a model engine: Claude Code, Codex, Gemini, Antigravity (installed, path, version) |
 
+### AIT Knowledge Hub
+
+Loopback only. Prefix `/api/hub/{projectId}`. Web writes require `X-AIT-Hub-UI: 1`. See [permissions and reports](05-menu.md#ait-knowledge-hub).
+
+| Method | Relative path | Result / body |
+|---|---|---|
+| GET, PUT, DELETE | `/` | Status, enable or update `{cursor, claude, files, notifications}` (boolean), disable. Status includes `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| GET | `/context?query=` | Project context text to copy. |
+| POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Initial status `Pending`. |
+| POST | `/reports/{id}/approve` or `/reports/{id}/reject` | Human review. Result `Approved` or `Rejected`. |
+| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Local `cursor` or `claude` connector only, with `X-AIT-Desktop: 1`, no Origin. Cannot approve. |
+
+SSE `hub.notice`: `projectId`, `projectName`, `kind` (`prompt`, `context`, `files`, `commit`, `report`, `warning`), `text`. No prompt content.
+
 ### Setup
 
 | Method | Path | Body / query |
