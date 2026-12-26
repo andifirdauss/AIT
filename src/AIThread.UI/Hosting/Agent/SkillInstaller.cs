@@ -137,9 +137,9 @@ public sealed class SkillInstaller(string home, string aitHome)
         var root = ReadConfig(path);
         if (root["hooks"] is not JsonObject hooks) return;
 
-        RemoveOwn(hooks);
+        if (!RemoveOwn(hooks)) return;
         if (hooks.Count == 0) root.Remove("hooks");
-        WriteConfig(path, root);
+        Write(path, JsonConfigFile.Write(root));
     }
 
     private static JsonObject ReadConfig(string path) =>
@@ -163,15 +163,21 @@ public sealed class SkillInstaller(string home, string aitHome)
     }
 
     // Every group whose command runs AIT's gate, wherever it was installed from; the developer's own hooks stay.
-    private static void RemoveOwn(JsonObject hooks)
+    private static bool RemoveOwn(JsonObject hooks)
     {
+        var removed = false;
         foreach (var name in hooks.Select(pair => pair.Key).ToList())
         {
-            if (hooks[name] is not JsonArray groups) continue;
+            if (hooks[name] is not JsonArray { Count: > 0 } groups) continue;
             for (var i = groups.Count - 1; i >= 0; i--)
-                if (IsOwn(groups[i])) groups.RemoveAt(i);
+            {
+                if (!IsOwn(groups[i])) continue;
+                groups.RemoveAt(i);
+                removed = true;
+            }
             if (groups.Count == 0) hooks.Remove(name);
         }
+        return removed;
     }
 
     private static bool IsOwn(JsonNode? group) =>

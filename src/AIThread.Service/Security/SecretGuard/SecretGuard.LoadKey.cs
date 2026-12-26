@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using AIThread.Common.IO;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +14,7 @@ public sealed partial class SecretGuard
     private byte[] LoadKey()
     {
         var path = string.IsNullOrWhiteSpace(options.Value.SecretKeyPath)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "secret-mask.key")
+            ? Path.Combine(AppStorage.Root, "secret-mask.key")
             : options.Value.SecretKeyPath;
         var protector = dataProtection.CreateProtector(KeyPurpose);
 

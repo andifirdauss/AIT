@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using AIThread.Common.IO;
 using AIThread.Common.Options;
 using Garnet;
 using Microsoft.Extensions.Hosting;
@@ -47,8 +48,7 @@ public sealed class EmbeddedRedisServer(
         }
 
         var dataDirectory = string.IsNullOrWhiteSpace(options.DataDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "AIThread", "garnet", _port.ToString(CultureInfo.InvariantCulture))
+            ? Path.Combine(AppStorage.Root, "garnet", _port.ToString(CultureInfo.InvariantCulture))
             : options.DataDirectory;
 
         try

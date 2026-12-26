@@ -1,3 +1,5 @@
+using AIThread.Common.IO;
+
 namespace AIThread.UI.Hosting;
 
 // Per-user folders shared by the exe and scripts/aithread.ps1, so both see the same logs and settings.
@@ -6,8 +8,7 @@ public static class AppPaths
     public const int DefaultPort = 5225;
     public const int KeepLogRuns = 10;
 
-    public static string HomeDir { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread");
+    public static string HomeDir => AppStorage.Root;
 
     public static string LogDir { get; } = Path.Combine(HomeDir, "logs");
 

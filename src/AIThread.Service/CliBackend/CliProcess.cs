@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIThread.Common.DTOs;
+using AIThread.Common.IO;
 using AIThread.Common.Localization;
 using AIThread.Service.Models;
 using Microsoft.Extensions.Logging;
@@ -35,7 +36,7 @@ public static class CliProcess
     // A fresh, empty folder per call: nothing of the project (no CLAUDE.md, AGENTS.md, GEMINI.md, settings) for the
     // CLI to read.
     public static readonly string WorkRoot =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "cli-work");
+        Path.Combine(AppStorage.Root, "cli-work");
 
     public static string NewWorkFolder()
     {

@@ -1,3 +1,4 @@
+using AIThread.Common.IO;
 using AIThread.Common.Options;
 using AIThread.Data.Context;
 using AIThread.Service.Interfaces;
@@ -20,7 +21,7 @@ public sealed partial class DatabaseBackupStore(
 
     private string Folder => Path.Combine(
         string.IsNullOrWhiteSpace(options.Value.Databases.Directory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread")
+            ? AppStorage.Root
             : options.Value.Databases.Directory,
         "db-backups");
 }

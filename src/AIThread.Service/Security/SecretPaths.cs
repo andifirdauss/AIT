@@ -1,3 +1,5 @@
+using AIThread.Common.IO;
+
 namespace AIThread.Service.Security;
 
 // Files whose whole content is a credential: private keys and certificates, key stores, SSH keys, token files of
@@ -36,7 +38,8 @@ public static class SecretPaths
             Path.Combine(roaming, "9router"), Path.Combine(roaming, "gcloud"), Path.Combine(roaming, "Microsoft", "UserSecrets"),
             Path.Combine(roaming, "Microsoft", "Protect"), Path.Combine(roaming, "Microsoft", "Credentials"),
             Path.Combine(roaming, "Microsoft", "Crypto"), Path.Combine(roaming, "Microsoft", "SystemCertificates"),
-            Path.Combine(local, "Microsoft", "Credentials"), Path.Combine(local, "AIThread"), Path.Combine(local, "ASP.NET", "DataProtection-Keys")
+            Path.Combine(local, "Microsoft", "Credentials"), AppStorage.Root, Path.Combine(local, "ASP.NET", "DataProtection-Keys"),
+            Path.Combine(home, "AIThread.mdf"), Path.Combine(home, "AIThread_log.ldf")
         ];
         return relative.Where(p => p.Length > 3).Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).ToArray();
     });

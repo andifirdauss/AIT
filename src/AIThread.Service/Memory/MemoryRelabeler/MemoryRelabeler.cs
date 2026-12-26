@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AIThread.Common.Enums;
+using AIThread.Common.IO;
 using AIThread.Data.Cache;
 using AIThread.Data.Context;
 using AIThread.Data.Memory;
@@ -61,7 +62,7 @@ public sealed partial class MemoryRelabeler(
     private readonly HashSet<string> _scannedKeys = new(StringComparer.Ordinal);
 
     public static string BackupDirectory { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "backup");
+        Path.Combine(AppStorage.Root, "backup");
 
     private sealed record RegisteredProject(Guid Id, string Key, string Name);
 

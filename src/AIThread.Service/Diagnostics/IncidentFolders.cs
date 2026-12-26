@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AIThread.Common.IO;
 
 namespace AIThread.Service.Diagnostics;
 
@@ -15,7 +16,7 @@ public static class IncidentFolders
     // %LOCALAPPDATA%\AIThread\<name>, or the configured folder.
     public static string Resolve(string? configured, string name) =>
         string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", name)
+            ? Path.Combine(AppStorage.Root, name)
             : Path.GetFullPath(configured);
 
     // Newest first; a folder whose incident.json cannot be read is skipped.

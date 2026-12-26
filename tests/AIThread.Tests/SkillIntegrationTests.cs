@@ -181,6 +181,29 @@ public class SkillIntegrationTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Uninstall_does_not_leave_a_backup_of_a_config_with_or_without_an_AIT_hook(bool installed)
+    {
+        using var workspace = new TempWorkspace();
+        var installer = new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread"));
+        var config = Path.Combine(workspace.Root, ".gemini", "settings.json");
+        const string unrelated = "{ \"hooks\": { \"BeforeAgent\": [] }, \"model\": \"my-model\" }";
+        if (installed) installer.Install("gemini");
+        else
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+            File.WriteAllText(config, unrelated);
+        }
+
+        installer.Uninstall("gemini");
+
+        Assert.False(File.Exists(config + ".aithread-backup"));
+        if (installed) Assert.Null(JsonNode.Parse(File.ReadAllText(config))!["hooks"]);
+        else Assert.Equal(unrelated, File.ReadAllText(config));
+    }
+
+    [Theory]
     [InlineData("opencode", ".config/opencode/plugins/aithread.js")]
     [InlineData("omp", ".omp/agent/hooks/pre/aithread.ts")]
     public void In_process_clis_get_a_plugin_file_that_names_the_gate(string cli, string plugin)

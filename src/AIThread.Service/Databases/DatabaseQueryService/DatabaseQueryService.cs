@@ -1,3 +1,4 @@
+using AIThread.Common.IO;
 using AIThread.Common.Options;
 using AIThread.Service.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,7 @@ public sealed partial class DatabaseQueryService(IOptions<AIThreadOptions> optio
 
     // %LOCALAPPDATA%\AIThread unless ProjectDatabaseOptions.Directory says otherwise.
     private string Root => string.IsNullOrWhiteSpace(Limits.Directory)
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread")
+        ? AppStorage.Root
         : Limits.Directory;
 
     // Comparison files of dry tests, restores and rehearsals; each is deleted when its operation ends.

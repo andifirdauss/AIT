@@ -1,8 +1,10 @@
+using AIThread.Common.IO;
 using AIThread.Common.Options;
 using AIThread.Data.Cache;
 using AIThread.Data.Context;
 using AIThread.Data.Memory;
 using AIThread.Data.Messaging;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -65,10 +67,20 @@ public static class DependencyInjection
     {
         var factory = services.GetRequiredService<IDbContextFactory<AIThreadDbContext>>();
         await using var db = await factory.CreateDbContextAsync(cancellationToken);
-        var creator = db.GetService<IRelationalDatabaseCreator>();
-        if (!await creator.ExistsAsync(cancellationToken)) await creator.CreateAsync(cancellationToken);
+        var connection = new SqlConnectionStringBuilder(db.Database.GetDbConnection().ConnectionString);
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("AIThread.Data");
+        if (LocalDbFiles.IsManaged(connection))
+        {
+            await LocalDbFiles.EnsureReadyAsync(connection, Path.Combine(AppStorage.Root, "sql"),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), logger, cancellationToken);
+        }
+        else
+        {
+            var creator = db.GetService<IRelationalDatabaseCreator>();
+            if (!await creator.ExistsAsync(cancellationToken)) await creator.CreateAsync(cancellationToken);
+        }
         await services.GetRequiredService<DatabaseInstance>().AcquireAsync(cancellationToken);
         await db.Database.MigrateAsync(cancellationToken);
-        services.GetRequiredService<ILoggerFactory>().CreateLogger("AIThread.Data").LogInformation("Database is up to date.");
+        logger.LogInformation("Database is up to date.");
     }
 }

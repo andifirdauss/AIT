@@ -65,7 +65,9 @@ itu footer tampil tanpa kuota.
 
 ## 3. Database
 
-Tidak perlu membuat database manual — migrasi EF Core diterapkan otomatis saat aplikasi start.
+Tidak perlu membuat database manual — migrasi EF Core diterapkan otomatis saat aplikasi start. Dengan LocalDB bawaan,
+AIT menyimpan `AIThread.mdf` dan `AIThread_log.ldf` di `%LOCALAPPDATA%\AIThread\sql`. Instalasi lama yang masih memakai
+akar profil pengguna dipindahkan otomatis saat AIT pertama kali dijalankan setelah update.
 
 Untuk memakai SQL Server selain LocalDB, ubah `ConnectionStrings:Default` di
 `src/AIThread.UI/appsettings.json`, contoh:
@@ -73,6 +75,36 @@ Untuk memakai SQL Server selain LocalDB, ubah `ConnectionStrings:Default` di
 ```json
 "Default": "Server=localhost;Database=AIT;User Id=aithread;Password=...;TrustServerCertificate=True"
 ```
+
+### Folder data pengguna
+
+| Di bawah `%LOCALAPPDATA%\AIThread` | Isi |
+|---|---|
+| `sql\` | File data dan log database LocalDB bawaan |
+| `garnet\`, `memory-replicas\`, `memory.db` | Short memory, replika offline, dan SQLite jika dipilih |
+| `logs\`, `diagnostics\` | Log proses dan insiden |
+| `backup\`, `db-backups\`, `db-work\`, `db-rehearsal\` | Cadangan, perbandingan, dan latihan database |
+| `skills\`, `repo-memory\`, `agent\` | Skill offline, status pemindaian repo, dan gate integrasi |
+| `tester-browser\`, `node\`, `cli-work\`, `temp\` | Profil browser pengujian, Node.js, direktori kerja CLI, dan berkas sementara untuk ekspor/unduhan/laporan tes |
+| `app\`, `build\`, `*.json`, `secret-mask.key` | Instalasi via skrip, build, pengaturan, dan kunci penyamaran AIT |
+
+Lokasi yang dipilih pengguna tidak ditimpa. Konfigurasi/skill/hook beserta cadangan integrasi tetap di lokasi CLI;
+`.aithread/testing/` tetap di proyek. File sistem LocalDB, cache pihak ketiga, dan key ring ASP.NET Core tetap dikelola
+komponennya. Jangan hapus key ring: kredensial dan cadangan terenkripsi lama membutuhkannya.
+
+### Pemindahan otomatis saat update
+
+Tutup AIT versi lama, termasuk tray atau Visual Studio, lalu jalankan versi baru. Pemindahan hanya berlaku untuk
+katalog bawaan `AIThread` di `(localdb)\MSSQLLocalDB` yang masih memakai pasangan file standar di akar profil
+pengguna. Nama database dan connection string tetap sama. SQL Server eksternal dan lokasi database khusus tidak disentuh.
+
+AIT menyalin kedua file saat database offline. File lama baru dihapus setelah LocalDB berhasil membuka pasangan file
+baru. Selama pemindahan, disk tujuan harus punya ruang untuk salinan kedua file. Jika database sedang dipakai atau nama
+tujuan sudah terisi, AIT melewati pemindahan tanpa memutus koneksi atau menimpa file. Tutup koneksi lain atau periksa
+file tujuan, lalu mulai ulang AIT untuk mencoba lagi.
+
+Jika startup terhenti saat pemindahan, jangan hapus file lama atau folder `sql\.relocation`. AIT melanjutkan saat
+berikutnya dijalankan. Jika startup masih gagal, periksa log dan atasi penyebabnya sebelum mencoba lagi.
 
 ## 4. Menjalankan AIT
 

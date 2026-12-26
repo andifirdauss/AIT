@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using AIThread.Common.Enums;
+using AIThread.Common.IO;
 using Microsoft.Data.SqlClient;
 using StackExchange.Redis;
 
@@ -15,8 +16,7 @@ public sealed class MemoryReplicaPaths(string root)
     internal static MemoryReplicaPaths ForMainDatabase(string connectionString)
     {
         var main = new SqlConnectionStringBuilder(connectionString) { Password = string.Empty };
-        return new MemoryReplicaPaths(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "AIThread", "memory-replicas", Key(main.ConnectionString)));
+        return new MemoryReplicaPaths(Path.Combine(AppStorage.Root, "memory-replicas", Key(main.ConnectionString)));
     }
 
     public MemoryStoreConnection Local(string level, MemoryStoreConnection connection, string? defaultRedis = null)

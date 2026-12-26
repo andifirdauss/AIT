@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AIThread.Common.IO;
 using AIThread.Common.Options;
 using AIThread.Data.Messaging;
 using AIThread.Service.Interfaces;
@@ -28,6 +29,5 @@ public sealed partial class NineRouterLauncher(
 
     private NineRouterLaunchOptions Settings => options.Value.NineRouter;
 
-    public static string LogPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "logs", "9router.log");
+    public static string LogPath { get; } = Path.Combine(AppStorage.Root, "logs", "9router.log");
 }

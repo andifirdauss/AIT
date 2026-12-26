@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AIThread.Common.Enums;
+using AIThread.Common.IO;
 using AIThread.Common.Localization;
 using AIThread.Data.Context;
 using AIThread.Data.Memory;
@@ -14,8 +15,7 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null) : IRepoMemoryService
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);
-    private readonly string _stateDirectory = stateDirectory ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "repo-memory");
+    private readonly string _stateDirectory = stateDirectory ?? Path.Combine(AppStorage.Root, "repo-memory");
     private readonly ConcurrentDictionary<Guid, ScanSlot> _slots = new();
 
     private sealed class ScanSlot

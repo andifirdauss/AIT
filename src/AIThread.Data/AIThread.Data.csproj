@@ -3,6 +3,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AIThread.Common\AIThread.Common.csproj" />
+    <InternalsVisibleTo Include="AIThread.Tests" />
   </ItemGroup>
 
   <ItemGroup>

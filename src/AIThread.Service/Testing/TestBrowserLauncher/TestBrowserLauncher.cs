@@ -1,3 +1,4 @@
+using AIThread.Common.IO;
 using AIThread.Service.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -31,8 +32,8 @@ public sealed partial class TestBrowserLauncher(IHttpClientFactory httpClientFac
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public static string ProfileRoot =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "tester-browser");
+        Path.Combine(AppStorage.Root, "tester-browser");
 
     private static string DownloadedNode =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "node", $"v{NodeVersion}", "node.exe");
+        Path.Combine(AppStorage.Root, "node", $"v{NodeVersion}", "node.exe");
 }

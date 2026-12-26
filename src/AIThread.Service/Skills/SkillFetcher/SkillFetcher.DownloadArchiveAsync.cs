@@ -1,3 +1,4 @@
+using AIThread.Common.IO;
 using AIThread.Common.Localization;
 
 namespace AIThread.Service.Skills;
@@ -13,7 +14,7 @@ public sealed partial class SkillFetcher
             throw new InvalidDataException(Lang.T("Arsip repository lebih dari 200 MB.", "The repository archive is larger than 200 MB."));
 
         // ZipArchive needs a seekable stream; the archive goes to a temp file first.
-        var temp = Path.Combine(Path.GetTempPath(), $"aithread-skill-{Guid.NewGuid():N}.zip");
+        var temp = Path.Combine(AppStorage.CreateTempFolder("skills"), $"{Guid.NewGuid():N}.zip");
         try
         {
             await using (var file = File.Create(temp))

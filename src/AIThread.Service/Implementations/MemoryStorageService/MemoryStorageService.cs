@@ -1,3 +1,4 @@
+using AIThread.Common.IO;
 using AIThread.Data.Context;
 using AIThread.Data.Memory;
 using AIThread.Service.Interfaces;
@@ -22,5 +23,5 @@ public sealed partial class MemoryStorageService(
     private readonly SemaphoreSlim _updateLock = new(1, 1);
 
     public static string DefaultSqlitePath =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "memory.db");
+        Path.Combine(AppStorage.Root, "memory.db");
 }

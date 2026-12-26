@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using AIThread.Common.IO;
 using AIThread.Common.Localization;
 using Microsoft.Extensions.Logging;
 
@@ -13,10 +14,12 @@ public sealed partial class TestBrowserLauncher
     {
         var archive = $"node-v{NodeVersion}-win-x64";
         var baseUrl = $"https://nodejs.org/dist/v{NodeVersion}/";
-        var zipPath = Path.Combine(Path.GetTempPath(), $"aithread-{archive}-{Guid.NewGuid():N}.zip");
         await notice(Lang.T($"Node.js untuk Playwright tidak ditemukan — mengunduh Node.js {NodeVersion} (sekali saja, ±36 MB)", $"Node.js for Playwright was not found — downloading Node.js {NodeVersion} (only once, ±36 MB)"));
+        string? zipPath = null;
+        string? partialPath = null;
         try
         {
+            zipPath = Path.Combine(AppStorage.CreateTempFolder("node"), $"{archive}-{Guid.NewGuid():N}.zip");
             var client = httpClientFactory.CreateClient(HttpClientName);
             var sums = await client.GetStringAsync(baseUrl + "SHASUMS256.txt", cancellationToken);
             var expected = sums.Split('\n')
@@ -37,13 +40,13 @@ public sealed partial class TestBrowserLauncher
 
             // Extracted beside the final name first, so an interrupted run never leaves a broken node.exe behind.
             Directory.CreateDirectory(Path.GetDirectoryName(DownloadedNode)!);
-            var partial = DownloadedNode + ".part";
+            partialPath = $"{DownloadedNode}.{Guid.NewGuid():N}.part";
             using (var zip = ZipFile.OpenRead(zipPath))
             {
                 var entry = zip.GetEntry($"{archive}/node.exe") ?? throw new InvalidDataException(Lang.T("node.exe tidak ada di arsip", "node.exe is not in the archive"));
-                entry.ExtractToFile(partial, overwrite: true);
+                entry.ExtractToFile(partialPath, overwrite: true);
             }
-            File.Move(partial, DownloadedNode, overwrite: true);
+            File.Move(partialPath, DownloadedNode, overwrite: true);
             return DownloadedNode;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
@@ -55,8 +58,15 @@ public sealed partial class TestBrowserLauncher
         }
         finally
         {
-            try { File.Delete(zipPath); }
-            catch (IOException) { }
+            DeleteTemp(partialPath);
+            DeleteTemp(zipPath);
+        }
+
+        static void DeleteTemp(string? path)
+        {
+            if (path is null) return;
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

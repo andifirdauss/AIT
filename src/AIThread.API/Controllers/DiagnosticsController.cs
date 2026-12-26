@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.IO;
 using AIThread.Common.Localization;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
@@ -52,7 +53,7 @@ public class DiagnosticsController(IDiagnosticsService diagnostics) : Controller
     [HttpGet("export")]
     public async Task<IActionResult> Export([FromQuery] DiagnosticExportRequest request, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(Path.GetTempPath(), $"ait-diagnostics-{Guid.NewGuid():N}.zip");
+        var path = Path.Combine(AppStorage.CreateTempFolder("diagnostics"), $"{Guid.NewGuid():N}.zip");
         var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
         try
         {

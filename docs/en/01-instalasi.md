@@ -65,7 +65,8 @@ otherwise the footer is shown without the quota.
 ## 3. Database
 
 There is no need to create the database by hand — EF Core migrations are applied automatically when the application
-starts.
+starts. With the default LocalDB, AIT stores `AIThread.mdf` and `AIThread_log.ldf` in `%LOCALAPPDATA%\AIThread\sql`.
+Existing installations using the root of the user profile are moved automatically on the first start after the update.
 
 To use a SQL Server other than LocalDB, change `ConnectionStrings:Default` in `src/AIThread.UI/appsettings.json`, for
 example:
@@ -73,6 +74,37 @@ example:
 ```json
 "Default": "Server=localhost;Database=AIT;User Id=aithread;Password=...;TrustServerCertificate=True"
 ```
+
+### User data directory
+
+| Under `%LOCALAPPDATA%\AIThread` | Contents |
+|---|---|
+| `sql\` | Data and log files for the default LocalDB database |
+| `garnet\`, `memory-replicas\`, `memory.db` | Short memory, offline replicas, and SQLite if selected |
+| `logs\`, `diagnostics\` | Process logs and incidents |
+| `backup\`, `db-backups\`, `db-work\`, `db-rehearsal\` | Backups, comparisons, and database rehearsals |
+| `skills\`, `repo-memory\`, `agent\` | Offline skills, repository scanning state, and the integration gate |
+| `tester-browser\`, `node\`, `cli-work\`, `temp\` | Tester browser profiles, Node.js, CLI workspaces, and temporary exports/downloads/test reports |
+| `app\`, `build\`, `*.json`, `secret-mask.key` | Script-installed app, build, settings, and the AIT masking key |
+
+Explicitly configured paths stay as configured. CLI configurations, skills, hooks, and integration backups stay in their
+CLI locations; `.aithread/testing/` stays in the project. LocalDB system files, third-party caches, and the ASP.NET Core
+key ring stay with their respective components. Do not delete the key ring: existing encrypted credentials and backups need it.
+
+### Automatic move after an update
+
+Close the old version of AIT, including the tray or Visual Studio, then start the new version. The move only applies
+when the default `AIThread` catalog on `(localdb)\MSSQLLocalDB` still uses the standard pair of files in the root of
+its user profile. The database name and connection string stay the same. External SQL Server instances and custom
+file locations are not changed.
+
+AIT copies both files while the database is offline. The old files are removed only after LocalDB opens the new pair.
+The destination disk needs enough free space for a copy of both files during the move. If the database is in use or a
+destination file already exists, AIT skips the move without disconnecting clients or overwriting files. Close any
+other connections or check the destination, then restart AIT to try again.
+
+If startup is interrupted mid-move, don't delete the old files or the `sql\.relocation` directory. AIT resumes on the
+next start. If startup still fails, check the logs and resolve the cause before trying again.
 
 ## 4. Running AIT
 
