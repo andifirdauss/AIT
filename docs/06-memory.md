@@ -622,6 +622,10 @@ Pindai cepat juga memakai ulang hasil file yang tidak berubah di cabang yang sam
 
 **Tinjauan otomatis.** Di Pengaturan → Pembelajaran repositori, pilih Otomatis, setujui penerbitan dan izinkan peninjau kedua. Hanya kemampuan baca sederhana (pencarian atau paginasi) pada modul baru yang bisa lolos otomatis. AIT memeriksa deklarasi dalam kode dan meminta model Reviewer yang berbeda mencocokkan kutipan baris persis. Keyakinan model saja tidak cukup. Aturan bisnis, perubahan sensitif, isi yang sudah ada dan penghapusan tetap perlu Anda periksa. Jika ada temuan tertunda, draf belum terbit. Mode Observasi hanya mengumpulkan draf; Anda dapat menolak semua untuk menutupnya.
 
+**Pengetahuan bersama.** Izinkan pengiriman dan penggunaan hasil tim secara terpisah di Pengaturan → Pembelajaran repositori. Hasil bisnis yang diterbitkan bisa digunakan kembali melalui katalog long memory bersama, bukan lewat file Git. AIT menyimpan ringkasan, modul, cabang, commit, jalur relatif, identitas berkas dan nomor baris; bukan salinan kode. Kunci `local:` tidak dibagikan. Mode cepat dan mendalam memakai hasil terpisah. Saat penyamaran rahasia mati, AIT tidak membaca atau mengirim hasil tim.
+
+Saat memindai, AIT mencocokkan kunci proyek, kebijakan penyamaran, versi analisis, jalur dan isi berkas Git. Untuk cabang lain, berkas yang sama dapat menghemat panggilan model, tetapi hasilnya tetap perlu ditinjau. Untuk melihat referensi tim tanpa memindai, buka **Proyek → Detail → Pengetahuan bersama**. Tanpa checkout AIT menggunakan kebijakan terakhir yang diketahui atau kebijakan standar dan menandai hasil sebagai belum diperiksa lokal. Saat offline, hasil dibatasi pada replika yang sudah tersinkron. Mematikan izin tidak menarik publikasi yang sudah diterima tim.
+
 ### Mengedit manual
 
 Menu **Memori → Business memory**: pilih project, buka halaman, lalu *Edit*, atau buat *Halaman baru*. Tempel screenshot

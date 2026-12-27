@@ -31,6 +31,7 @@ public sealed partial class RepoMemoryService
                 return status with { IsScanning = false };
 
             var longConnection = memory.Connection;
+            var binding = memory.BindingId;
             var businessConnection = business.Connection;
             var scope = new WorkspaceScope(project.RootPath);
             var sources = await SourcesAsync(project.RootPath, snapshot.Commit, scope, cancellationToken);
@@ -40,17 +41,19 @@ public sealed partial class RepoMemoryService
                     .Select((file, index) => (file, index)))
                 .OrderBy(f => f.index).Take(60).Select(f => f.file).ToArray();
             var policy = PolicyHash(scope);
-            if (await IndexTechnicalAsync(project, snapshot, selected, scope, cancellationToken) && !await ai.IsAvailableAsync(cancellationToken))
+            var progress = PlanDeepScan(snapshot, selected, state.Sample, scope);
+            await ReuseTeamAsync(project, scope, progress, selected, false, cancellationToken);
+            if (await IndexTechnicalAsync(project, snapshot, selected, scope, cancellationToken) && progress.Processed.Count < selected.Length
+                && !await ai.IsAvailableAsync(cancellationToken))
             {
                 await PersistAsync(state with { TechnicalOnly = snapshot });
                 return status with { IsScanning = false, TechnicalOnly = true };
             }
-            var progress = PlanDeepScan(snapshot, selected, state.Sample, scope);
             state = state with { Sample = progress };
 
             async Task PersistAsync(Checkpoint checkpoint)
             {
-                if (await GetProjectAsync(projectId, cancellationToken) != project || memory.Connection != longConnection
+                if (await GetProjectAsync(projectId, cancellationToken) != project || memory.BindingId != binding || memory.Connection != longConnection
                     || business.Connection != businessConnection || PolicyHash(new WorkspaceScope(project.RootPath)) != policy)
                     throw new AppValidationException(Lang.T("Proyek atau penyimpanan berubah saat dipindai. Coba lagi.",
                         "The project or storage changed during the scan. Try again."));

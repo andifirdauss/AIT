@@ -298,7 +298,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                 if (!_catalogReady)
                 {
                     await EnsureAsync(db, (c, ct) => c.ProjectModules.AnyAsync(ct), cancellationToken);
-                    await MemorySchema.EnsureTablesAsync(db, cancellationToken, "RepositoryIntegrations");
+                    await MemorySchema.EnsureTablesAsync(db, cancellationToken, "RepositoryIntegrations", "SharedKnowledgeSnapshots");
                     _catalogReady = true;
                 }
                 return db;

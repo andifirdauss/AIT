@@ -11,6 +11,8 @@ public sealed partial class RepoMemoryService
         IReadOnlyList<Observation> observations, int inspected, List<SourceFile> sources, WorkspaceScope scope, bool deep, CancellationToken ct)
     {
         var catalog = await modules.ListAsync(project.Key, includeMerged: true, ct);
+        if (observations.Any(o => o.Findings.Any(f => f.FromTeam)) && (!secrets.Enabled || policies?.Get(project.Id).UseShared != true))
+            throw DraftChanged;
         var prior = (state.Findings ?? []).Where(f => f.Module.Length > 0 && !f.Removal && f.State is "approve" or "reject")
             .ToDictionary(f => f.Id);
         var policy = PolicyHash(scope);
@@ -34,7 +36,7 @@ public sealed partial class RepoMemoryService
                         && !paths.Contains(previous.File))) && previous.Module == name)
                 {
                     // Pertahankan koreksi manusia, tetapi ambil lokasi bukti dari commit saat ini.
-                    finding = finding with { Text = previous.Text, State = previous.State, Reason = "unchanged" };
+                    finding = finding with { Text = previous.Text, State = previous.State, Reason = "unchanged", FromTeam = previous.FromTeam || finding.FromTeam };
                     reused++;
                 }
                 findings.Add(item.Id, finding);
@@ -55,14 +57,23 @@ public sealed partial class RepoMemoryService
                 findings.Add(removal.Id, removal);
             }
         }
+        var team = findings.Values.Count(f => f.Reason == "team" && f.State == "approve");
         var unchanged = state.LastDeep == deep && reused == findings.Count && reused == prior.Count;
+        var teamOnly = team > 0 && team == findings.Count && prior.Count == 0;
+        if (!teamOnly)
+        {
+            // A mixed draft may replace a local baseline. A team grant alone cannot approve that write.
+            foreach (var item in findings.Values.Where(f => f.Reason == "team" && f.State == "approve").ToArray())
+                findings[item.Id] = item with { State = "pending" };
+            team = 0;
+        }
         return state with
         {
             Commit = snapshot.Commit, Ref = snapshot.Ref, ScannedAt = clock.GetUtcNow().UtcDateTime,
             Findings = findings.Values.ToArray(),
-            LastDeep = deep, EvidencePolicy = policy, UnchangedCount = reused, TechnicalOnly = null,
+            LastDeep = deep, EvidencePolicy = policy, UnchangedCount = reused + team, TechnicalOnly = null,
             Sample = deep ? state.Sample : state.Sample! with { Complete = true },
-            Draft = findings.Count == 0 || unchanged ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, policy),
+            Draft = findings.Count == 0 || unchanged || teamOnly ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, policy),
             Deep = deep ? state.Deep! with { Complete = true, Published = unchanged && findings.Values.Any(f => f.State == "approve") } : state.Deep
         };
     }

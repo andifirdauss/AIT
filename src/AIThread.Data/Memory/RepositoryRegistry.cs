@@ -91,7 +91,7 @@ public sealed class RepositoryRegistry(LongMemoryStore store)
         && link.Modules.All(IsIdentifier) && link.Contracts.All(IsContract);
 
     // Accept normalized git identities and namespaced manual keys, never local: IDs or filesystem paths.
-    private static bool IsKey(string value)
+    public static bool IsKey(string value)
     {
         if (string.IsNullOrEmpty(value) || value.Length > MemorySchema.ProjectKeyLength || value.StartsWith("local:", StringComparison.OrdinalIgnoreCase)) return false;
         var colon = value.IndexOf(':');

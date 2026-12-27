@@ -1412,6 +1412,50 @@ namespace AIThread.Data.Migrations
                     b.ToTable("SessionPacks", (string)null);
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.SharedKnowledgeSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Branch")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar(512)");
+
+                    b.Property<string>("BranchKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Commit")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FindingsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Commit");
+
+                    b.HasIndex("Scope", "BranchKey", "CreatedAt");
+
+                    b.ToTable("SharedKnowledgeSnapshots", (string)null);
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.Skill", b =>
                 {
                     b.Property<Guid>("Id")

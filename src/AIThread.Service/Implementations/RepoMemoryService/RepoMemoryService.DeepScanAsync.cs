@@ -22,6 +22,7 @@ public sealed partial class RepoMemoryService
         await EnterScanAsync(slot, DeepScan, owner, cancellationToken);
         if (owner != null) cancellationToken = owner.Token;
         var longConnection = memory.Connection;
+        var binding = memory.BindingId;
         var businessConnection = business.Connection;
         try
         {
@@ -41,14 +42,16 @@ public sealed partial class RepoMemoryService
                 && completed.Policy == PolicyHash(scope) && state.Commit == snapshot.Commit && state.Ref == snapshot.Ref)
                 return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
             var sources = await SourcesAsync(project.RootPath, snapshot.Commit, scope, cancellationToken);
-            if (await IndexTechnicalAsync(project, snapshot, sources, scope, cancellationToken) && !await ai.IsAvailableAsync(cancellationToken))
+            var progress = PlanDeepScan(snapshot, sources, state.Deep, scope);
+            await ReuseTeamAsync(project, scope, progress, sources, true, cancellationToken);
+            if (await IndexTechnicalAsync(project, snapshot, sources, scope, cancellationToken) && progress.Processed.Count < sources.Count
+                && !await ai.IsAvailableAsync(cancellationToken))
             {
                 state = state with { TechnicalOnly = snapshot };
                 await CheckTargetAsync();
                 await PersistAsync();
                 return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
             }
-            var progress = PlanDeepScan(snapshot, sources, state.Deep, scope);
             if ((progress.Published || progress.Complete) && state.Commit == snapshot.Commit && state.Ref == snapshot.Ref)
                 return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
 
@@ -64,7 +67,7 @@ public sealed partial class RepoMemoryService
             {
                 var policy = SecretPolicy.Load(project.RootPath);
                 if (background != null && policies?.Get(projectId) != background) throw DraftChanged;
-                if (await GetProjectAsync(projectId, cancellationToken) != project || memory.Connection != longConnection || business.Connection != businessConnection
+                if (await GetProjectAsync(projectId, cancellationToken) != project || memory.BindingId != binding || memory.Connection != longConnection || business.Connection != businessConnection
                     || !scope.Secrets.Deny.SequenceEqual(policy.Deny) || !scope.Secrets.Allow.SequenceEqual(policy.Allow) || !scope.Secrets.Keys.SequenceEqual(policy.Keys))
                     throw new AppValidationException(Lang.T("Proyek atau penyimpanan berubah saat dipindai. Coba lagi.",
                         "The project or storage changed during the scan. Try again."));

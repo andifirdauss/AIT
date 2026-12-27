@@ -51,7 +51,7 @@ public sealed partial class RepoMemoryService
                 var body = removal ? Lang.T("Modul ini tidak lagi terlihat dalam sumber yang dipindai.", "This module was not observed in the scanned sources.")
                     : string.Join('\n', approved.Select(f => $"- {f.Text} (`{f.File.Replace('`', '\'')}:{f.Line}`)"));
                 var suffix = "\n\n" + body;
-                proposed = draft.Deep && state.Deep!.ReusableModules.Contains(name, StringComparer.OrdinalIgnoreCase) &&
+                proposed = draft.Deep && state.Deep?.ReusableModules.Contains(name, StringComparer.OrdinalIgnoreCase) == true &&
                     row != null && row.Description.EndsWith(suffix, StringComparison.Ordinal) ? row.Description : heading + suffix;
             }
             var preview = new RepoDraftModuleDto(name, row?.Description ?? "", proposed, page?.Content,

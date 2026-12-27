@@ -33,10 +33,12 @@ internal static partial class LongMemoryReplica
         await SyncTableAsync<ProjectModule>(local, remote, conflicts, cancellationToken);
         await SyncTableAsync<CodeMapEntry>(local, remote, conflicts, cancellationToken);
         await SyncTableAsync<RepositoryIntegration>(local, remote, conflicts, cancellationToken);
+        await SyncTableAsync<SharedKnowledgeSnapshot>(local, remote, conflicts, cancellationToken);
         await SyncTableAsync<ModuleMergeLog>(local, remote, conflicts, cancellationToken);
     }
 
     private sealed record Stamp(string Hash, int Hits, long Accessed);
+    private static readonly Stamp UnseenPublication = new("", 0, -1);
     private sealed record Checkpoint(Guid Id, string Hash, int Hits, long Accessed);
 
     private sealed class Versions
@@ -155,6 +157,18 @@ internal static partial class LongMemoryReplica
         Fingerprints fingerprints, bool local, CancellationToken ct) where T : BaseEntity
     {
         var keys = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        if (typeof(T) == typeof(SharedKnowledgeSnapshot))
+        {
+            // Publications are immutable, including retirements. Poll only IDs, never the whole team's
+            // history of findings every minute. New or missing IDs still get the locked full-row comparison.
+            await foreach (var id in db.Set<T>().Select(row => row.Id).AsAsyncEnumerable().WithCancellation(ct))
+            {
+                if (!versions.TryGetValue(id, out var value)) versions.Add(id, value = new Versions());
+                if (local) value.Local = value.Common ?? UnseenPublication;
+                else value.Remote = value.Common ?? UnseenPublication;
+            }
+            return keys;
+        }
         await foreach (var row in db.Set<T>().AsNoTracking().AsAsyncEnumerable().WithCancellation(ct))
         {
             if (!versions.TryGetValue(row.Id, out var value)) versions.Add(row.Id, value = new Versions());

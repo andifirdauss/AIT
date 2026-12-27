@@ -206,6 +206,7 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
         services.AddSingleton<ILearningPolicyStore, LearningPolicyStore>();
         services.AddSingleton<IKnowledgeReminder, KnowledgeReminder>();
+        services.AddSingleton<ISharedKnowledge, SharedKnowledge>();
         services.AddSingleton<RepoMemoryService>();
         services.AddSingleton<IRepoMemoryService>(provider => provider.GetRequiredService<RepoMemoryService>());
         services.AddSingleton<IBackgroundLearning>(provider => provider.GetRequiredService<RepoMemoryService>());

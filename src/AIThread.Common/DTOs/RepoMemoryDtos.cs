@@ -19,6 +19,9 @@ public sealed record RepoDraftModuleDto(string Module, string Current, string Pr
 public sealed record RepoDraftDto(string Version, string Commit, bool Stale, IReadOnlyList<RepoDraftModuleDto> Modules, bool ObserveOnly = false);
 public sealed record RepoDraftReviewRequest(string Version, Guid[] Ids, string Action, string? Text = null);
 public sealed record RepoDraftPublishRequest(string Version);
+public sealed record TeamKnowledgeDto(bool Enabled, bool CheckoutAvailable, bool Offline, string? Branch, string? Commit,
+    IReadOnlyList<TeamKnowledgeItem> Findings);
+public sealed record TeamKnowledgeItem(string Module, string Text, string File, int Line);
 
 public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, string CurrentCommit, string? ScannedCommit,
     bool IsStale, bool IsScanning, DateTime? ScannedAt)

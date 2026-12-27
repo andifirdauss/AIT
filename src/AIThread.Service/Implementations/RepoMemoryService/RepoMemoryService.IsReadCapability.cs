@@ -15,7 +15,9 @@ public sealed partial class RepoMemoryService
         {
             var signature = fact.Text;
             var dot = signature.IndexOf('.');
-            if (dot < 1 || !signature[..dot].StartsWith(name, StringComparison.OrdinalIgnoreCase)) continue;
+            if (dot < 1) continue;
+            var owner = signature[..dot];
+            if (owner != name && owner != name + "Service" && owner != name + "Controller" && owner != name + "Repository") continue;
             var method = signature[(dot + 1)..];
             if (search && (method.StartsWith("Search(", StringComparison.Ordinal) || method.StartsWith("SearchAsync(", StringComparison.Ordinal))) return true;
             if (pagination && (method.StartsWith("List(", StringComparison.Ordinal) || method.StartsWith("ListAsync(", StringComparison.Ordinal))

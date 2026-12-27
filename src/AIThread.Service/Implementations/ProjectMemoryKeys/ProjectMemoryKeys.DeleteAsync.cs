@@ -40,6 +40,8 @@ public sealed partial class ProjectMemoryKeys
                     await catalog.CodeMapEntries.Where(e => e.ProjectKey == key).ExecuteDeleteAsync(cancellationToken);
                     await catalog.ModuleMergeLogs.Where(l => l.ProjectKey == key).ExecuteDeleteAsync(cancellationToken);
                     await catalog.ProjectModules.Where(m => m.ProjectKey == key).ExecuteDeleteAsync(cancellationToken);
+                    var prefix = SharedKnowledge.ProjectPrefix(key);
+                    await catalog.SharedKnowledgeSnapshots.Where(s => s.Scope.StartsWith(prefix)).ExecuteDeleteAsync(cancellationToken);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

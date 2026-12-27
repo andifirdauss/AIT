@@ -16,7 +16,8 @@ namespace AIThread.Service.Implementations;
 public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContext> projects, LongMemoryStore memory,
     BusinessMemoryStore business, IBusinessPageStore pages, IModuleRegistry modules, IMemoryAi ai, ISecretGuard secrets,
     TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null,
-    ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null, IKnowledgeReminder? reminder = null)
+    ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null, IKnowledgeReminder? reminder = null,
+    ISharedKnowledge? shared = null)
     : IRepoMemoryService, IBackgroundLearning
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);
@@ -31,6 +32,7 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
         public int Scanning; // 0 = idle; one atomic owner for both scan modes.
     }
 
+    private const string SharedAnalyzer = "ait-repo-evidence-v1";
     private const int QuickScan = 1;
     private const int DeepScan = 2;
     private const int Reviewing = 3;
@@ -46,11 +48,14 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     private sealed record Draft(Guid Id, string Language, int Inspected, int Eligible, bool Deep, string Policy);
     private sealed record DeepProgress(Snapshot Snapshot, int Eligible, Dictionary<string, string> Processed,
         List<Observation> Observations, HashSet<string> Skipped, int Reused, string Policy,
-        string[] ReusableModules, bool Published = false, bool Complete = false, PartialBatch? Partial = null);
+        string[] ReusableModules, bool Published = false, bool Complete = false, PartialBatch? Partial = null)
+    {
+        public int Reused { get; set; } = Reused;
+    }
     private sealed record PartialBatch(string[] Files, int Completed, List<Observation> Observations);
     private sealed record RepoMemoryFindingState(Guid Id, string Text, string File, int Line, string Commit, string Model,
         string Confidence, string State = "pending", string Module = "", bool Removal = false, string? EvidenceKey = null,
-        string? Reason = null, bool Verified = false);
+        string? Reason = null, bool Verified = false, bool FromTeam = false);
     private sealed record Publication(RepoDraftDto Dto, Inspection Inspection, List<ModuleChange> Changes);
     private sealed record ModuleChange(Guid Id, RepoDraftModuleDto Preview, LongMemory? Row, BusinessPage? Page);
     private sealed record Snapshot(string Commit, string Ref);

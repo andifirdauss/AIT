@@ -121,6 +121,9 @@ internal static partial class MemoryConflictReview
                 Add(Lang.T("Waktu keputusan", "Decided at"), log.DecidedAt);
                 Add(Lang.T("Keyakinan", "Confidence"), log.Confidence);
                 return Result(log.Id, $"{log.FromModule} → {log.IntoModule}", log.Reason);
+            case SharedKnowledgeSnapshot publication:
+                // This view does not check per-project permission to read shared findings.
+                return Result(publication.Id, Lang.T("Publikasi pengetahuan bersama", "Shared knowledge publication"));
             case RepositoryIntegration integration:
                 if (RepositoryRegistry.ReadLink(integration) is not { } link)
                     return Result(integration.Id, Lang.T("Metadata integrasi tidak valid, disembunyikan", "Invalid integration metadata hidden"));

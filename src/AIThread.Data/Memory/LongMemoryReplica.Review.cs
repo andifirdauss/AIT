@@ -16,6 +16,7 @@ internal static partial class LongMemoryReplica
         nameof(CodeMapEntry) => ReviewAsync<CodeMapEntry>(local, remote, binding, conflict.Ids, request, ct),
         nameof(ModuleMergeLog) => ReviewAsync<ModuleMergeLog>(local, remote, binding, conflict.Ids, request, ct),
         nameof(RepositoryIntegration) => ReviewAsync<RepositoryIntegration>(local, remote, binding, conflict.Ids, request, ct),
+        nameof(SharedKnowledgeSnapshot) => ReviewAsync<SharedKnowledgeSnapshot>(local, remote, binding, conflict.Ids, request, ct),
         _ => throw new ArgumentOutOfRangeException(nameof(conflict))
     };
 

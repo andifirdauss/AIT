@@ -14,6 +14,7 @@ public sealed partial class RepoMemoryService
             "automatic" => Lang.T("Bukti kode dan peninjau kedua sesuai.", "Code evidence and the second reviewer agree."),
             "sensitive" => Lang.T("Perubahan sensitif perlu persetujuan manusia.", "Sensitive changes need human approval."),
             "conflict" => Lang.T("Periksa perbedaan dengan memori atau wiki yang ada.", "Compare with existing memory or wiki content."),
+            "team" => Lang.T("Hasil tim, berkas dan baris cocok dengan commit lokal.", "Team result, file and line matched the local commit."),
             "unchanged" => Lang.T("Bukti dan keputusan tidak berubah.", "Evidence and decision unchanged."),
             "edit" => Lang.T("Setujui kembali hasil edit.", "Approve this edit again."),
             "removal" => Lang.T("Konfirmasikan penghapusan sumber.", "Confirm removal of the source."),

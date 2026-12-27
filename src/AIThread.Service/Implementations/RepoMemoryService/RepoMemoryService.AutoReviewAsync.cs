@@ -46,6 +46,7 @@ public sealed partial class RepoMemoryService
                 next = next with { Draft = null, Deep = state.Draft.Deep ? state.Deep! with { Published = true } : state.Deep };
             }
             await WriteStateAsync(project.Id, next, ct);
+            if (next.Draft == null) await ShareAsync(project, next, state.Draft, binding, ct);
             return next;
         }
         finally { slot.StateLock.Release(); }

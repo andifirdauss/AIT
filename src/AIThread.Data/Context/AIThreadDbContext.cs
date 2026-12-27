@@ -48,6 +48,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
     public DbSet<CodeMapEntry> CodeMapEntries => Set<CodeMapEntry>();
     public DbSet<ModuleMergeLog> ModuleMergeLogs => Set<ModuleMergeLog>();
     public DbSet<RepositoryIntegration> RepositoryIntegrations => Set<RepositoryIntegration>();
+    public DbSet<SharedKnowledgeSnapshot> SharedKnowledgeSnapshots => Set<SharedKnowledgeSnapshot>();
     public DbSet<CodeFunctionScan> CodeFunctionScans => Set<CodeFunctionScan>();
     public DbSet<CodeFunctionCall> CodeFunctionCalls => Set<CodeFunctionCall>();
     public DbSet<UnitTestCase> UnitTestCases => Set<UnitTestCase>();

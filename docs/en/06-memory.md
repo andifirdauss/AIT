@@ -642,6 +642,10 @@ Quick scans also reuse unchanged files on the same branch. AIT rechecks modules 
 
 **Automatic review.** In Settings → Repository learning, select Automatic, consent to publication and allow a second reviewer. Only simple read capabilities (search or pagination) in new modules qualify. AIT checks code declarations and requires a different Reviewer model to match an exact line citation. Model confidence is not sufficient. Business rules, sensitive changes, existing content and removals require human review. Any pending finding keeps the draft unpublished. Observe only collects drafts; reject all to dismiss one.
 
+**Shared knowledge.** Grant permission to publish and reuse team results separately under Settings → Repository learning. Published business findings travel through the shared long-memory catalog, not Git files. AIT keeps summaries, modules, branch, commit, relative paths, blob identifiers and line numbers, not copies of the code. Local-only keys (`local:`) are excluded. Quick and deep scans use separate snapshots. With secret masking off, AIT neither reads nor shares team snapshots.
+
+Scans match the project key, masking policy, analyzer version, Git paths and blob contents. On another branch, unchanged files can save model calls but the findings still require review. Open **Projects → Detail → Shared knowledge** to consult team references without scanning. Without a checkout, AIT uses the last known or default masking policy and labels results as not locally verified. Offline results are limited to the last synced replica. Disabling sharing does not withdraw previous publications.
+
 ### Editing by hand
 
 The **Memory → Business memory** menu: choose a project, open a page, then *Edit*, or create a *New page*. Paste a

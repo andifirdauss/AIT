@@ -120,6 +120,7 @@ public interface IMemoryCatalogDb : IAsyncDisposable
     DbSet<CodeMapEntry> CodeMapEntries { get; }
     DbSet<ModuleMergeLog> ModuleMergeLogs { get; }
     DbSet<RepositoryIntegration> RepositoryIntegrations { get; }
+    DbSet<SharedKnowledgeSnapshot> SharedKnowledgeSnapshots { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
@@ -165,6 +166,19 @@ public static class MemoryCatalogModel
             e.HasIndex(x => new { x.SourceKey, x.Name }).IsUnique();
         });
 
+        modelBuilder.Entity<SharedKnowledgeSnapshot>(e =>
+        {
+            e.ToTable("SharedKnowledgeSnapshots");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Scope).HasMaxLength(64).IsRequired();
+            e.Property(x => x.BranchKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Branch).HasMaxLength(512).IsRequired();
+            e.Property(x => x.Commit).HasMaxLength(64).IsRequired();
+            e.Property(x => x.FindingsJson).IsRequired();
+            e.HasIndex(x => new { x.Scope, x.BranchKey, x.CreatedAt });
+            e.HasIndex(x => new { x.Scope, x.Commit });
+        });
+
         modelBuilder.Entity<ModuleMergeLog>(e =>
         {
             e.ToTable("ModuleMergeLogs");
@@ -187,6 +201,7 @@ public sealed class MemoryCatalogDbContext(DbContextOptions<MemoryCatalogDbConte
     public DbSet<CodeMapEntry> CodeMapEntries => Set<CodeMapEntry>();
     public DbSet<ModuleMergeLog> ModuleMergeLogs => Set<ModuleMergeLog>();
     public DbSet<RepositoryIntegration> RepositoryIntegrations => Set<RepositoryIntegration>();
+    public DbSet<SharedKnowledgeSnapshot> SharedKnowledgeSnapshots => Set<SharedKnowledgeSnapshot>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         configurationBuilder.Properties<DateTime>().HaveConversion<MemoryUtcDateTimeConverter>();

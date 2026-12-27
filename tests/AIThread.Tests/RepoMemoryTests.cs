@@ -199,7 +199,8 @@ public sealed partial class RepoMemoryTests
         ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null) =>
         new(h.Service<IDbContextFactory<AIThreadDbContext>>(), h.Service<LongMemoryStore>(), h.Service<BusinessMemoryStore>(),
             h.Service<IBusinessPageStore>(), h.Service<IModuleRegistry>(), ai, h.Service<ISecretGuard>(), clock,
-            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies, reviewer: reviewer, reminder: new KnowledgeReminder(clock, state.Root));
+            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies, reviewer: reviewer, reminder: new KnowledgeReminder(clock, state.Root),
+            shared: h.Service<ISharedKnowledge>());
 
     private static async Task PrepareAsync(OrchestrationHarness h)
     {

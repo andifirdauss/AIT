@@ -30,6 +30,19 @@ public sealed class RepoMemoryController(IRepoMemoryService scans) : ControllerB
         return ApiResponse<RepoMemoryStatusDto>.Ok(await scans.DeepScanAsync(projectId, cancellationToken));
     }
 
+    [HttpGet("{projectId:guid}/team")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<ApiResponse<TeamKnowledgeDto>>> Team(Guid projectId, CancellationToken cancellationToken)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress;
+        var origin = $"{Request.Scheme}://{Request.Host}";
+        if (ip == null || !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)
+            || !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || !uri.IsLoopback
+            || Request.Headers.Origin.Count != 0 && !string.Equals(Request.Headers.Origin, origin, StringComparison.OrdinalIgnoreCase))
+            return StatusCode(403, ApiResponse<object>.Fail(Lang.T("Buka dari komputer ini.", "Open on this computer.")));
+        return ApiResponse<TeamKnowledgeDto>.Ok(await scans.TeamKnowledgeAsync(projectId, cancellationToken));
+    }
+
     [HttpGet("{projectId:guid}/draft")]
     public async Task<ApiResponse<RepoDraftDto?>> Draft(Guid projectId, CancellationToken cancellationToken) =>
         ApiResponse<RepoDraftDto?>.Ok(await scans.DraftAsync(projectId, cancellationToken));
