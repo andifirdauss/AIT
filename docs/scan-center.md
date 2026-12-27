@@ -9,6 +9,16 @@ Pilih **Pindai cepat** atau **Pindai mendalam** untuk memasukkan proyek ke antre
 - Jika AIT dimulai ulang, pekerjaan yang belum selesai ditandai berhenti, **bukan** dijalankan otomatis. Lanjutkan hanya proyek yang masih perlu dipindai. Jika pemindaian gagal, periksa checkout Git lokal, akses repo dan node AI aktif.
 - **Selesai** berarti pemindaian selesai, bukan bukti bahwa hasil sudah terbit. [Tinjau draf](06-memory.md) sebelum menerbitkannya.
 
+## Kotak masuk pengetahuan
+
+Buka **Memori → Kotak masuk pengetahuan** (`/KnowledgeInbox`) atau **Buka kotak masuk** pada satu kartu di dasbor Basic. Ringkasan menghitung temuan dari pemindaian terakhir setiap proyek, termasuk yang diproses otomatis dan yang tidak berubah. Filter proyek dan modul hanya menyaring daftar di bawahnya. **Perlu ditinjau** berarti temuan yang belum diputuskan atau sudah diedit dan menunggu persetujuan ulang.
+
+Pilih **Tinjau** untuk membuka modul, membaca alasan dan memeriksa sumber. Menutup tinjauan mengembalikan Anda ke daftar. Draf yang semua temuannya sudah diputuskan tetap tersedia lewat **Selesaikan draf**. Penerbitan berlaku untuk semua modul dalam draf, bukan hanya modul yang terlihat. Dalam mode observasi, ubah kebijakan di **Pengaturan otomasi** jika ingin menerbitkan, atau tolak semua temuan dan selesaikan tanpa menerbitkan.
+
+Membuka kotak masuk tidak memulai pemindaian atau menerbitkan draf. Untuk memindai manual, pilih **Pindai repositori**. Bila ada temuan yang perlu ditinjau, web dapat menampilkan pengingat singkat tanpa membuka jendela pemindaian. Pengingat web dan CLI berbagi satu batas untuk semua proyek di server AIT yang sama: paling sering sekali setiap delapan jam, termasuk setelah AIT dimulai ulang.
+
+`GET /api/knowledge-inbox?language=id` mengembalikan ringkasan dan daftar proyek dengan contoh per modul yang perlu ditinjau. `GET /api/knowledge-inbox/summary` hanya mengembalikan hitungan. `POST /api/knowledge-inbox/reminder` (JSON `{}`) memakai jatah pengingat bila ada temuan tertunda dan mengembalikan ringkasan, atau `null` bila tidak perlu mengingatkan. Gunakan GET untuk membaca tanpa memakai jatah.
+
 ## API
 
 Semua rute berikut mendukung `?language=id` atau `?language=en`. Respons memakai `{success, data, message}`. Hanya `POST /enqueue` memerlukan isi permintaan.

@@ -25,6 +25,10 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/discovery.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/repo-memory-review.css" asp-append-version="true" />
+    @if (controller == "KnowledgeInbox")
+    {
+        <link rel="stylesheet" href="~/css/knowledge-inbox.css" asp-append-version="true" />
+    }
     <link rel="stylesheet" href="~/AIThread.UI.styles.css" asp-append-version="true" />
 </head>
 <body>
@@ -63,8 +67,9 @@
                 <a class="app-nav-link @Active("Home") @Active("Thread")" asp-controller="Home" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-dashboard" /></svg>@Lang.T("Dasbor", "Dashboard")</a>
                 <a class="app-nav-link @Active("Project")" asp-controller="Project" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-project" /></svg>@Lang.T("Proyek", "Project")</a>
                 <div class="app-nav-group" data-nav-group="memory">
-                    <button type="button" class="app-nav-link @Active("Memory")" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-memory"><svg class="app-nav-icon"><use href="#nav-memory" /></svg>@Lang.T("Memori", "Memory")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
+                    <button type="button" class="app-nav-link @Active("Memory") @Active("KnowledgeInbox")" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-memory"><svg class="app-nav-icon"><use href="#nav-memory" /></svg>@Lang.T("Memori", "Memory")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
                     <div class="app-nav-sub" id="nav-sub-memory">
+                        <a class="app-nav-sublink @Active("KnowledgeInbox")" href="/KnowledgeInbox">@Lang.T("Kotak masuk pengetahuan", "Knowledge Inbox")</a>
                         <a class="app-nav-sublink" href="/Memory#" data-sub-tab="" title="@Lang.T("Termasuk bagian Perlu review", "Includes the Needs review part")">Short &amp; long memory<span class="badge text-bg-warning d-none" id="reviewBadge"></span></a>
                         <a class="app-nav-sublink" href="/Memory#bisnis" data-sub-tab="bisnis">Business memory</a>
                     </div>
@@ -82,6 +87,7 @@
                         <a class="app-nav-sublink" href="/Setting#proxy" data-sub-tab="proxy">@Lang.T("Proxy & orkestrasi", "Proxy & orchestration")</a>
                         <a class="app-nav-sublink" href="/Setting#build" data-sub-tab="build">@Lang.T("Build & verifikasi", "Build & verification")</a>
                         <a class="app-nav-sublink" href="/Setting#memory" data-sub-tab="memory">@Lang.T("Penyimpanan memory", "Memory storage")</a>
+                        <a class="app-nav-sublink" href="/Setting#learning" data-sub-tab="learning">@Lang.T("Pembelajaran repositori", "Repository learning")</a>
                         <a class="app-nav-sublink" href="/Setting#telegram" data-sub-tab="telegram">Telegram</a>
                         <a class="app-nav-sublink" href="/Setting#keamanan" data-sub-tab="keamanan">@Lang.T("Keamanan & privasi", "Security & privacy")</a>
                     </div>
@@ -131,7 +137,20 @@
         </main>
     </div>
 
-    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer">
+        @if (controller != "KnowledgeInbox")
+        {
+            <div class="toast app-toast app-toast-info" id="knowledgeReminder" role="status" aria-live="polite" aria-atomic="true" data-bs-delay="10000">
+                <div class="win-dismissible">
+                    <win-controls for="toast" />
+                    <div class="toast-body">
+                        <div data-reminder-summary></div>
+                        <a href="/KnowledgeInbox">@Lang.T("Buka kotak masuk pengetahuan", "Open Knowledge Inbox")</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
 
     <partial name="_Onboarding" />
 
@@ -167,6 +186,7 @@
     <partial name="_UiComponents" />
     <script src="~/js/repo-memory-review.js" asp-append-version="true"></script>
     <script src="~/js/repo-memory-notice.js" asp-append-version="true"></script>
+    <script src="~/js/knowledge-reminder.js" asp-append-version="true"></script>
     <script src="~/js/discovery.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

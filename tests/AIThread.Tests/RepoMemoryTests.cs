@@ -153,6 +153,7 @@ public sealed partial class RepoMemoryTests
         var service = Create(harness, state, ai, clock);
         var replies = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => service.GetCliNoticeAsync(harness.ProjectId, Ct)));
         Assert.Contains("pindai repo", Assert.Single(replies.OfType<string>()));
+        Assert.False(await new KnowledgeReminder(clock, state.Root).TryClaimAsync(Ct));
         clock.Advance(TimeSpan.FromHours(8) - TimeSpan.FromSeconds(1));
         service = Create(harness, state, ai, clock);
         Assert.Null(await service.GetCliNoticeAsync(harness.ProjectId, Ct));
@@ -198,7 +199,7 @@ public sealed partial class RepoMemoryTests
         ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null) =>
         new(h.Service<IDbContextFactory<AIThreadDbContext>>(), h.Service<LongMemoryStore>(), h.Service<BusinessMemoryStore>(),
             h.Service<IBusinessPageStore>(), h.Service<IModuleRegistry>(), ai, h.Service<ISecretGuard>(), clock,
-            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies, reviewer: reviewer);
+            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies, reviewer: reviewer, reminder: new KnowledgeReminder(clock, state.Root));
 
     private static async Task PrepareAsync(OrchestrationHarness h)
     {

@@ -188,6 +188,7 @@ public class RepoMemoryProxyTests
 
         public Task<RepoMemoryStatusDto> DeepScanAsync(Guid projectId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<RepoMemoryStatusDto>> StatusesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<RepoMemoryStatusDto>> InboxStatusesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<RepoDraftDto?> DraftAsync(Guid projectId, CancellationToken ct) => throw new NotSupportedException();
         public Task<RepoDraftDto> ReviewAsync(Guid projectId, RepoDraftReviewRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<RepoMemoryStatusDto> PublishAsync(Guid projectId, RepoDraftPublishRequest request, CancellationToken ct) => throw new NotSupportedException();

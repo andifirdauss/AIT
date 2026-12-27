@@ -2,10 +2,13 @@
   'use strict';
 
   document.addEventListener('aithread:startup-ready', () => {
+    document.dispatchEvent(new Event('aithread:repo-notice-ready'));
+  }, { once: true });
+
+  document.addEventListener('DOMContentLoaded', () => {
     const { api, lang, locale, t, toast, recoveryError, repoMemoryReview } = window.AIThread;
     const endpoint = '/api/repo-memory';
     const language = '?language=' + lang;
-    const storageKey = 'aithread.repoMemory.shown';
     const dialog = document.getElementById('repoMemoryNotice');
     const modal = bootstrap.Modal.getOrCreateInstance(dialog);
     const title = document.getElementById('repoMemoryNoticeTitle');
@@ -29,13 +32,9 @@
     let manual = false;
     let reviewing;
     const empty = dialog.querySelector('[data-repo-empty]');
-    let shown = new Set();
     let returnFocus;
     let checking = false;
-    let firstCheck = true;
     let scanRevision = 0;
-
-    try { shown = new Set(JSON.parse(sessionStorage.getItem(storageKey) || '[]')); } catch { /* current page only */ }
 
     const noticeKey = s => s.projectId + ':' + (s.blockedReason ? 'blocked' : s.currentCommit) + (s.hasDraft ? ':draft' : '');
     const visible = () => dialog.classList.contains('show');
@@ -58,22 +57,6 @@
       selectAll.indeterminate = checked > 0 && checked < eligible;
       scanSelected.disabled = checked === 0;
       selectedCount.textContent = checked ? ` (${checked})` : '';
-    }
-
-    function shouldList(status) {
-      if (!status) return false;
-      if (manual || rows.has(status.projectId)) return true;
-      if (active(jobs.get(status.projectId))) return !shown.has(noticeKey(status));
-      if (!status.hasDraft && !status.isStale && !status.blockedReason && (status.deepScanEligible == null || status.deepScanComplete)) return false;
-      const key = noticeKey(status);
-      return !shown.has(key);
-    }
-
-    function rememberShown() {
-      const count = shown.size;
-      for (const row of rows.values()) shown.add(row.key);
-      if (shown.size === count) return;
-      try { sessionStorage.setItem(storageKey, JSON.stringify([...shown])); } catch { /* current page only */ }
     }
 
     function showError(element, message) {
@@ -135,6 +118,7 @@
     }
 
     function render() {
+      if (!manual) return;
       let restoreTitleFocus = false;
       const waitingIds = [...jobs.values()].filter(j => j.state === 'queued').map(j => j.projectId);
       const running = [...jobs.values()].filter(j => ['running', 'stopping'].includes(j.state)).length;
@@ -143,13 +127,12 @@
         : t(`Berjalan: ${running} · Mengantre: ${waitingIds.length}. Anda bisa menutup jendela ini. Biarkan AIT tetap berjalan.`,
           `Running: ${running} · Queued: ${waitingIds.length}. You can close this window. Keep AIT running.`);
       for (const [id, row] of rows) {
-        if (shouldList(statuses.get(id))) continue;
+        if (statuses.has(id)) continue;
         restoreTitleFocus ||= row.element.contains(document.activeElement);
         row.element.remove();
         rows.delete(id);
       }
       for (const status of statuses.values()) {
-        if (!shouldList(status)) continue;
         const row = rows.get(status.projectId) ?? addRow(status.projectId);
         const key = noticeKey(status);
         if (row.key !== key) {
@@ -211,6 +194,7 @@
           : resume ? mode + ' · ' + (job.state === 'failed' ? t('Gagal', 'Failed') : t('Dihentikan', 'Stopped'))
           : status.hasDraft ? status.pendingCount ? t('Temuan perlu ditinjau: ', 'Findings to review: ') + status.pendingCount.toLocaleString(locale)
             : t('Tinjauan selesai. Selesaikan draf.', 'Review complete. Finish the draft.')
+          : status.technicalOnly ? t('Indeks teknis lokal diperbarui. Aktifkan node AI untuk analisis bisnis.', 'Local technical index updated. Enable an AI node for business analysis.')
           : status.deepScanComplete && !status.isStale ? t('Pindai mendalam selesai', 'Deep scan complete')
           : !status.isStale ? t('Sesuai commit saat ini', 'Up to date with current commit') : status.scannedCommit
           ? t('Ada commit baru', 'Commit changed since last scan')
@@ -232,11 +216,8 @@
         row.spinner.classList.toggle('d-none', !busy || deepBusy);
       }
       updateSelection();
-      empty.hidden = rows.size > 0 || !manual;
-      if (!rows.size && !manual) {
-        if (visible()) modal.hide();
-      } else if (visible()) {
-        rememberShown();
+      empty.hidden = rows.size > 0 || checking;
+      if (visible()) {
         if (restoreTitleFocus && !docked()) title.focus();
       } else if (!document.hidden && !document.querySelector('.modal.show, .modal-backdrop')) {
         if (!reviewing) returnFocus = document.activeElement;
@@ -245,8 +226,9 @@
     }
 
     async function refresh() {
-      if (checking) return;
+      if (checking || !manual) return;
       checking = true;
+      empty.hidden = true;
       checkingLabel.hidden = false;
       recheckLabel.hidden = true;
       recheck.classList.add('disabled');
@@ -272,10 +254,7 @@
         recheckLabel.hidden = false;
         recheck.classList.remove('disabled');
         recheck.removeAttribute('aria-disabled');
-        if (firstCheck) {
-          firstCheck = false;
-          document.dispatchEvent(new Event('aithread:repo-notice-ready'));
-        }
+        empty.hidden = rows.size > 0 || !statusError.hidden;
         // A scan finished during this request; do not put the old snapshot back in the list.
         if (revision !== scanRevision) refresh();
       }
@@ -319,7 +298,6 @@
     });
 
     dialog.addEventListener('shown.bs.modal', () => {
-      rememberShown();
       const button = rows.get(reviewing)?.review;
       reviewing = null;
       if (button && !button.hidden && !button.disabled) button.focus();
@@ -351,8 +329,8 @@
     document.addEventListener('click', event => {
       if (!event.target.closest('[data-repo-memory-open]')) return;
       manual = true;
-      render();
       refresh();
+      render();
     });
     setInterval(() => {
       if (visible() && ([...jobs.values()].some(active) || [...statuses.values()].some(s => s.isScanning))) refreshWhenVisible();
@@ -360,6 +338,5 @@
     recheck.addEventListener('click', refresh);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     setInterval(refreshWhenVisible, 30000);
-    refreshWhenVisible();
   });
 })();

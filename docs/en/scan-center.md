@@ -9,6 +9,16 @@ Choose **Quick scan** or **Deep scan** to queue a project in AIT. Once AIT accep
 - After AIT restarts, unfinished jobs are marked stopped. **No scans restart automatically.** Resume only the projects you still want to scan. If a scan fails, check the local Git checkout, repository access and active AI nodes.
 - **Completed** means the scan finished, not that its results were published. [Review the draft](06-memory.md) before publishing.
 
+## Knowledge Inbox
+
+Open **Memory → Knowledge Inbox** (`/KnowledgeInbox`) or choose **Open inbox** on the single card on the Basic dashboard. The summary counts findings from each project's latest scan, including those processed automatically and those unchanged. The project and module filters affect only the list below. **Needs review** counts findings awaiting a decision or edited since the last approval.
+
+Choose **Review** to open a module, read the reason and inspect the source. Closing the review returns you to the list. Once all findings have decisions, the draft remains available under **Finish draft**. Publishing covers all modules in the draft, not just the one on screen. In observe-only mode, change the policy in **Automation settings** to publish, or reject all findings and finish without publishing.
+
+Opening the inbox neither starts a scan nor publishes a draft. Choose **Scan repositories** to scan manually. If findings need review, the web app can show a brief reminder without opening the scan window. Web and CLI reminders share a single limit across all projects on the same AIT server: at most once every eight hours, even after a restart.
+
+`GET /api/knowledge-inbox?language=en` returns a summary and projects with one example per module needing review. `GET /api/knowledge-inbox/summary` returns counts only. `POST /api/knowledge-inbox/reminder` (JSON `{}`) claims the reminder when findings are pending and returns a summary, or `null` if no reminder is due. Use GET to read without claiming a reminder.
+
 ## API
 
 All routes below support `?language=id` or `?language=en`. Responses use `{success, data, message}`. Only `POST /enqueue` requires a body.

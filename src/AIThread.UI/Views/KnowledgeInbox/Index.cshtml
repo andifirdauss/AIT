@@ -1,0 +1,50 @@
+@{
+    ViewData["Title"] = Lang.T("Kotak masuk pengetahuan", "Knowledge Inbox");
+}
+<div class="page-header">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p class="page-subtitle" id="inboxSummary" role="status">@Lang.T("Memuat ringkasan…", "Loading summary…")</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-sm btn-outline-secondary" href="/Setting#learning">@Lang.T("Pengaturan otomasi", "Automation settings")</a>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-repo-memory-open>@Lang.T("Pindai repositori", "Scan repositories")</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="inboxRefresh">@Lang.T("Perbarui", "Refresh")</button>
+    </div>
+</div>
+<p class="text-danger" id="inboxError" role="alert" hidden></p>
+<div id="knowledgeInbox" hidden>
+    <div class="dashboard-stats row row-cols-2 row-cols-xl-4 g-3 mb-4">
+        @foreach (var stat in new[] {
+            ("totalCount", Lang.T("Total temuan", "Total findings"), ""),
+            ("automaticCount", Lang.T("Diproses otomatis", "Processed automatically"), "text-success-emphasis"),
+            ("unchangedCount", Lang.T("Tidak berubah", "Unchanged"), "text-body-secondary"),
+            ("pendingCount", Lang.T("Perlu ditinjau", "Needs review"), "text-warning-emphasis")
+        })
+        {
+            <div class="col"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@stat.Item2</div>
+                <div class="stat-value mt-1 @stat.Item3" data-inbox-count="@stat.Item1"></div>
+            </div></div></div>
+        }
+    </div>
+    <section aria-labelledby="inboxHeading">
+        <div class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-lg"><h2 class="fs-5 mb-1" id="inboxHeading" tabindex="-1">@Lang.T("Draf yang perlu ditindaklanjuti", "Drafts needing attention")</h2></div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="small form-label mb-1" for="inboxProject">@Lang.T("Proyek", "Project")</label>
+                <select class="form-select form-select-sm" id="inboxProject"></select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-3">
+                <label class="small form-label mb-1" for="inboxModule">@Lang.T("Modul", "Module")</label>
+                <select class="form-select form-select-sm" id="inboxModule"></select>
+            </div>
+        </div>
+        <div class="list-group" id="inboxRows"></div>
+        <p id="inboxEmpty" role="status" class="text-body-secondary" hidden></p>
+        <div id="inboxPager" class="d-flex flex-wrap justify-content-between gap-2 align-items-center small mt-3"></div>
+    </section>
+</div>
+@section Scripts {
+    <script src="~/js/pages/knowledge-inbox.js" asp-append-version="true"></script>
+}

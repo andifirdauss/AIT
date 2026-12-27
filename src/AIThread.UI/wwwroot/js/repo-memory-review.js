@@ -18,11 +18,6 @@
   const endpoint = id => `/api/repo-memory/${encodeURIComponent(id)}/draft`;
   const load = id => api.get(endpoint(id) + language);
   const pending = finding => finding.state === 'pending' || finding.state === 'edit';
-  const pendingCount = draft => {
-    let count = 0;
-    for (const group of draft.modules) for (const finding of group.findings) if (pending(finding)) count++;
-    return count;
-  };
   const states = {
     pending: t('Belum ditinjau', 'Pending'), edit: t('Diedit, perlu persetujuan', 'Edited, needs approval'),
     approve: t('Disetujui', 'Approved'), reject: t('Ditolak', 'Rejected')
@@ -70,13 +65,15 @@
     const unknown = t('tidak diketahui', 'unknown');
     const value = text => text && text !== 'unknown' ? esc(text) : unknown;
     const source = finding.file ? `<code>${esc(finding.file)}:${esc(finding.line)}</code> · ` : '';
-    const actions = session.draft.stale ? '' : `<div class="d-flex flex-wrap gap-1">
+    const reject = `<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" ${state === 'reject' ? 'disabled' : ''}>${t('Tolak', 'Reject')}</button>`;
+    const actions = session.draft.stale ? '' : session.draft.observeOnly ? reject : `<div class="d-flex flex-wrap gap-1">
       <button type="button" class="btn btn-sm btn-outline-success" data-decision="approve" ${state === 'approve' ? 'disabled' : ''}>${t('Setujui', 'Approve')}</button>
       ${group.removal ? '' : `<button type="button" class="btn btn-sm btn-outline-secondary" data-decision="edit">${t('Edit', 'Edit')}</button>`}
-      <button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" ${state === 'reject' ? 'disabled' : ''}>${t('Tolak', 'Reject')}</button>
+      ${reject}
     </div>`;
     return `<article class="repo-review-row" tabindex="-1" data-finding="${esc(finding.id)}">
       <div><div class="pre-wrap">${esc(finding.text)}</div>
+        ${finding.reason ? `<div class="small mt-1" data-review-reason>${t('Alasan: ', 'Reason: ')}${esc(finding.reason)}</div>` : ''}
         <div class="small text-body-secondary mt-1">${source}${esc(finding.commit.slice(0, 12))} · ${value(finding.model)} · ${t('Keyakinan: ', 'Confidence: ')}${value(finding.confidence)}</div>
       </div>
       <div class="repo-review-decision"><span class="small" data-state="${esc(state)}">${states[state]}</span>${actions}</div>
@@ -87,7 +84,7 @@
     const { draft } = session;
     const group = draft.modules[index];
     const count = group.findings.reduce((n, f) => n + Number(pending(f)), 0);
-    const approve = draft.stale || !count ? '' : `<button class="btn btn-sm btn-outline-primary" type="button" data-review-approve-module>${t('Setujui yang tertunda di modul ini', 'Approve pending in this module')} (${fmt.number(count)})</button>`;
+    const approve = draft.stale || draft.observeOnly || !count ? '' : `<button class="btn btn-sm btn-outline-primary" type="button" data-review-approve-module>${t('Setujui yang tertunda di modul ini', 'Approve pending in this module')} (${fmt.number(count)})</button>`;
     const removal = group.removal ? `<p class="small text-danger-emphasis mb-2">${t('Sumber modul lama tidak lagi tercakup dalam pemindaian. Jika disetujui dan diterbitkan, memori lama akan dihapus dan wiki otomatis akan menampilkan pemberitahuan pengganti.', 'The scan no longer covers the previous module sources. Approving and publishing will delete its old memory and replace the automatic wiki content with a notice.')}</p>` : '';
     const wiki = group.wiki == null ? '' : `<details class="small mt-2" data-preview="wiki"><summary>${t('Wiki saat ini', 'Current wiki')}</summary></details>`;
     const manual = group.manualWiki ? `<div class="small text-body-secondary mt-2">${t('Wiki diedit manual dan tidak akan ditimpa.', 'The manually edited wiki will not be overwritten.')}</div>` : '';
@@ -126,14 +123,14 @@
       if (filter.value && filter.value !== group.module) return;
       for (const finding of group.findings) items.push({ index, finding });
     });
-    approveAll.hidden = !!filter.value || session.draft.stale;
+    approveAll.hidden = !!filter.value || session.draft.stale || session.draft.observeOnly;
     rejectAll.hidden = !!filter.value && !session.draft.stale;
     pager.set(items, reset);
   }
 
   function render(draft, reset) {
     session.draft = draft;
-    const selected = reset ? '' : filter.value;
+    const selected = reset ? session.module : filter.value;
     filter.replaceChildren(new Option(t('Semua modul', 'All modules'), ''));
     let approved = 0, rejected = 0, outstanding = 0;
     for (const group of draft.modules) {
@@ -144,17 +141,19 @@
         else count++;
       }
       outstanding += count;
-      filter.add(new Option(`${group.module} (${fmt.number(count)})`, group.module, false, selected === group.module));
+      filter.add(new Option(`${group.module} (${fmt.number(count)})`, group.module, false, selected.toLowerCase() === group.module.toLowerCase()));
     }
     part('commit').textContent = draft.commit.slice(0, 12);
     part('commit').title = draft.commit;
     part('stale').hidden = !draft.stale;
+    part('instructions').hidden = draft.observeOnly || draft.stale;
+    part('observe').hidden = !draft.observeOnly || draft.stale;
     body.hidden = false;
     approveAll.disabled = !outstanding;
     rejectAll.disabled = !approved && !outstanding;
     publish.hidden = false;
-    publish.disabled = !!outstanding || (draft.stale && !!approved);
-    publish.textContent = draft.stale || (!approved && !outstanding) ? t('Selesaikan tanpa menerbitkan', 'Finish without publishing') : t('Terbitkan', 'Publish');
+    publish.disabled = !!outstanding || ((draft.stale || draft.observeOnly) && !!approved);
+    publish.textContent = draft.stale || draft.observeOnly || (!approved && !outstanding) ? t('Selesaikan tanpa menerbitkan', 'Finish without publishing') : t('Terbitkan', 'Publish');
     summary.textContent = t('Semua modul · Tertunda: ', 'All modules · Pending: ') + fmt.number(outstanding)
       + t(' · Disetujui: ', ' · Approved: ') + fmt.number(approved) + t(' · Ditolak: ', ' · Rejected: ') + fmt.number(rejected);
     showModules(reset);
@@ -263,7 +262,10 @@
     const warning = removals.length ? `\n${removalWarning}${removals.join(', ')}` : '';
     if (await ui.confirmAction(`${session.name}\n${prompt}${warning}`, publish.textContent, !!warning || !approved.length)) await submit('publish');
   };
-  filter.onchange = () => showModules(true);
+  filter.onchange = () => {
+    session.module = filter.value;
+    showModules(true);
+  };
   part('reload').onclick = reload;
   document.getElementById('repoReviewPager').addEventListener('click', event => {
     if (event.target.closest('button')) list.scrollIntoView({ block: 'start' });
@@ -283,17 +285,23 @@
     if (event.target !== dialog && !event.defaultPrevented && session) modal.hide();
   });
 
-  function open(id, name, onClose) {
+  function open(id, name, onClose, module = '') {
     if (session?.id === id) {
+      session.module = module;
+      session.onClose = onClose;
+      if (session.draft && !body.disabled && filter.value !== module) {
+        filter.value = module;
+        showModules(true);
+      }
       if (dialog.classList.contains('win-docked')) dialog.querySelector('.modal-header').click();
       return;
     }
     if (session) modal.hide();
-    session = { id, name, onClose, expanded: new Set() };
+    session = { id, name, onClose, module, expanded: new Set() };
     part('project').textContent = name;
     reload();
     modal.show();
   }
 
-  window.AIThread.repoMemoryReview = { open, load, pendingCount };
+  window.AIThread.repoMemoryReview = { open };
 })();

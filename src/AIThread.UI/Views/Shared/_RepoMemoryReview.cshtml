@@ -15,7 +15,11 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-review-reload>@Lang.T("Muat ulang draf", "Reload draft")</button>
                 </div>
                 <fieldset data-review-body hidden>
-                    <p class="small text-body-secondary mb-3">@Lang.T("Setujui atau tolak setiap temuan sebelum menerbitkan. Setelah diedit, temuan harus disetujui lagi. Keputusan bisa diubah sampai draf diterbitkan.", "Approve or reject every finding before publishing. Edits need a new approval. You can change your decisions until you publish.")</p>
+                    <p class="small text-body-secondary mb-3" data-review-instructions>@Lang.T("Setujui atau tolak setiap temuan sebelum menerbitkan. Setelah diedit, temuan harus disetujui lagi. Keputusan bisa diubah sampai draf diterbitkan.", "Approve or reject every finding before publishing. Edits need a new approval. You can change your decisions until you publish.")</p>
+                    <p class="small mb-3" data-review-observe hidden>
+                        @Lang.T("Mode observasi. Ubah kebijakan untuk menerbitkan, atau tolak semua temuan untuk menutup draf tanpa menerbitkan.", "Observe only. Change the policy to publish, or reject all findings to close this draft without publishing.")
+                        <a href="/Setting#learning">@Lang.T("Pengaturan otomasi", "Automation settings")</a>
+                    </p>
                     <p class="small text-warning-emphasis" data-review-stale hidden>@Lang.T("Draf kedaluwarsa. Tolak semua temuan, lalu selesaikan tanpa menerbitkan. Setelah itu, pindai ulang commit terbaru.", "This draft is out of date. Reject all findings, then finish without publishing. You can then scan the latest commit.")</p>
                     <div class="repo-review-tools mb-3">
                         <label for="repoReviewModule" class="small">@Lang.T("Modul", "Module")</label>

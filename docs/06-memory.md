@@ -606,7 +606,7 @@ thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
 
 [Pusat pemindaian](scan-center.md) menyimpan antrean di server. Tutup popup kapan saja setelah antrean diterima, atau hentikan dan lanjutkan dari kelompok file terakhir yang selesai.
 
-AIT menampilkan popup jika proyek Git belum dipindai atau branch/commit `HEAD` lokal berubah sejak checkpoint terakhir. Klik **Pindai cepat** untuk satu proyek, atau centang proyek yang diinginkan (atau **Pilih semua**) lalu klik **Pindai pilihan**. AIT memindai pilihan satu per satu; repo yang tertahan atau sedang dipindai tidak bisa dipilih. Di CLI yang terhubung ke proyek melalui AIT, balas `pindai repo`. Prompt biasa tetap dijalankan; tawaran muncul paling banyak sekali tiap delapan jam per proyek di mesin ini, termasuk setelah AIT dimulai ulang. Pemindaian baru berjalan setelah diperintahkan.
+Buka **Memori → Kotak masuk pengetahuan** untuk meninjau semua proyek, atau **Pindai repositori** untuk memeriksa commit lokal dan memulai pemindaian. Pilih **Pindai cepat** atau centang beberapa proyek lalu klik **Pindai pilihan**. AIT memproses antrean satu per satu; proyek tertahan atau sibuk tidak dapat dipilih. Di CLI yang terhubung ke proyek, balas `pindai repo`. Prompt biasa tetap berjalan. Web dan CLI berbagi satu batas pengingat setiap delapan jam untuk seluruh proyek di komputer ini, termasuk setelah AIT dimulai ulang.
 
 Pindai cepat mengirim cuplikan hingga 60 file dari **commit lokal** ke model yang dikonfigurasi, setelah penyamaran secret. Perubahan yang belum di-commit tidak ikut. Secara bawaan kedua mode, termasuk perintah CLI, hanya membuat **draf lokal**. Checkpoint selesai dipindai tidak berarti sudah diterbitkan. Pemindaian tidak menjalankan tes atau membuktikan deployment.
 

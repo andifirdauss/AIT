@@ -17,9 +17,11 @@ public sealed partial class RepoMemoryService
             if (state.LastOfferAt is { } last && now - last < OfferInterval) return null;
             var status = Status(project, await InspectAsync(project, cancellationToken), state, slot);
             if (!status.HasDraft && !status.IsStale && status.BlockedReason is null) return null;
+            if (!status.HasDraft && policies?.Get(project.Id).Background == true && status.BlockedReason == null) return null;
+            if (reminder != null && !await reminder.TryClaimAsync(cancellationToken)) return null;
             await WriteStateAsync(project.Id, state with { LastOfferAt = now }, cancellationToken);
-            if (status.HasDraft) return Lang.T($"AIT: Tinjau draf {project.Name} di Memori → Pindai repositori sebelum memindai lagi.",
-                $"AIT: Review the {project.Name} draft in Memory → Scan repositories before scanning again.");
+            if (status.HasDraft) return Lang.T("AIT: Ada draf yang perlu ditinjau. Buka Memori → Kotak masuk pengetahuan untuk semua proyek.",
+                "AIT: Drafts need review. Open Memory → Knowledge Inbox for all projects.");
             return status.BlockedReason is { } blocked
                 ? $"AIT: {project.Name} — {blocked}"
                 : Lang.T($"AIT: Untuk membuat draf memori dan wiki {project.Name} dari cuplikan commit lokal yang dikirim ke model AIT, balas `pindai repo`.",
