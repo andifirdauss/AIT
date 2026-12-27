@@ -304,8 +304,7 @@ protect your Windows profile and do not share the folder or delete it while chan
 - If you lose connectivity or VPN access, the planner and **Memory** page use local data. Changes, including deletes,
   survive restarts. Before the first successful sync, only data created on this computer is available.
 - AIT attempts sync at startup, on switching storage, and about a minute after each pass. Team changes appear after sync.
-  Divergent changes to the same item remain separate. See **Settings → Memory storage** for the conflict count.
-  Compare both versions with your team; do not remove the local copy to force synchronization.
+  Divergent changes to the same item remain separate. In **Settings → Memory storage**, choose **Compare** to [resolve conflicts](memory-conflicts.md) by choosing a version or merging content. Do not remove the local copy to force synchronization.
 - Look for **Local copy** on the Memory or Settings page. Restore network access and permissions to the same server.
   **Test connection** always checks the actual endpoint. Changing targets without copying data does not forward pending
   edits to a different store; select the original target again to resume sync.

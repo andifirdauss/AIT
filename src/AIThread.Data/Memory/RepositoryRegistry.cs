@@ -20,17 +20,22 @@ public sealed class RepositoryRegistry(LongMemoryStore store)
         var links = new List<TeamIntegration>();
         await foreach (var row in rows.WithCancellation(ct))
         {
-            // Other installations write this catalog too. Ignore malformed or unsafe records individually.
-            try
-            {
-                var link = new TeamIntegration(row.SourceKey, row.TargetKey, row.Name, row.Remote,
-                    JsonSerializer.Deserialize<string[]>(row.ContractsJson) ?? [],
-                    JsonSerializer.Deserialize<string[]>(row.ModulesJson) ?? [], row.Verification);
-                if (IsShareable(link)) links.Add(link);
-            }
-            catch (JsonException) { continue; }
+            if (ReadLink(row) is { } link) links.Add(link);
         }
         return links.ToArray();
+    }
+
+    // Other installations write this catalog too. Never display untrusted URLs or raw registry JSON.
+    internal static TeamIntegration? ReadLink(RepositoryIntegration row)
+    {
+        try
+        {
+            var link = new TeamIntegration(row.SourceKey, row.TargetKey, row.Name, row.Remote,
+                JsonSerializer.Deserialize<string[]>(row.ContractsJson) ?? [],
+                JsonSerializer.Deserialize<string[]>(row.ModulesJson) ?? [], row.Verification);
+            return IsShareable(link) ? link : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     public async Task SaveAsync(TeamIntegration link, CancellationToken ct)
@@ -88,7 +93,7 @@ public sealed class RepositoryRegistry(LongMemoryStore store)
     // Accept normalized git identities and namespaced manual keys, never local: IDs or filesystem paths.
     private static bool IsKey(string value)
     {
-        if (value.Length > MemorySchema.ProjectKeyLength || value.StartsWith("local:", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.IsNullOrEmpty(value) || value.Length > MemorySchema.ProjectKeyLength || value.StartsWith("local:", StringComparison.OrdinalIgnoreCase)) return false;
         var colon = value.IndexOf(':');
         return colon < 0 ? IsRepository(value)
             : colon > 1 && IsIdentifier(value[..colon]) && IsRepository(value[(colon + 1)..]) && NoSecrets(value);

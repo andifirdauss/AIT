@@ -87,6 +87,84 @@ public sealed class LongMemoryReplicaTests
     }
 
     [Fact]
+    public async Task Review_rechecks_both_sides_preserves_history_and_acknowledges_only_the_winning_merge()
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        var item = Memory("original");
+        await using var remote = await store.OpenAsync(store.Connection);
+        remote.LongMemories.Add(item);
+        await remote.SaveChangesAsync();
+        await SyncAsync(store);
+        await using var local = await store.CreateAsync();
+        await local.LongMemories.ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "local").SetProperty(m => m.HitCount, 2));
+        await remote.LongMemories.ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "team").SetProperty(m => m.HitCount, 3));
+        await SyncAsync(store, 1);
+        var key = Assert.Single(store.ConflictDetails);
+        async Task<MemoryConflictDto> Preview() => (await store.ReviewConflictAsync(key, null, default))!;
+        var first = await Preview();
+        Assert.Equal("local", Assert.Single(first.Local).Description);
+        Assert.Equal("team", Assert.Single(first.Server).Description);
+        Assert.True(first.CanMerge);
+        await remote.LongMemories.ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "team two"));
+        Assert.Null(await store.ReviewConflictAsync(key, new(first.Version, MemoryConflictChoice.Local), default));
+        var second = await Preview();
+        await local.LongMemories.ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "local two"));
+        Assert.Null(await store.ReviewConflictAsync(key, new(second.Version, MemoryConflictChoice.Server), default));
+        Assert.Equal("local two", await local.LongMemories.Select(x => x.Description).SingleAsync());
+        Assert.Equal("team two", await remote.LongMemories.Select(x => x.Description).SingleAsync());
+        var latest = await Preview();
+        await ((DbContext)local).Database.ExecuteSqlRawAsync("CREATE TRIGGER DenyUpdate BEFORE UPDATE ON LongMemories BEGIN SELECT RAISE(ABORT, 'no write'); END");
+        await Assert.ThrowsAsync<MemoryConflictUnavailableException>(() => store.ReviewConflictAsync(key,
+            new(latest.Version, MemoryConflictChoice.Merge, "must roll back"), default));
+        Assert.Equal("team two", await remote.LongMemories.Select(x => x.Description).SingleAsync());
+        Assert.Equal("local two", await local.LongMemories.Select(x => x.Description).SingleAsync());
+        Assert.Equal(latest.Version, (await Preview()).Version);
+        await ((DbContext)local).Database.ExecuteSqlRawAsync("DROP TRIGGER DenyUpdate");
+        var attempts = await Task.WhenAll(new[] { "choice one", "choice two" }.Select(text => store.ReviewConflictAsync(key,
+            new(latest.Version, MemoryConflictChoice.Merge, text), default)));
+        Assert.Single(attempts, value => value is not null);
+        var expected = attempts[0] is not null ? "choice one" : "choice two";
+        Assert.Empty(store.ConflictDetails);
+        await SyncAsync(await CreateStoreAsync(workspace));
+        foreach (var db in new[] { local, remote })
+        {
+            var row = await db.LongMemories.AsNoTracking().SingleAsync();
+            Assert.Equal(expected, row.Description);
+            Assert.Equal(5, row.HitCount);
+            var history = await db.LongMemoryHistories.SingleAsync();
+            Assert.Equal(db == local ? "local two" : "team two", MemoryHistoryCapture.Read(history, row)!.Description);
+        }
+    }
+
+    [Theory]
+    [InlineData(MemoryConflictChoice.Local)]
+    [InlineData(MemoryConflictChoice.Server)]
+    public async Task Delete_against_edit_can_remove_or_recover_without_resurrection_on_next_sync(MemoryConflictChoice choice)
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        await using var remote = await store.OpenAsync(store.Connection);
+        remote.LongMemories.Add(Memory("original"));
+        await remote.SaveChangesAsync();
+        await SyncAsync(store);
+        await using var local = await store.CreateAsync();
+        await local.LongMemories.ExecuteDeleteAsync();
+        await remote.LongMemories.ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "team"));
+        await SyncAsync(store, 1);
+        var key = Assert.Single(store.ConflictDetails);
+        var preview = (await store.ReviewConflictAsync(key, null, default))!;
+        Assert.Empty(preview.Local);
+        Assert.False(preview.CanMerge);
+        await Assert.ThrowsAsync<MemoryConflictValidationException>(() => store.ReviewConflictAsync(key,
+            new(preview.Version, MemoryConflictChoice.Merge, "invalid"), default));
+        await store.ReviewConflictAsync(key, new(preview.Version, choice), default);
+        await SyncAsync(await CreateStoreAsync(workspace));
+        foreach (var db in new[] { local, remote })
+            Assert.Equal(choice == MemoryConflictChoice.Local ? null : "team", await db.LongMemories.Select(m => m.Description).SingleOrDefaultAsync());
+    }
+
+    [Fact]
     public async Task Concurrent_hits_are_added_once_and_do_not_block_a_content_edit()
     {
         using var workspace = new TempWorkspace();
@@ -183,6 +261,30 @@ public sealed class LongMemoryReplicaTests
         Assert.Equal("remote", await remote.ProjectModules.Where(m => m.Name == "Billing").Select(m => m.Description).SingleAsync());
         Assert.Equal("Local", await local.CodeMapEntries.Select(m => m.Module).SingleAsync());
         Assert.Equal("Remote", await remote.CodeMapEntries.Select(m => m.Module).SingleAsync());
+
+        foreach (var key in store.ConflictDetails)
+        {
+            var preview = (await store.ReviewConflictAsync(key, null, default))!;
+            Assert.NotEqual(Assert.Single(preview.Local).Id, Assert.Single(preview.Server).Id);
+            if (preview.Entity == nameof(ProjectModule))
+            {
+                Assert.True(preview.CanMerge);
+                await Assert.ThrowsAsync<MemoryConflictValidationException>(() => store.ReviewConflictAsync(key,
+                    new(preview.Version, MemoryConflictChoice.Merge, new string('x', 501)), default));
+                await store.ReviewConflictAsync(key, new(preview.Version, MemoryConflictChoice.Merge, "billing reviewed"), default);
+            }
+            else
+            {
+                Assert.False(preview.CanMerge);
+                await store.ReviewConflictAsync(key, new(preview.Version, MemoryConflictChoice.Server), default);
+            }
+        }
+        await SyncAsync(await CreateStoreAsync(workspace));
+        foreach (var db in new[] { local, remote })
+        {
+            Assert.Equal("billing reviewed", await db.ProjectModules.Where(m => m.Name == "Billing").Select(m => m.Description).SingleAsync());
+            Assert.Equal("Remote", await db.CodeMapEntries.Select(m => m.Module).SingleAsync());
+        }
     }
 
     [Fact]
@@ -244,6 +346,45 @@ public sealed class LongMemoryReplicaTests
         await SyncAsync(store, conflicts: 1);
         Assert.Equal("ours", Assert.Single(await registry.ReadAsync("shop", default)).TargetKey);
         Assert.Equal("theirs", await team.RepositoryIntegrations.Where(x => x.Name == "orders").Select(x => x.TargetKey).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Catalog_does_not_expose_credentials_or_undo_payload_and_detects_changed_colliding_owner()
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        var registry = new RepositoryRegistry(store);
+        await registry.SaveAsync(new TeamIntegration("shop", "ours", "Orders", null, [], [], "confirmed"), default);
+        await using var server = await store.OpenCatalogAsync(store.Connection);
+        await using var local = await store.CreateCatalogAsync();
+        var link = new RepositoryIntegration { SourceKey = "shop", TargetKey = "theirs", Name = "orders", Verification = "confirmed",
+            Remote = "https://do-not-show@example.org/orders" };
+        server.RepositoryIntegrations.Add(link);
+        var log = new ModuleMergeLog { ProjectKey = "shop", FromModule = "Order", IntoModule = "Orders", Reason = "server", Moved = "private undo payload" };
+        server.ModuleMergeLogs.Add(log);
+        local.ModuleMergeLogs.Add(new ModuleMergeLog { Id = log.Id, ProjectKey = "shop", FromModule = "Order", IntoModule = "Orders", Reason = "local" });
+        await local.SaveChangesAsync();
+        await server.SaveChangesAsync();
+        await SyncAsync(store, 2);
+        foreach (var key in store.ConflictDetails)
+        {
+            var dto = (await store.ReviewConflictAsync(key, null, default))!;
+            var json = System.Text.Json.JsonSerializer.Serialize(dto);
+            Assert.DoesNotContain("do-not-show", json);
+            Assert.DoesNotContain("private undo payload", json);
+            Assert.False(dto.CanMerge);
+            if (dto.Entity == nameof(RepositoryIntegration))
+            {
+                await server.RepositoryIntegrations.ExecuteUpdateAsync(s => s.SetProperty(r => r.TargetKey, "changed"));
+                Assert.Null(await store.ReviewConflictAsync(key, new(dto.Version, MemoryConflictChoice.Local), default));
+                Assert.Equal("changed", await server.RepositoryIntegrations.Select(r => r.TargetKey).SingleAsync());
+                dto = (await store.ReviewConflictAsync(key, null, default))!;
+            }
+            await store.ReviewConflictAsync(key, new(dto.Version, MemoryConflictChoice.Local), default);
+        }
+        await SyncAsync(store);
+        Assert.Equal("ours", await server.RepositoryIntegrations.Select(r => r.TargetKey).SingleAsync());
+        Assert.Equal("local", await server.ModuleMergeLogs.Select(r => r.Reason).SingleAsync());
     }
 
     [Fact]

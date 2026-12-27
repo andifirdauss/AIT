@@ -1,9 +1,18 @@
 using System.Net;
 using System.Net.Sockets;
+using AIThread.API.Controllers;
+using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Options;
 using AIThread.Data.Cache;
+using AIThread.Data.Context;
 using AIThread.Data.Memory;
+using AIThread.Data.Messaging;
+using AIThread.Service.Implementations;
+using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -146,6 +155,91 @@ public class ShortMemoryReplicaTests
     }
 
     [Fact]
+    public async Task Api_compares_both_versions_masks_secrets_and_rejects_changed_SQL_or_local_content()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        using var redis = Redis();
+        var target = Target(harness.Project, "shared");
+        using var store = Store(harness.Project, redis, target);
+        IMemoryStorageService storage = new MemoryStorageService(harness.Service<IDbContextFactory<AIThreadDbContext>>(),
+            new EphemeralDataProtectionProvider(), store, harness.Service<LongMemoryStore>(), harness.Service<BusinessMemoryStore>(),
+            harness.Service<ISecretGuard>(), NullLogger<MemoryStorageService>.Instance);
+        var api = new MemoryStorageController(storage, harness.Service<IActivityLogService>(), harness.Service<IEventBus>());
+        var direct = store.Open(target);
+        var original = Record("original");
+        await direct.SaveAsync(original);
+        await store.SyncAsync(default);
+        var server = original with { Label = "team", Description = "server notes\nPassword=LegacyServerKey42;" };
+        var local = original with { Label = "mine", Description = "local notes" };
+        await direct.SaveAsync(server);
+        // An automatic retry may accept an already-applied value. A manual decision must still
+        // reject a stale expected version even if a teammate happened to choose the same value.
+        Assert.False((await ((SqlShortMemoryStore)direct).TryApplyAsync(original.Id, original, server, default, strict: true)).Accepted);
+        await store.SaveAsync(local);
+        var key = Assert.Single(store.ConflictDetails);
+        async Task<MemoryConflictDto> Preview() => (await api.CompareConflict(MemoryLevel.Short, key, default)).Value!.Data!;
+        var first = await Preview();
+        Assert.Equal("local notes", Assert.Single(first.Local).Description);
+        Assert.Contains("server notes", Assert.Single(first.Server).Description);
+        Assert.DoesNotContain("LegacyServerKey42", System.Text.Json.JsonSerializer.Serialize(first));
+        await Assert.ThrowsAsync<AppValidationException>(() => api.ResolveConflict(MemoryLevel.Short, key,
+            new(first.Version, MemoryConflictChoice.Merge, "Password=NewCredential42;"), default));
+        server = server with { Description = "server notes\nPassword=AnotherSecret42;" };
+        await direct.SaveAsync(server);
+        Assert.IsType<ConflictObjectResult>((await api.ResolveConflict(MemoryLevel.Short, key,
+            new(first.Version, MemoryConflictChoice.Local), default)).Result);
+        Assert.Equal(server, await direct.GetAsync(original.Id));
+        var second = await Preview();
+        local = local with { Description = "further local edits" };
+        await store.SaveAsync(local);
+        Assert.IsType<ConflictObjectResult>((await api.ResolveConflict(MemoryLevel.Short, key,
+            new(second.Version, MemoryConflictChoice.Server), default)).Result);
+        Assert.Equal(local, await store.GetAsync(original.Id));
+        var fresh = await Preview();
+        Assert.True(fresh.CanMerge);
+        var choice = new ResolveMemoryConflictRequest(fresh.Version, MemoryConflictChoice.Merge, "reviewed together");
+        Assert.True((await api.ResolveConflict(MemoryLevel.Short, key, choice, default)).Value!.Success);
+        Assert.IsType<ConflictObjectResult>((await api.ResolveConflict(MemoryLevel.Short, key, choice, default)).Result);
+        Assert.Empty(store.ConflictDetails);
+        await store.SyncAsync(default);
+        Assert.Equal(local with { Description = "reviewed together" }, await direct.GetAsync(original.Id));
+        Assert.Equal(await direct.GetAsync(original.Id), await store.GetAsync(original.Id));
+    }
+
+    [Fact]
+    public async Task SQL_server_deletion_is_not_a_network_failure_and_old_binding_cannot_restore_it()
+    {
+        using var workspace = new TempWorkspace();
+        using var redis = Redis();
+        var target = Target(workspace, "team");
+        using var store = Store(workspace, redis, target);
+        var direct = store.Open(target);
+        var original = Record("initial");
+        await direct.SaveAsync(original);
+        await store.SyncAsync(default);
+        await direct.DeleteAsync(original.Id);
+        await store.SaveAsync(original with { Description = "offline" });
+        var key = Assert.Single(store.ConflictDetails);
+        var preview = (await store.ReviewConflictAsync(key, null, default))!;
+        Assert.Empty(preview.Server);
+        Assert.False(preview.CanMerge);
+        store.Configure(Target(workspace, "other"));
+        store.Configure(target);
+        Assert.Null(await store.ReviewConflictAsync(key, new(preview.Version, MemoryConflictChoice.Local), default));
+        var current = (await store.ReviewConflictAsync(key, null, default))!;
+        File.Move(target.Database!, target.Database + ".away");
+        await Assert.ThrowsAsync<MemoryConflictUnavailableException>(() => store.ReviewConflictAsync(key,
+            new(current.Version, MemoryConflictChoice.Server), default));
+        Assert.Equal("offline", (await store.GetAsync(original.Id))!.Description);
+        File.Move(target.Database + ".away", target.Database!);
+        await store.ReviewConflictAsync(key, new(current.Version, MemoryConflictChoice.Server), default);
+        Assert.Empty(store.ConflictDetails);
+        await store.SyncAsync(default);
+        Assert.Empty(await store.GetAllAsync());
+        Assert.Empty(await direct.GetAllAsync());
+    }
+
+    [Fact]
     public async Task Missing_write_permission_does_not_lose_local_edits_or_report_a_successful_sync()
     {
         using var workspace = new TempWorkspace();
@@ -199,6 +293,21 @@ public class ShortMemoryReplicaTests
             Assert.True(await store.DeleteAsync(item.Id));
             Assert.Equal(1, store.SyncConflicts);
             Assert.Equal(item, await direct.GetAsync(item.Id));
+            var key = Assert.Single(store.ConflictDetails);
+            var preview = (await store.ReviewConflictAsync(key, null, default))!;
+            Assert.Empty(preview.Local);
+            Assert.False(preview.CanMerge);
+            var latest = item with { Description = "edited during review" };
+            await direct.SaveAsync(latest);
+            Assert.False(await ((RedisShortMemoryStore)direct).TryApplyAsync(item.Id, item, latest, strict: true));
+            Assert.Null(await store.ReviewConflictAsync(key, new(preview.Version, MemoryConflictChoice.Local), default));
+            Assert.Equal(latest, Assert.Single(await direct.GetAllAsync()));
+            var fresh = (await store.ReviewConflictAsync(key, null, default))!;
+            await store.ReviewConflictAsync(key, new(fresh.Version, MemoryConflictChoice.Local), default);
+            Assert.Empty(store.ConflictDetails);
+            Assert.Null(await direct.GetAsync(item.Id));
+            Assert.Empty(await direct.GetAllAsync());
+            await direct.SaveAsync(item);
             store.Configure(MemoryStoreConnection.Default);
             Assert.Equal(item, await store.GetAsync(item.Id));
             Assert.True(await store.DeleteAsync(item.Id));

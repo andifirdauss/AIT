@@ -14,6 +14,7 @@ public sealed partial class MemoryStorageService(
     SwitchableShortMemoryStore shortStore,
     LongMemoryStore longStore,
     BusinessMemoryStore businessStore,
+    ISecretGuard secrets,
     ILogger<MemoryStorageService> logger) : IMemoryStorageService
 {
     private const int CopyBatchSize = 200;

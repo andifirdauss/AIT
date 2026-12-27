@@ -1,4 +1,5 @@
 using System.Text.Json;
+using AIThread.Common.DTOs;
 using AIThread.Data.Cache;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -13,6 +14,9 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
     private readonly DbContextOptions<ReplicaDb> _options;
     private readonly IShortMemoryStore _remote;
     private readonly SemaphoreSlim _exchange = new(1, 1);
+    private readonly Guid _binding = Guid.NewGuid();
+    private readonly Lock _editGate = new();
+    private Guid? _resolving;
     private long _retryAt;
     private Task? _unfinished;
     private volatile bool _connected;
@@ -55,17 +59,28 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
 
     private async Task<bool> ChangeAsync(Guid id, ShortMemoryRecord? next)
     {
-        using (var db = new ReplicaDb(_options))
-        using (var transaction = db.Database.BeginTransaction())
+        while (true)
         {
-            var row = db.Items.Find(id);
-            if (next is null && row?.Value is null) return false;
-            if (row is null) db.Items.Add(row = new Item { Id = id });
-            if (!row.Pending) row.Base = row.Value;
-            row.Pending = true;
-            row.Value = next;
-            db.SaveChanges();
-            transaction.Commit();
+            lock (_editGate)
+            {
+                if (_resolving != id)
+                {
+                    using var db = new ReplicaDb(_options);
+                    using var transaction = db.Database.BeginTransaction();
+                    var row = db.Items.Find(id);
+                    if (next is null && row?.Value is null) return false;
+                    if (row is null) db.Items.Add(row = new Item { Id = id });
+                    if (!row.Pending) row.Base = row.Value;
+                    row.Pending = true;
+                    row.Value = next;
+                    db.SaveChanges();
+                    transaction.Commit();
+                    break;
+                }
+            }
+            // Only an edit of the item being resolved may wait for the manual CAS.
+            await _exchange.WaitAsync();
+            _exchange.Release();
         }
 
         if (TryEnter())
@@ -229,14 +244,72 @@ internal sealed class ShortMemoryReplica : IShortMemoryStore
         return remote;
     }
 
+    public async Task<MemoryConflictDto?> ReviewAsync(Guid id, ResolveMemoryConflictRequest? request, CancellationToken ct)
+    {
+        await _exchange.WaitAsync(ct);
+        try
+        {
+            using var db = new ReplicaDb(_options);
+            if (!db.Items.Any(x => x.Id == id && x.Conflict)) return null;
+            var remote = await ContactAsync(() => _remote.GetAsync(id), ct);
+            if (!remote.Success) throw new MemoryConflictUnavailableException();
+            // Sync/reads are excluded by _exchange. Serialize only the final check + CAS with local edits;
+            // no live SQLite transaction is held while contacting the remote.
+            if (request is not null) lock (_editGate) _resolving = id;
+            try
+            {
+                var row = db.Items.Find(id);
+                if (row is not { Pending: true, Conflict: true } || row.Value == remote.Value || row.Base == remote.Value) return null;
+                var version = MemoryConflictReview.Version(new { _binding, row.Id, row.Base, row.Value, Server = remote.Value });
+                if (request is not null && request.Version != version) return null;
+                var preview = MemoryConflictReview.Preview<ShortMemoryRecord>("ShortMemory", version,
+                    row.Value is null ? [] : [row.Value], remote.Value is null ? [] : [remote.Value]);
+                if (request is null) return preview;
+                MemoryConflictReview.Validate(preview, request);
+                var next = request.Choice switch
+                {
+                    MemoryConflictChoice.Server => remote.Value,
+                    MemoryConflictChoice.Merge => row.Value! with { Description = request.Description! },
+                    _ => row.Value
+                };
+                var applied = await ApplyRemoteAsync(id, remote.Value, next, ct, strict: true);
+                if (!applied.Success)
+                {
+                    _writeBlocked = true;
+                    throw new MemoryConflictUnavailableException();
+                }
+                if (!applied.Value.Accepted) return null;
+                using var transaction = db.Database.BeginTransaction();
+                db.ChangeTracker.Clear();
+                // A second process may have opened this same replica during the network request.
+                var current = db.Items.Find(id);
+                if (current is not { Pending: true, Conflict: true } || current.Base != row.Base || current.Value != row.Value) return null;
+                current.Pending = false;
+                Merge(db, current, applied.Value.Stored);
+                Commit(db, transaction);
+                return preview;
+            }
+            finally { if (request is not null) lock (_editGate) _resolving = null; }
+        }
+        catch (Exception ex) when (MemoryReplicaPaths.IsStoreFailure(ex))
+        {
+            throw new MemoryConflictUnavailableException();
+        }
+        finally { _exchange.Release(); }
+    }
+
+    private Task<(bool Success, (bool Accepted, ShortMemoryRecord? Stored) Value)> ApplyRemoteAsync(Guid id,
+        ShortMemoryRecord? expected, ShortMemoryRecord? next, CancellationToken ct, bool strict = false) =>
+        ContactAsync(async () => _remote is SqlShortMemoryStore sql
+            ? await sql.TryApplyAsync(id, expected, next, ct, strict)
+            : (await ((RedisShortMemoryStore)_remote).TryApplyAsync(id, expected, next, strict), next), ct);
+
     private async Task<bool> PushAsync(Guid id, CancellationToken ct)
     {
         Item? sent;
         using (var local = new ReplicaDb(_options)) sent = local.Items.Find(id);
         if (sent is not { Pending: true }) return true;
-        var result = await ContactAsync(async () => _remote is SqlShortMemoryStore sql
-            ? await sql.TryApplyAsync(sent.Id, sent.Base, sent.Value, ct)
-            : (await ((RedisShortMemoryStore)_remote).TryApplyAsync(sent.Id, sent.Base, sent.Value), sent.Value), ct);
+        var result = await ApplyRemoteAsync(sent.Id, sent.Base, sent.Value, ct);
         if (!result.Success)
         {
             // A successful read alone cannot restore write access to a read-only server.

@@ -33,13 +33,13 @@ public sealed class RedisShortMemoryStore(RedisConnectionProvider connection) : 
 
     // Compare the decoded record (legacy JSON may omit fields) but WATCH the exact bytes we read.
     // Keep the timeline and the item in the same transaction, including on embedded Garnet.
-    internal async Task<bool> TryApplyAsync(Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next)
+    internal async Task<bool> TryApplyAsync(Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next, bool strict = false)
     {
         var db = connection.GetDatabase();
         var key = ItemKey(id);
         var value = await db.StringGetAsync(key);
         var current = value.IsNull ? null : JsonSerializer.Deserialize<ShortMemoryRecord>(value.ToString(), JsonOptions);
-        if (current == next) return true;
+        if (current == next) return !strict || current == expected;
         if (current != expected) return false;
 
         var transaction = db.CreateTransaction();

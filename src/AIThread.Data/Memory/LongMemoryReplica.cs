@@ -9,11 +9,13 @@ namespace AIThread.Data.Memory;
 
 // The live SQLite database is also the offline journal. Comparing with the last shared version captures
 // bulk writes and deletions even when they bypass EF tracking or leave UpdatedAt untouched.
-internal static class LongMemoryReplica
+internal static partial class LongMemoryReplica
 {
     private const int BatchSize = 200;
 
-    public static async Task<int> SyncAsync(DbContext local, DbContext remote, CancellationToken cancellationToken)
+    internal sealed record Conflict(string Entity, Guid[] Ids);
+
+    public static async Task SyncAsync(DbContext local, DbContext remote, Dictionary<string, Conflict> conflicts, CancellationToken cancellationToken)
     {
         await local.Database.ExecuteSqlRawAsync("""
             CREATE TABLE IF NOT EXISTS MemoryReplicaCheckpoint (
@@ -23,12 +25,15 @@ internal static class LongMemoryReplica
             """, cancellationToken);
 
         if (local is LongMemoryDbContext)
-            return await SyncTableAsync<LongMemory>(local, remote, cancellationToken);
+        {
+            await SyncTableAsync<LongMemory>(local, remote, conflicts, cancellationToken);
+            return;
+        }
 
-        var conflicts = await SyncTableAsync<ProjectModule>(local, remote, cancellationToken);
-        conflicts += await SyncTableAsync<CodeMapEntry>(local, remote, cancellationToken);
-        conflicts += await SyncTableAsync<RepositoryIntegration>(local, remote, cancellationToken);
-        return conflicts + await SyncTableAsync<ModuleMergeLog>(local, remote, cancellationToken);
+        await SyncTableAsync<ProjectModule>(local, remote, conflicts, cancellationToken);
+        await SyncTableAsync<CodeMapEntry>(local, remote, conflicts, cancellationToken);
+        await SyncTableAsync<RepositoryIntegration>(local, remote, conflicts, cancellationToken);
+        await SyncTableAsync<ModuleMergeLog>(local, remote, conflicts, cancellationToken);
     }
 
     private sealed record Stamp(string Hash, int Hits, long Accessed);
@@ -41,7 +46,7 @@ internal static class LongMemoryReplica
         public Stamp? Remote;
     }
 
-    private static async Task<int> SyncTableAsync<T>(DbContext local, DbContext remote, CancellationToken ct) where T : BaseEntity
+    private static async Task SyncTableAsync<T>(DbContext local, DbContext remote, Dictionary<string, Conflict> conflicts, CancellationToken ct) where T : BaseEntity
     {
         var versions = new Dictionary<Guid, Versions>();
         var checkpoints = local.Database.SqlQuery<Checkpoint>($"SELECT Id, Hash, Hits, Accessed FROM MemoryReplicaCheckpoint WHERE Entity = {typeof(T).Name}");
@@ -53,8 +58,7 @@ internal static class LongMemoryReplica
         using var fingerprints = new Fingerprints();
         var localKeys = await ScanAsync<T>(local, versions, fingerprints, true, ct);
         var remoteKeys = await ScanAsync<T>(remote, versions, fingerprints, false, ct);
-        var collisions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var conflicts = 0;
+        var collisions = new Dictionary<Guid, HashSet<Guid>>();
         var changed = versions.Where(p => p.Value.Common != p.Value.Local || p.Value.Common != p.Value.Remote);
         // Release deleted natural keys before considering replacements with a new id.
         var ordered = changed.Where(p => p.Value.Common is not null).Concat(changed.Where(p => p.Value.Common is null));
@@ -77,7 +81,8 @@ internal static class LongMemoryReplica
                 if (a == b && a == common) continue;
                 if (!TryMerge(common, a, b, out var next))
                 {
-                    conflicts++;
+                    Track(id, NaturalKey(left));
+                    Track(id, NaturalKey(right));
                     continue;
                 }
 
@@ -85,7 +90,7 @@ internal static class LongMemoryReplica
                 var key = NaturalKey(source);
                 if (key is not null && (Occupied(localKeys, key, id) || Occupied(remoteKeys, key, id)))
                 {
-                    collisions.Add(key);
+                    Track(id, key);
                     continue;
                 }
                 if (a != next) Apply(local, localKeys, left, source, next);
@@ -113,7 +118,37 @@ internal static class LongMemoryReplica
             foreach (var (id, next) in uploads) await SaveCheckpointAsync<T>(local, id, next, CancellationToken.None);
             await ack.CommitAsync(CancellationToken.None);
         }
-        return conflicts + collisions.Count;
+        // The same key may have been created under different ids, or a rename may touch another
+        // conflicting row. Present the whole connected set as one decision, never two overwrites.
+        foreach (var group in collisions.Values.Distinct())
+        {
+            var ids = group.Order().ToArray();
+            conflicts.Add($"{typeof(T).Name}:{ids[0]:D}", new Conflict(typeof(T).Name, ids));
+        }
+
+        void Track(Guid id, string? key)
+        {
+            if (!collisions.TryGetValue(id, out var group)) collisions[id] = group = [id];
+            if (key is null) return;
+            Join(localKeys);
+            Join(remoteKeys);
+
+            void Join(Dictionary<string, Guid> keys)
+            {
+                if (!keys.TryGetValue(key, out var owner) || group.Contains(owner)) return;
+                if (!collisions.TryGetValue(owner, out var previous))
+                {
+                    group.Add(owner);
+                    collisions[owner] = group;
+                    return;
+                }
+                foreach (var other in previous)
+                {
+                    group.Add(other);
+                    collisions[other] = group;
+                }
+            }
+        }
     }
 
     private static async Task<Dictionary<string, Guid>> ScanAsync<T>(DbContext db, Dictionary<Guid, Versions> versions,

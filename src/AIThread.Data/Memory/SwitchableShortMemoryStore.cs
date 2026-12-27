@@ -1,3 +1,4 @@
+using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Data.Cache;
@@ -31,6 +32,9 @@ public sealed class SwitchableShortMemoryStore(
     public int SyncConflicts => (_current.Store as ShortMemoryReplica)?.SyncConflicts ?? 0;
     public DateTime? LastSynchronizedAtUtc => (_current.Store as ShortMemoryReplica)?.LastSynchronizedAtUtc;
     public IReadOnlyList<string> ConflictDetails => (_current.Store as ShortMemoryReplica)?.ConflictDetails ?? [];
+    public Task<MemoryConflictDto?> ReviewConflictAsync(string key, ResolveMemoryConflictRequest? request, CancellationToken ct) =>
+        _current.Store is ShortMemoryReplica replica && Guid.TryParse(key, out var id)
+            ? replica.ReviewAsync(id, request, ct) : Task.FromResult<MemoryConflictDto?>(null);
     public Task SyncAsync(CancellationToken cancellationToken) =>
         (_current.Store as ShortMemoryReplica)?.SyncAsync(cancellationToken) ?? Task.CompletedTask;
 

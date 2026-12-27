@@ -1,3 +1,4 @@
+using AIThread.Common.DTOs;
 using AIThread.Common.Localization;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
@@ -17,9 +18,9 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
 
     public bool HasReplica => _current.Replica is not null;
     public bool RemoteConnected => _current.Connected;
-    public int SyncConflicts => _current.Conflicts;
+    public int SyncConflicts => _current.Conflicts.Count;
     public DateTime? LastSynchronizedAtUtc => _current.LastSynchronizedAtUtc;
-    public IReadOnlyList<string> ConflictDetails => _current.ConflictDetails;
+    public IReadOnlyList<string> ConflictDetails => _current.Conflicts.Keys.ToArray();
 
     public MemoryStoreConnection Connection => _current.Connection;
     public Guid BindingId => _current.Id;
@@ -73,17 +74,16 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
             if (remote.Replica is not { } local) return;
             try
             {
-                int conflicts;
+                var conflicts = new Dictionary<string, LongMemoryReplica.Conflict>();
                 await using (var source = await remote.OpenAsync(mainFactory, cancellationToken))
                 await using (var copy = await local.OpenAsync(mainFactory, cancellationToken))
-                    conflicts = await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, cancellationToken);
+                    await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, conflicts, cancellationToken);
                 await using (var source = await remote.OpenCatalogAsync(mainFactory, cancellationToken))
                 await using (var copy = await local.OpenCatalogAsync(mainFactory, cancellationToken))
-                    conflicts += await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, cancellationToken);
+                    await LongMemoryReplica.SyncAsync((DbContext)copy, (DbContext)source, conflicts, cancellationToken);
 
                 remote.Conflicts = conflicts;
                 remote.LastSynchronizedAtUtc = DateTime.UtcNow;
-                remote.ConflictDetails = conflicts == 0 ? [] : [$"{conflicts} record(s) need review"];
                 remote.Connected = true;
                 remote.ReportedDown = false;
             }
@@ -94,6 +94,33 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                     logger?.LogWarning("Long memory sync interrupted ({Provider}, {Reason}); using local replica.", remote.Connection.Provider, ex.GetBaseException().GetType().Name);
                 remote.ReportedDown = true;
             }
+        }
+        finally { _sync.Release(); }
+    }
+
+    public async Task<MemoryConflictDto?> ReviewConflictAsync(string key, ResolveMemoryConflictRequest? request, CancellationToken ct)
+    {
+        await _sync.WaitAsync(ct);
+        try
+        {
+            var remote = _current;
+            if (remote.Replica is not { } local || !remote.Conflicts.TryGetValue(key, out var conflict)) return null;
+            var catalog = conflict.Entity != nameof(LongMemory);
+            await using DbContext source = catalog ? (DbContext)await remote.OpenCatalogAsync(mainFactory, ct) : (DbContext)await remote.OpenAsync(mainFactory, ct);
+            await using DbContext copy = catalog ? (DbContext)await local.OpenCatalogAsync(mainFactory, ct) : (DbContext)await local.OpenAsync(mainFactory, ct);
+            var preview = await LongMemoryReplica.ReviewAsync(copy, source, remote.Id, conflict, request, ct);
+            if (request is not null && preview is not null)
+            {
+                var remaining = new Dictionary<string, LongMemoryReplica.Conflict>(remote.Conflicts);
+                remaining.Remove(key);
+                remote.Conflicts = remaining;
+            }
+            return preview;
+        }
+        catch (DbUpdateConcurrencyException) { return null; }
+        catch (Exception ex) when (MemoryReplicaPaths.IsStoreFailure(ex))
+        {
+            throw new MemoryConflictUnavailableException();
         }
         finally { _sync.Release(); }
     }
@@ -141,9 +168,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
         public Backend? Replica { get; set; }
         public Backend Live => Replica ?? this;
         public volatile bool Connected = true;
-        public volatile int Conflicts;
+        public volatile Dictionary<string, LongMemoryReplica.Conflict> Conflicts = [];
         public DateTime? LastSynchronizedAtUtc;
-        public volatile IReadOnlyList<string> ConflictDetails = [];
         public bool ReportedDown;
 
         public static Backend Create(MemoryStoreConnection connection, bool live = false)

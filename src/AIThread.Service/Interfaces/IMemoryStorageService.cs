@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.Enums;
 
 namespace AIThread.Service.Interfaces;
 
@@ -6,6 +7,9 @@ namespace AIThread.Service.Interfaces;
 public interface IMemoryStorageService
 {
     Task<MemoryStorageSettingsDto> GetAsync(CancellationToken cancellationToken = default);
+
+    Task<MemoryConflictDto?> CompareConflictAsync(MemoryLevel level, string key, CancellationToken cancellationToken = default);
+    Task<bool> ResolveConflictAsync(MemoryLevel level, string key, ResolveMemoryConflictRequest request, CancellationToken cancellationToken = default);
 
     // Refuses a store that cannot be reached; creates the memory table in a new store and switches to it right away.
     Task<MemoryStorageUpdateResultDto> UpdateAsync(UpdateMemoryStorageRequest request, CancellationToken cancellationToken = default);

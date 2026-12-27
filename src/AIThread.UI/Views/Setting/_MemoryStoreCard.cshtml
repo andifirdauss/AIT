@@ -14,6 +14,13 @@
             <p class="small text-secondary">@Model.Description</p>
             <p class="small text-warning-emphasis" id="@(prefix)Sync" role="status" hidden></p>
             <p class="small text-secondary memory-store-trust" id="@(prefix)Trust" role="status"></p>
+            @if (prefix != "bzm")
+            {
+                <div id="@(prefix)Conflicts" hidden class="mb-3">
+                    <div class="list-group" id="@(prefix)ConflictList"></div>
+                    <div class="small mt-2 d-flex flex-wrap gap-2 align-items-center justify-content-between" id="@(prefix)ConflictPager"></div>
+                </div>
+            }
             <div class="mb-3">
                 <label class="form-label small" for="@(prefix)Provider">Provider</label>
                 <select class="form-select" id="@(prefix)Provider">
@@ -77,3 +84,42 @@
         </div>
     </div>
 </div>
+
+@if (prefix == "stm")
+{
+    <div class="modal fade" id="memoryConflictModal" tabindex="-1" aria-labelledby="memoryConflictTitle" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header win-bar">
+                    <win-controls for="modal" />
+                    <h5 class="modal-title" id="memoryConflictTitle">@Lang.T("Bandingkan perubahan memory", "Compare memory changes")</h5>
+                </div>
+                <div class="modal-body">
+                    <p class="text-secondary small text-break" id="memoryConflictSource"></p>
+                    <div class="row g-3" id="memoryConflictSides" hidden>
+                        <section class="col-md-6">
+                            <h6>@Lang.T("Lokal", "Local")</h6>
+                            <div class="text-break" id="memoryConflictLocal"></div>
+                        </section>
+                        <section class="col-md-6">
+                            <h6>Server</h6>
+                            <div class="text-break" id="memoryConflictServer"></div>
+                        </section>
+                    </div>
+                    <div id="memoryConflictEditor" class="mt-3" hidden>
+                        <label for="memoryConflictDescription" class="form-label">@Lang.T("Isi gabungan", "Merged content")</label>
+                        <textarea class="form-control mono" id="memoryConflictDescription" rows="7" aria-describedby="memoryConflictHelp" autocomplete="off"></textarea>
+                        <div class="form-text" id="memoryConflictHelp">@Lang.T("Edit deskripsi. Label dan metadata mengikuti versi lokal. Jangan sertakan secret atau penanda penyamaran.", "Edit the description. Labels and metadata come from the local version. Do not include secrets or redaction markers.")</div>
+                    </div>
+                    <p class="mt-3 mb-0 small" id="memoryConflictMessage" role="status"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary me-auto" id="memoryConflictReload">@Lang.T("Muat ulang", "Reload")</button>
+                    <button type="button" class="btn btn-outline-primary" data-use-memory="Local">@Lang.T("Pakai lokal", "Use local")</button>
+                    <button type="button" class="btn btn-outline-primary" data-use-memory="Server">@Lang.T("Pakai server", "Use server")</button>
+                    <button type="button" class="btn btn-primary" data-use-memory="Merge">@Lang.T("Gabungkan", "Merge")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}

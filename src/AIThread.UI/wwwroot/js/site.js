@@ -38,7 +38,9 @@
 
     if (!response.ok || (payload && payload.success === false)) {
       const validation = payload?.errors ? Object.values(payload.errors).flat().join(' ') : null;
-      throw new Error(payload?.message || validation || payload?.title || `HTTP ${response.status}`);
+      const error = new Error(payload?.message || validation || payload?.title || `HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
     }
     return payload && 'data' in payload ? payload.data : payload;
   }

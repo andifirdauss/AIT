@@ -80,13 +80,13 @@ public sealed class SqlShortMemoryStore : IShortMemoryStore
 
     // Compare and write in one serializable transaction: never overwrite a change made after a pull.
     internal async Task<(bool Accepted, ShortMemoryRecord? Stored)> TryApplyAsync(
-        Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next, CancellationToken ct)
+        Guid id, ShortMemoryRecord? expected, ShortMemoryRecord? next, CancellationToken ct, bool strict = false)
     {
         await using var db = await OpenAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var row = await db.ShortMemories.FirstOrDefaultAsync(r => r.Id == id, ct);
         var current = row is null ? null : ToRecord(row);
-        if (current == next) return (true, current);
+        if (current == next) return (!strict || current == expected, current);
         if (current != expected) return (false, current);
 
         if (next is null) db.ShortMemories.Remove(row!);

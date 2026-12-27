@@ -295,8 +295,7 @@ Windows ini dan jangan membagikan folder atau menghapusnya saat masih ada peruba
   tetap tersimpan setelah restart. Komputer yang belum pernah tersinkron hanya memiliki data yang dibuat di komputer itu.
 - AIT mencoba sinkronisasi saat mulai, setelah mengganti penyimpanan, lalu sekitar satu menit setelah tiap putaran.
   Perubahan tim terlihat setelah sinkronisasi. Bila entri yang sama berubah berbeda di kedua sisi, AIT mempertahankan
-  versi masing-masing. Jumlah konflik ada di **Pengaturan → Penyimpanan memory**. Bandingkan kedua versi bersama tim;
-  jangan menghapus salinan lokal untuk memaksa sinkronisasi.
+  versi masing-masing. Di **Pengaturan → Penyimpanan memory**, pilih **Bandingkan** untuk [menyelesaikan konflik](memory-conflicts.md) dengan memilih satu versi atau menggabungkan isinya. Jangan menghapus salinan lokal untuk memaksa sinkronisasi.
 - Cek **Salinan lokal** di Memori atau Pengaturan. Kembalikan akses jaringan dan izin ke server yang sama. **Test koneksi**
   selalu menguji server asli. Mengganti tujuan tanpa menyalin data tidak mengirim perubahan tertunda ke tujuan lain;
   pilih lagi tujuan semula untuk melanjutkan sinkronisasi.

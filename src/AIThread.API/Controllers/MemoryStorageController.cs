@@ -1,5 +1,8 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Data.Memory;
+using AIThread.Data.Messaging;
 using AIThread.Service.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,7 +11,7 @@ namespace AIThread.API.Controllers;
 // "Penyimpanan memory" tab of the Setting page: which provider (and server) holds short and long memory.
 [ApiController]
 [Route("api/settings/memory-storage")]
-public class MemoryStorageController(IMemoryStorageService memoryStorage, IActivityLogService activityLog) : ControllerBase
+public class MemoryStorageController(IMemoryStorageService memoryStorage, IActivityLogService activityLog, IEventBus events) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<ApiResponse<MemoryStorageSettingsDto>>> Get(CancellationToken cancellationToken) =>
@@ -28,6 +31,35 @@ public class MemoryStorageController(IMemoryStorageService memoryStorage, IActiv
         foreach (var warning in result.Warnings) activityLog.Warn("memory", warning);
 
         return ApiResponse<MemoryStorageUpdateResultDto>.Ok(result, Lang.T($"Penyimpanan memory tersimpan.{copied}", $"Memory storage saved.{copied}"));
+    }
+
+    private static string Changed => Lang.T(
+        "Konflik atau penyimpanannya berubah. Muat ulang lalu bandingkan lagi sebelum menyimpan.",
+        "The conflict or storage changed. Reload and compare again before saving.");
+
+    [HttpGet("conflicts/{level}/{key}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<ApiResponse<MemoryConflictDto>>> CompareConflict(MemoryLevel level, string key, CancellationToken ct)
+    {
+        try
+        {
+            var preview = await memoryStorage.CompareConflictAsync(level, key, ct);
+            return preview is null ? Conflict(ApiResponse<MemoryConflictDto>.Fail(Changed)) : ApiResponse<MemoryConflictDto>.Ok(preview);
+        }
+        catch (MemoryConflictUnavailableException ex) { return StatusCode(503, ApiResponse<MemoryConflictDto>.Fail(ex.Message)); }
+    }
+
+    [HttpPost("conflicts/{level}/{key}/resolve")]
+    public async Task<ActionResult<ApiResponse<bool>>> ResolveConflict(MemoryLevel level, string key, ResolveMemoryConflictRequest request, CancellationToken ct)
+    {
+        try
+        {
+            if (!await memoryStorage.ResolveConflictAsync(level, key, request, ct)) return Conflict(ApiResponse<bool>.Fail(Changed));
+            events.Publish(AppEvent.Create(AppEventTypes.MemoryChanged, new { id = (Guid?)null, action = "resolved" }));
+            activityLog.Info("memory", Lang.T($"Konflik {level} memory diselesaikan.", $"{level} memory conflict resolved."));
+            return ApiResponse<bool>.Ok(true);
+        }
+        catch (MemoryConflictUnavailableException ex) { return StatusCode(503, ApiResponse<bool>.Fail(ex.Message)); }
     }
 
     [HttpPost("test")]

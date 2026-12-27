@@ -204,7 +204,7 @@
       help: t('File lokal, dibuat otomatis. Kosongkan untuk lokasi default. Cocok bila AIT hanya dipakai di satu komputer.', 'Local file, created automatically. Leave empty for the default location. Fits when AIT is used on one computer only.')
     }
   };
-  let memoryStorage = null;
+  let statusRevision = 0;
 
   const memEl = (prefix, name) => el(prefix + name);
 
@@ -235,7 +235,7 @@
   }
 
   function fillMemoryStorage(m) {
-    memoryStorage = m;
+    statusRevision++;
     const stores = { stm: [m.shortMemory, m.shortStatus], ltm: [m.longMemory, m.longStatus], bzm: [m.businessMemory, m.businessStatus] };
     for (const prefix of memoryPrefixes) {
       const [store, status] = stores[prefix];
@@ -248,22 +248,170 @@
       memEl(prefix, 'PasswordClear').checked = false;
       memEl(prefix, 'PasswordHint').textContent = store.hasPassword ? t('Password tersimpan terenkripsi.', 'Password stored encrypted.') : t('Belum ada password tersimpan.', 'No password stored yet.');
       memEl(prefix, 'Options').value = store.options || '';
-      memEl(prefix, 'Status').innerHTML = memoryStatusHtml(status);
-      memEl(prefix, 'Status').title = memEl(prefix, 'Status').textContent;
-      const notice = memEl(prefix, 'Sync');
-      const details = [];
-      if (status.localReplica && !status.connected) details.push(t('Sinkronisasi tertunda. AIT tetap membaca dan menyimpan memori di komputer ini. Periksa VPN atau izin akses.', 'Sync delayed. AIT still reads and saves memory on this computer. Check your VPN or permissions.'));
-      if (status.syncConflicts) details.push(isEn ? `${status.syncConflicts} sync conflicts. Local and server changes have been kept separate.` : `${status.syncConflicts} konflik sinkronisasi. Perubahan lokal dan server disimpan terpisah.`);
-      notice.hidden = !details.length;
-      notice.textContent = details.join(' ');
-      const trust = memEl(prefix, 'Trust');
-      const labels = [status.sourceProvider, status.localLabel, status.serverLabel, status.mergedLabel].filter(Boolean);
-      const when = status.lastSynchronizedAtUtc ? new Date(status.lastSynchronizedAtUtc).toLocaleString(locale) : t('Belum tersinkron', 'Not synchronized yet');
-      trust.innerHTML = `<span>${escapeHtml(t('Sumber', 'Source'))}: ${escapeHtml(labels.join(' · ') || t('Tidak diketahui', 'Unknown'))}</span><span>${escapeHtml(t('Sinkron terakhir', 'Last sync'))}: ${escapeHtml(when)}</span>`;
-      if (status.conflictDetails?.length) trust.innerHTML += `<span class="text-warning">${escapeHtml(t('Detail konflik', 'Conflict details'))}: ${escapeHtml(status.conflictDetails.join(', '))}</span>`;
+      renderMemoryStatus(prefix, status);
       applyMemoryProvider(prefix);
     }
   }
+
+  function renderMemoryStatus(prefix, status) {
+    memEl(prefix, 'Status').innerHTML = memoryStatusHtml(status);
+    memEl(prefix, 'Status').title = memEl(prefix, 'Status').textContent;
+    const notice = memEl(prefix, 'Sync');
+    const details = [];
+    if (status.localReplica && !status.connected) details.push(t('Sinkronisasi tertunda. AIT tetap membaca dan menyimpan memori di komputer ini. Periksa VPN atau izin akses.', 'Sync delayed. AIT still reads and saves memory on this computer. Check your VPN or permissions.'));
+    if (status.syncConflicts) details.push(isEn ? `Sync conflicts: ${fmt.number(status.syncConflicts)}. Local and server changes have been kept separate.` : `Konflik sinkronisasi: ${fmt.number(status.syncConflicts)}. Perubahan lokal dan server disimpan terpisah.`);
+    notice.hidden = !details.length;
+    notice.textContent = details.join(' ');
+    const trust = memEl(prefix, 'Trust');
+    const labels = [status.sourceProvider, status.localLabel, status.serverLabel, status.mergedLabel].filter(Boolean);
+    const when = status.lastSynchronizedAtUtc ? new Date(status.lastSynchronizedAtUtc).toLocaleString(locale) : t('Belum tersinkron', 'Not synchronized yet');
+    trust.innerHTML = `<span>${escapeHtml(t('Sumber', 'Source'))}: ${escapeHtml(labels.join(' · ') || t('Tidak diketahui', 'Unknown'))}</span><span>${escapeHtml(t('Sinkron terakhir', 'Last sync'))}: ${escapeHtml(when)}</span>`;
+    if (!conflictPagers[prefix]) return;
+    memEl(prefix, 'Conflicts').hidden = !status.conflictDetails?.length;
+    conflictPagers[prefix].set(status.conflictDetails);
+  }
+
+  // An SSE update must not replace unsaved credentials or the user's merge draft.
+  async function refreshMemoryStatus() {
+    const revision = ++statusRevision;
+    try {
+      const m = await api.get('/api/settings/memory-storage');
+      if (revision !== statusRevision) return;
+      renderMemoryStatus('stm', m.shortStatus);
+      renderMemoryStatus('ltm', m.longStatus);
+    } catch (error) { toast(error.message, 'error'); }
+  }
+
+  const conflictPagers = {};
+  const conflictTypes = {
+    LongMemory: 'Long memory', ProjectModule: t('Modul', 'Module'), CodeMapEntry: t('Peta kode', 'Code map'),
+    RepositoryIntegration: t('Integrasi repo', 'Repository integration'), ModuleMergeLog: t('Riwayat penggabungan', 'Merge history')
+  };
+  const conflictModal = el('memoryConflictModal');
+  // Outside the settings form: Enter in the editor and window controls must never save connection settings.
+  document.body.append(conflictModal);
+  const conflictDialog = bootstrap.Modal.getOrCreateInstance(conflictModal);
+  const decisions = conflictModal.querySelectorAll('[data-use-memory]');
+  const description = el('memoryConflictDescription');
+  const message = el('memoryConflictMessage');
+  const reload = el('memoryConflictReload');
+  let review = null;
+  for (const prefix of ['stm', 'ltm']) {
+    const list = memEl(prefix, 'ConflictList');
+    conflictPagers[prefix] = pager(prefix + 'ConflictPager', keys => {
+      list.innerHTML = keys.map(key => {
+        const [type, id] = prefix === 'stm' ? ['ShortMemory', key] : key.split(':');
+        return `<button type="button" class="list-group-item list-group-item-action text-break small" data-memory-conflict="${escapeHtml(key)}">
+          ${escapeHtml(conflictTypes[type] || 'Short memory')} · <span class="text-primary">${t('Bandingkan', 'Compare')}</span>
+          <span class="d-block text-secondary mono small">${escapeHtml(id)}</span></button>`;
+      }).join('');
+    }, 5);
+    list.addEventListener('click', event => {
+      const trigger = event.target.closest('[data-memory-conflict]');
+      if (!trigger || review) return;
+      review = { prefix, trigger, url: `/api/settings/memory-storage/conflicts/${memoryLevels[prefix]}/${encodeURIComponent(trigger.dataset.memoryConflict)}` };
+      conflictDialog.show(trigger);
+      loadConflict();
+    });
+  }
+
+  function renderSide(rows) {
+    if (!rows.length) return `<p class="text-danger">${t('Dihapus', 'Deleted')}</p>`;
+    return rows.map(row => `<article class="border-top py-2">
+      <div class="fw-semibold">${escapeHtml(row.label)}</div>
+      <div class="small text-secondary mono mb-2">${escapeHtml(row.id)}</div>
+      <div class="pre-wrap">${escapeHtml(row.description)}</div>
+      <details class="small mt-2" ${row.description ? '' : 'open'}>
+        <summary>${t('Detail entri', 'Entry details')}</summary>
+        <dl class="mb-0 mt-2">${Object.entries(row.fields).map(([key, value]) =>
+          `<dt class="text-body-secondary fw-normal">${escapeHtml(key)}</dt><dd class="mb-1">${escapeHtml(value)}</dd>`).join('')}</dl>
+      </details>
+    </article>`).join('');
+  }
+
+  function setBusy(busy) {
+    reload.disabled = description.disabled = busy;
+    for (const button of decisions) button.disabled = busy || !review?.preview;
+  }
+
+  async function loadConflict() {
+    const current = review;
+    current.preview = null;
+    setBusy(true);
+    el('memoryConflictSource').textContent = memEl(current.prefix, 'Status').title;
+    el('memoryConflictSides').hidden = el('memoryConflictEditor').hidden = true;
+    for (const button of decisions) button.hidden = true;
+    message.classList.remove('text-danger');
+    message.textContent = t('Membaca kedua versi…', 'Reading both versions…');
+    try {
+      const data = await api.get(current.url);
+      if (review !== current) return;
+      current.preview = data;
+      el('memoryConflictSource').textContent = `${conflictTypes[data.entity] || 'Short memory'} · ${memEl(current.prefix, 'Status').title}`;
+      el('memoryConflictLocal').innerHTML = renderSide(data.local);
+      el('memoryConflictServer').innerHTML = renderSide(data.server);
+      el('memoryConflictSides').hidden = false;
+      el('memoryConflictEditor').hidden = !data.canMerge;
+      description.value = description.defaultValue = data.canMerge ? [...new Set([data.local[0].description, data.server[0].description].filter(Boolean))].join('\n\n') : '';
+      if (data.maxDescriptionLength) description.maxLength = data.maxDescriptionLength;
+      else description.removeAttribute('maxlength');
+      for (const button of decisions) button.hidden = button.dataset.useMemory === 'Merge' && !data.canMerge;
+      message.textContent = !data.local.length || !data.server.length
+        ? t('Memilih sisi yang dihapus akan menghapus entri di kedua sisi. Memilih sisi lain akan memulihkannya.', 'Choosing the deleted side removes the entry from both copies. Choosing the other side restores it.')
+        : t('Pilihan berlaku untuk semua entri di atas dan langsung disimpan di kedua sisi.', 'Your choice applies to all entries shown and is saved to both copies immediately.');
+    } catch (error) {
+      if (review !== current) return;
+      message.classList.add('text-danger');
+      message.textContent = error.message;
+      refreshMemoryStatus();
+    } finally { if (review === current) setBusy(false); }
+  }
+
+  reload.addEventListener('click', async () => {
+    const current = review;
+    if (!el('memoryConflictEditor').hidden && description.value !== description.defaultValue &&
+        !await window.AIThread.ui.confirmAction(t('Buang perubahan pada isi gabungan dan muat ulang?', 'Discard the edited merge and reload?'), reload.textContent, true)) return;
+    if (review === current) loadConflict();
+  });
+  conflictModal.addEventListener('hidden.bs.modal', () => {
+    review?.trigger.focus();
+    review = null;
+    description.value = description.defaultValue = '';
+    el('memoryConflictLocal').replaceChildren();
+    el('memoryConflictServer').replaceChildren();
+  });
+  for (const button of decisions) button.addEventListener('click', async () => {
+    const current = review;
+    const data = current?.preview;
+    if (!data) return;
+    const choice = button.dataset.useMemory;
+    const body = { version: data.version, choice };
+    if (choice === 'Merge') {
+      body.description = description.value;
+      if (!body.description.trim() || (data.maxDescriptionLength && body.description.length > data.maxDescriptionLength)) {
+        toast(data.maxDescriptionLength ? t('Isi deskripsi maksimal 500 karakter.', 'Enter a description up to 500 characters.') : t('Isi deskripsi gabungan.', 'Enter the merged description.'), 'warning');
+        description.focus();
+        return;
+      }
+    }
+    const deleting = choice === 'Local' ? !data.local.length : !data.server.length;
+    const question = deleting ? t('Hapus entri ini dari kedua salinan?', 'Delete this entry from both copies?')
+      : t('Ganti kedua salinan dengan pilihan ini?', 'Replace both copies with this choice?');
+    if (!await window.AIThread.ui.confirmAction(question, button.textContent, deleting) || current !== review) return;
+    setBusy(true);
+    try {
+      await api.post(current.url + '/resolve', body);
+      if (review === current) conflictDialog.hide();
+      toast(t('Konflik memory diselesaikan.', 'Memory conflict resolved.'));
+      refreshMemoryStatus();
+    } catch (error) {
+      if (review !== current) return;
+      if (error.status === 409) current.preview = null;
+      message.classList.add('text-danger');
+      message.textContent = error.message;
+      message.scrollIntoView({ block: 'nearest' });
+    } finally { if (review === current) setBusy(false); }
+  });
 
   function memoryStoreBody(prefix) {
     const port = memEl(prefix, 'Port').value.trim();
@@ -548,7 +696,11 @@
   });
 
   // One EventSource per page (site.js): every live feed of this page goes through this call.
-  stream('types=telegram', {
+  const refreshSync = debounce(refreshMemoryStatus, 400);
+  stream('types=telegram,memory.changed', {
+    'memory.changed': payload => {
+      if (['sync', 'resolved'].includes(payload.data?.action)) refreshSync();
+    },
     'telegram.changed': debounce(() => loadTelegram(true), 300)
   });
 

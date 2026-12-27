@@ -63,3 +63,11 @@ public record MemoryStorageUpdateResultDto(
 public record TestMemoryStoreRequest(MemoryLevel Level, SaveMemoryStoreRequest Store);
 
 public record MemoryStoreTestResultDto(bool Success, long LatencyMs, string Message);
+
+// Empty side = deletion. Colliding catalog keys may have different row ids on the two sides.
+public record MemoryConflictRowDto(Guid Id, string Label, string? Description, IReadOnlyDictionary<string, string> Fields);
+public record MemoryConflictDto(string Entity, string Version, IReadOnlyList<MemoryConflictRowDto> Local,
+    IReadOnlyList<MemoryConflictRowDto> Server, bool CanMerge, int? MaxDescriptionLength = null);
+
+public enum MemoryConflictChoice { Local = 1, Server, Merge }
+public record ResolveMemoryConflictRequest(string Version, MemoryConflictChoice Choice, string? Description = null);

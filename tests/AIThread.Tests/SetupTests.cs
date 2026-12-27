@@ -216,6 +216,12 @@ public class SetupTests
 
         public Task<MemoryStorageSettingsDto> GetAsync(CancellationToken cancellationToken = default) => Task.FromResult(Settings);
 
+        public Task<MemoryConflictDto?> CompareConflictAsync(MemoryLevel level, string key, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> ResolveConflictAsync(MemoryLevel level, string key, ResolveMemoryConflictRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<MemoryStorageUpdateResultDto> UpdateAsync(UpdateMemoryStorageRequest request, CancellationToken cancellationToken = default)
         {
             LastUpdate = request;
