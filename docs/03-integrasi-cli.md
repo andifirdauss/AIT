@@ -456,14 +456,24 @@ aithread skill uninstall gemini        # melepas lagi; hook buatan Anda tidak di
 |---|---|---|---|
 | Codex CLI | `~/.agents/skills` | hook `apply_patch` di `~/.codex/hooks.json` | Hook baru harus disetujui: buka Codex, `/hooks`, setujui dua hook AIT. Sebelum itu hanya skill yang aktif |
 | Gemini CLI | `~/.agents/skills` | hook `write_file`/`replace` di `~/.gemini/settings.json` | |
-| opencode | `~/.agents/skills` | plugin `~/.config/opencode/plugins/aithread.js` | Memakai API plugin V1 |
+| opencode | `~/.agents/skills` | plugin `~/.config/opencode/plugins/aithread.js` | Pilihan native di terminal interaktif v2; versi v1 tetap memakai teks |
 | Qwen Code | `~/.qwen/skills` | hook `write_file`/`edit` di `~/.qwen/settings.json` | |
-| oh-my-pi | `~/.omp/agent/skills` | hook `~/.omp/agent/hooks/pre/aithread.ts` | |
+| oh-my-pi | `~/.omp/agent/skills` | ekstensi `~/.omp/agent/extensions/aithread.ts` | Pilihan native di terminal interaktif |
 
 Perilakunya sama dengan plugin Claude Code, termasuk konfirmasi sekali, `aithread skill off`, dan batasan di atas. File
 konfigurasi yang berisi komentar tidak ditulis; AIT melaporkannya. File lama disimpan sebagai `*.aithread-backup`.
 Salinan skill dan skrip hook berasal dari versi AIT saat perintah dijalankan, jadi ulangi `skill install` setelah
 memperbarui AIT.
+
+#### Pertanyaan planner dengan pemilih bawaan
+
+> Jalankan `aithread skill install omp` atau `aithread skill install opencode`, lalu buka ulang CLI dan pilih model AIT.
+
+Di terminal interaktif oh-my-pi dan opencode, pertanyaan planner dengan 2–4 opsi bisa dijawab lewat menu pilihan bawaan. Pilih dengan panah dan Enter, atau masukkan jawaban sendiri. AIT melanjutkan thread yang sama. Jika menu dibatalkan, Anda masih bisa membalas dengan nomor opsi atau teks di sesi yang sama selama pertanyaan belum kedaluwarsa.
+
+Tanpa adapter atau UI interaktif yang kompatibel, AIT tetap menampilkan pilihan bernomor. Permintaan izin tetap memakai alur persetujuan yang ada.
+
+**Rencana berikutnya:** integrasikan pemilih Claude Code dan Codex setelah jawaban dari antarmuka masing-masing terbukti bisa kembali ke thread AIT yang sama. Gunakan kembali menu terminal `aithread chat` untuk pertanyaan planner, lalu evaluasi dukungan Gemini CLI dan Qwen Code.
 
 ## CLI resmi sebagai mesin model (tanpa 9router)
 

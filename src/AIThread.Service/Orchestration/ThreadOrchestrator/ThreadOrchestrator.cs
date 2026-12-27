@@ -64,7 +64,8 @@ public sealed partial class ThreadOrchestrator(
 
     // Resume and Reply are set when the thread continues after a planner question; Request then carries the
     // original request plus the clarification.
-    private sealed record PreparedThread(ThreadRun Thread, ProjectContext Project, ThreadRequest Request, PendingQuestion? Resume = null, string? Reply = null);
+    private sealed record PreparedThread(ThreadRun Thread, ProjectContext Project, ThreadRequest Request,
+        PendingQuestion? Resume = null, string? Reply = null, string? PlannerAnswer = null);
 
     // Rows are all task rows of the thread; RetryTasks the planned tasks that did not succeed. Cancellation is the
     // registry entry taken while preparing.

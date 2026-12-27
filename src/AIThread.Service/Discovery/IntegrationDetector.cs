@@ -23,6 +23,7 @@ public static partial class IntegrationDetector
         if (string.IsNullOrWhiteSpace(root) || root.StartsWith(@"\\") || root.StartsWith("//"))
             return new([], [], [], [], true);
         var folder = new DirectoryInfo(root);
+        if (IsTestProject(folder.Name)) return new([], [], [], [], false);
         var scan = new Scan(folder.FullName, ct);
         try
         {
@@ -39,6 +40,7 @@ public static partial class IntegrationDetector
         return scan.Result();
     }
 
+    private static bool IsTestProject(string name) => name.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase);
     private static bool Linked(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0;
     private static bool Nested(DirectoryInfo dir) => Path.Exists(Path.Combine(dir.FullName, ".git"));
     private static Regex Pattern(string pattern, bool sensitive = false) => new(pattern,
@@ -82,7 +84,8 @@ public static partial class IntegrationDetector
                         if (entry is DirectoryInfo dir)
                         {
                             if (Skip.Contains(dir.Name) || dir.Name.StartsWith('.') && dir.Name != ".github"
-                                || dir.Name == "lib" && item.Folder.Name == "wwwroot"
+                                || IsTestProject(dir.Name) || dir.Name.EndsWith(".Migrations", StringComparison.OrdinalIgnoreCase)
+                                || IsBundledWebAssetDirectory(item.Folder.Name, dir.Name)
                                 || SecretPaths.IsProtected(dir.FullName, root, policy) || Nested(dir)) continue;
                             if (item.Depth >= 16) { Partial = true; continue; }
                             queue.Enqueue((dir, item.Depth + 1));
@@ -107,6 +110,11 @@ public static partial class IntegrationDetector
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Partial = true; }
             }
         }
+
+        // Skip packaged themes before walking them: their build manifests and demo calls are not app evidence.
+        private static bool IsBundledWebAssetDirectory(string parent, string name) =>
+            IgnoreCase.Equals(parent, "wwwroot") &&
+            (IgnoreCase.Equals(name, "lib") || IgnoreCase.Equals(name, "theme") || IgnoreCase.Equals(name, "themes"));
 
         private static readonly Regex Identifier = Pattern(@"\A[a-z][a-z0-9_.-]{1,89}\z");
         private static readonly Regex Sensitive = Pattern(@"password|passwd|secret|token|credential|api[-_.]?key|connectionstring|privatekey|gh[pousr]_|github_pat_|[a-z0-9]{36}");

@@ -68,6 +68,60 @@ public sealed class IntegrationDetectorTests : IDisposable
     }
 
     [Fact]
+    public void BundledThemesAndMigrationToolsAreNotIntegrationEvidence()
+    {
+        Put("Master-Data/WWWROOT/Theme/tools/package.json", """{"name":"@theme/build","dependencies":{"@ckeditor/ckeditor5-build-classic":"1","@theme/demo-client":"1"}}""");
+        Put("Master-Data/WWWROOT/Theme/src/js/layout/search.js", "fetch('/demo/search.php');");
+        Put("Master-Data/wwwroot/themes/example/openapi.json", """{"paths":{"/demo/orders":{"get":{}}}}""");
+        Put("Master-Data/wwwroot/lib/demo.js", "fetch('/demo/library');");
+        Put("MasterData.Migrations/appsettings.Development.json", """{"txtGlobalAPI_Url":"https://global.example.test/"}""");
+        Put("Master-Data/wwwroot/js/app.js", "fetch('/api/catalog/items');");
+        Put("Master-Data/features/theme/app.js", "fetch('/api/branding/theme');");
+        Put("Master-Data/appsettings.Development.json", """{"OrdersService":{"BaseUrl":"https://orders.example.test/"}}""");
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Equal(new[] { "branding", "catalog", "OrdersService" }, profile.Hints.Select(h => h.Name));
+        Assert.DoesNotContain("build", profile.Names);
+        Assert.Empty(profile.Contracts);
+        Assert.False(profile.Partial);
+    }
+
+    [Fact]
+    public void TestProjectDirectoriesDoNotProvideIntegrationEvidence()
+    {
+        const string testProject = "src/MasterData.TeStS";
+        Put($"{testProject}/Client.cs", "namespace MasterData.Tests; record DemoResponse(string Value);");
+        Put($"{testProject}/Fixtures/client.js", "fetch('/api/demo/items');");
+        Put($"{testProject}/appsettings.json", """{"DemoService":{"BaseUrl":"https://demo.example.test/"}}""");
+        Put("src/MasterData.TestsSupport/client.js", "fetch('/api/catalog/items');");
+
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Equal("catalog", Assert.Single(profile.Hints).Name);
+        Assert.DoesNotContain("MasterData.Tests", profile.Names);
+        Assert.Empty(profile.Contracts);
+
+        var standalone = IntegrationDetector.Read(Path.Combine(Root, testProject), default);
+        Assert.Empty(standalone.Hints);
+        Assert.Empty(standalone.Contracts);
+        Assert.Empty(standalone.Names);
+        Assert.False(standalone.Partial);
+    }
+
+    [Fact]
+    public void NpmDiscoveryNeedsMoreThanARegistryScope()
+    {
+        Put("packages-app/package.json", """
+            {"name":"@acme/sales-web","dependencies":{
+              "@ckeditor/ckeditor5-alignment":"^40.0.0", "@shopify/draggable":"1", "@fortawesome/fontawesome-free":"1",
+              "@yaireo/tagify":"1", "@eonasdan/tempus-dominus":"1", "@types/mock-client":"1",
+              "@acme/warehouse":"^2.0.0", "@partner/stock-client":"1",
+              "billing":"file:../../billing", "local-sdk":"file:../shared"
+            }}
+            """);
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Equal(new[] { "billing", "stock-client", "warehouse" }, profile.Hints.Select(h => h.Name));
+    }
+
+    [Fact]
     public void DeniedNestedAndOversizeFilesAreNotEvidence()
     {
         Put(".aithread/project.json", """{"secrets":{"deny":["private/**",".env"]}}""");

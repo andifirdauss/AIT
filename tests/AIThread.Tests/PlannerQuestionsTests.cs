@@ -1,5 +1,9 @@
 using System.Text.Json.Nodes;
+using AIThread.Common.Enums;
+using AIThread.Common.Localization;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Implementations;
+using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 
 namespace AIThread.Tests;
@@ -109,13 +113,143 @@ public class PlannerQuestionsTests
         Assert.Equal(expected, NineRouterService.CachedTokensOf(JsonNode.Parse(usage)));
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(null, " \t ")]
+    [InlineData(0, null)]
+    [InlineData(3, null)]
+    [InlineData(2, "")]
+    public void Invalid_native_answer_leaves_the_question_available(int? option, string? text)
+    {
+        var store = new PendingQuestionStore(new ManualTime());
+        var project = Guid.NewGuid();
+        var choice = NewChoice();
+        var pending = store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), choice);
+
+        Assert.Null(store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(option, text)));
+        Assert.Null(store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(null, new string('a', 4097))));
+        Assert.Same(pending, store.FindNative("session", project, choice.Client, choice.ToolUseId));
+        Assert.Same(pending, store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(null, " 1 ")));
+        Assert.Null(store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(2, null)));
+    }
+
+    [Fact]
+    public void Native_answer_must_match_session_project_client_and_current_tool_id()
+    {
+        var store = new PendingQuestionStore(new ManualTime());
+        var project = Guid.NewGuid();
+        var previous = NewChoice();
+        store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), previous);
+        var choice = NewChoice();
+        var replacement = store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), choice);
+        var answer = new NativeChoiceAnswer(1, null);
+
+        Assert.Null(store.TryTakeNative("SESSION", project, choice.Client, choice.ToolUseId, answer));
+        Assert.Null(store.TryTakeNative("session", Guid.NewGuid(), choice.Client, choice.ToolUseId, answer));
+        Assert.Null(store.TryTakeNative("session", project, NativeChoiceClient.OpenCode, choice.ToolUseId, answer));
+        Assert.Null(store.TryTakeNative("session", project, previous.Client, previous.ToolUseId, answer));
+        Assert.Same(replacement, store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, answer));
+    }
+
+    [Fact]
+    public void Native_answer_at_expiry_leaves_cleanup_to_the_expiry_worker()
+    {
+        var time = new ManualTime();
+        var store = new PendingQuestionStore(time);
+        var project = Guid.NewGuid();
+        var choice = NewChoice();
+        var pending = store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), choice);
+        time.Advance(PendingQuestionStore.Lifetime);
+
+        Assert.Null(store.FindNative("session", project, choice.Client, choice.ToolUseId));
+        Assert.Null(store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(1, null)));
+        Assert.Same(pending, Assert.Single(store.TakeExpired()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Native_claim_loses_if_a_competing_answer_or_replacement_wins_after_lookup(bool replace)
+    {
+        var time = new ManualTime();
+        var store = new PendingQuestionStore(time);
+        var project = Guid.NewGuid();
+        var choice = NewChoice();
+        var replacement = NewChoice();
+        var pending = store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), choice);
+        PendingQuestion? winner = null;
+
+        // Interleave at the expiry check, after lookup but before the conditional remove.
+        time.BeforeRead = () => winner = replace
+            ? store.Add(Guid.NewGuid(), project, "session", Question, Conversation(), replacement)
+            : store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(2, null));
+
+        Assert.Null(store.TryTakeNative("session", project, choice.Client, choice.ToolUseId, new(1, null)));
+        if (replace)
+        {
+            Assert.NotNull(winner);
+            Assert.Same(winner, store.TryTakeNative("session", project, replacement.Client, replacement.ToolUseId, new(1, null)));
+        }
+        else Assert.Same(pending, winner);
+    }
+
+    [Fact]
+    public async Task Native_free_text_resumes_the_same_thread_without_interpreting_an_option_number()
+    {
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await h.AddNodeAsync(NodeRole.Planner, "planner-model");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var router = h.Router;
+        var secret = "ghp_" + new string('a', 18) + "B1c2D3e4F5g6H7i8J9";
+        h.Service<ISecretGuard>().Configure(enabled: true, maskPassthrough: true);
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.AskUser, new
+        {
+            question = $"Which approach should we use? {secret}",
+            options = new[] { new { label = secret, description = secret }, new { label = "Second", description = "Use the second approach" } }
+        })).On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Answer received.", Answer = "Done." }));
+        var request = new ThreadRequest(ThreadSource.ClaudeCode, "Please explain how this application works.", null, null,
+            h.Project.Root, h.ProjectId, "native-service-test") { NativeChoiceClient = NativeChoiceClient.OhMyPi };
+        var observer = new RecordingObserver();
+
+        var paused = await h.Orchestrator.RunAsync(request, observer, timeout.Token);
+        Assert.Equal(ThreadStatus.AwaitingInput, paused.Status);
+        var choice = Assert.IsType<NativeChoicePrompt>(paused.NativeChoice);
+        Assert.Equal(Lang.English, choice.Language);
+        Assert.DoesNotContain(secret, choice.Question);
+        Assert.DoesNotContain(secret, choice.Options[0].Label);
+        Assert.DoesNotContain(secret, choice.Options[0].Description!);
+        Assert.DoesNotContain("Reply with the option number", observer.Final);
+        var stored = (await h.LoadThreadAsync(paused.ThreadId)).FinalResponse!;
+        Assert.Contains("Reply with the option number", stored);
+        Assert.DoesNotContain(secret, stored);
+
+        var resumed = await h.Orchestrator.RunNativeAnswerAsync(request with { Prompt = string.Empty, NativeChoiceClient = null },
+            choice.Client, choice.ToolUseId, new(null, " 1 "), new RecordingObserver(), timeout.Token);
+        Assert.NotNull(resumed);
+        Assert.Equal(paused.ThreadId, resumed.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, resumed.Status);
+        var call = router.CallsTo(ScriptedAgent.Planner)[^1];
+        var answer = call.Messages.OfType<JsonObject>().Last(m => m["role"]?.GetValue<string>() == "tool")["content"]!.GetValue<string>();
+        Assert.Equal("The developer replied (it may answer your question or change the request):\n1", answer);
+    }
+
+    private static NativeChoicePrompt NewChoice() => new($"toolu_ait_{Guid.NewGuid():N}", NativeChoiceClient.OhMyPi, "id", Question.Question, Question.Options);
+
     private static PlannerConversation Conversation() => new([], Guid.NewGuid(), 3, 100, 0, "call_1", 1, false);
 
     private sealed class ManualTime : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 10, 3, 8, 0, 0, TimeSpan.Zero);
 
-        public override DateTimeOffset GetUtcNow() => _now;
+        public Action? BeforeRead { get; set; }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            var callback = BeforeRead;
+            BeforeRead = null;
+            callback?.Invoke();
+            return _now;
+        }
 
         public void Advance(TimeSpan by) => _now += by;
     }

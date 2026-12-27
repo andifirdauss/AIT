@@ -2,7 +2,9 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIThread.Common.Localization;
+using AIThread.Service.CliBackend;
 using AIThread.Service.Implementations.Cli;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AIThread.UI.Hosting.Agent;
 
@@ -12,7 +14,7 @@ public sealed record SkillInstallResult(string Cli, IReadOnlyList<string> Files,
 // Gives a coding CLI what the Claude Code plugin gives Claude Code: the aithread-orchestrator skill and the hook that
 // holds file edits for AIT. The skill and the gate script are the plugin's own files, embedded in the exe. Hooks go into
 // the CLI's user configuration, in the entries only AIT owns; opencode and oh-my-pi take a small plugin file instead.
-public sealed class SkillInstaller(string home, string aitHome)
+public sealed class SkillInstaller(string home, string aitHome, Func<string?>? openCodeVersion = null, string? openCodeConfigDirectory = null)
 {
     public static readonly IReadOnlyList<string> Clis = ["codex", "gemini", "opencode", "qwen", "omp"];
 
@@ -30,7 +32,7 @@ public sealed class SkillInstaller(string home, string aitHome)
     {
         "codex" => Path.Combine(home, ".codex"),
         "gemini" => Path.Combine(home, ".gemini"),
-        "opencode" => Path.Combine(home, ".config", "opencode"),
+        "opencode" => OpenCodeConfigDirectory,
         "qwen" => Path.Combine(home, ".qwen"),
         _ => Path.Combine(home, ".omp")
     });
@@ -47,9 +49,11 @@ public sealed class SkillInstaller(string home, string aitHome)
         switch (cli)
         {
             case "opencode":
-                return new SkillInstallResult(cli, [skill, WriteAdapter(OpenCodePlugin, "ait.opencode.js")]);
+                return InstallOpenCode(skill);
             case "omp":
-                return new SkillInstallResult(cli, [skill, WriteAdapter(OmpHook, "ait.omp.ts")]);
+                var extension = WriteAdapter(OmpExtension, Resource("ait.omp.ts"));
+                if (File.Exists(OmpLegacyHook)) File.Delete(OmpLegacyHook);
+                return new SkillInstallResult(cli, [skill, extension]);
             case "codex":
                 MergeHooks(CodexHooks, "UserPromptSubmit", "PreToolUse", "^apply_patch$", 3);
                 return new SkillInstallResult(cli, [skill, CodexHooks], Lang.T(
@@ -71,12 +75,14 @@ public sealed class SkillInstaller(string home, string aitHome)
         var hooks = HooksFile(cli);
         if (cli is not ("opencode" or "omp")) RemoveHooks(hooks);
         else if (File.Exists(hooks)) File.Delete(hooks);
+        if (cli == "opencode") RemoveOpenCodeTui();
+        if (cli == "omp" && File.Exists(OmpLegacyHook)) File.Delete(OmpLegacyHook);
 
         // The shared copy stays while another CLI still uses it.
         var skill = Path.Combine(SkillRoot(cli), SkillName);
         var inUse = SharedSkillClis.Contains(cli) && SharedSkillClis.Any(IsInstalled);
         if (!inUse && Directory.Exists(skill)) Directory.Delete(skill, recursive: true);
-        return new SkillInstallResult(cli, [skill, hooks]);
+        return new SkillInstallResult(cli, cli == "opencode" ? [skill, hooks, OpenCodeTuiPlugin] : [skill, hooks]);
     }
 
     private bool IsInstalled(string cli)
@@ -88,7 +94,7 @@ public sealed class SkillInstaller(string home, string aitHome)
     private string HooksFile(string cli) => cli switch
     {
         "opencode" => OpenCodePlugin,
-        "omp" => OmpHook,
+        "omp" => OmpExtension,
         "codex" => CodexHooks,
         "gemini" => GeminiSettings,
         _ => QwenSettings
@@ -100,9 +106,23 @@ public sealed class SkillInstaller(string home, string aitHome)
 
     private string QwenSettings => Path.Combine(home, ".qwen", "settings.json");
 
-    private string OpenCodePlugin => Path.Combine(home, ".config", "opencode", "plugins", "aithread.js");
+    private string OpenCodeConfigDirectory => openCodeConfigDirectory
+        ?? (Environment.GetEnvironmentVariable("OPENCODE_CONFIG_DIR") is { Length: > 0 } config
+            ? config
+            : Path.Combine(Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } xdg
+                ? xdg : Path.Combine(home, ".config"), "opencode"));
 
-    private string OmpHook => Path.Combine(home, ".omp", "agent", "hooks", "pre", "aithread.ts");
+    private string OpenCodePlugins => Path.Combine(OpenCodeConfigDirectory, "plugins");
+
+    private string OpenCodePlugin => Path.Combine(OpenCodePlugins, "aithread.js");
+
+    private string OpenCodeTuiDirectory => Path.Combine(OpenCodePlugins, "aithread-tui");
+
+    private string OpenCodeTuiPlugin => Path.Combine(OpenCodeTuiDirectory, "tui.js");
+
+    private string OmpExtension => Path.Combine(home, ".omp", "agent", "extensions", "aithread.ts");
+
+    private string OmpLegacyHook => Path.Combine(home, ".omp", "agent", "hooks", "pre", "aithread.ts");
 
     // Codex, Gemini CLI and opencode all read ~/.agents/skills, and a second copy elsewhere would be reported as a conflict.
     private string SkillRoot(string cli) => cli switch
@@ -116,11 +136,50 @@ public sealed class SkillInstaller(string home, string aitHome)
     // Forward slashes read the same in cmd.exe, PowerShell and bash, whichever one the CLI runs its hooks in.
     private string HookCommand => $"node \"{GatePath.Replace('\\', '/')}\"";
 
-    private string WriteAdapter(string path, string resource)
+    private SkillInstallResult InstallOpenCode(string skill)
+    {
+        var version = openCodeVersion is null ? DetectOpenCodeVersion() : openCodeVersion();
+        var versionNumber = version?.Trim();
+        if (versionNumber?.StartsWith("opencode ", StringComparison.OrdinalIgnoreCase) == true)
+            versionNumber = versionNumber[9..].TrimStart();
+        var major = versionNumber?.TrimStart('v', 'V').Split('.', 2)[0];
+        // Leave an existing V2 install usable if detection is temporarily unavailable.
+        var useV2 = major == "2" || (major != "1" && File.Exists(OpenCodeTuiPlugin));
+        var entrypoint = useV2 ? "ait.opencode-v2.js" : "ait.opencode.js";
+        var plugin = WriteAdapter(OpenCodePlugin, Resource("ait.opencode-gate.js") + "\n" + Resource(entrypoint));
+        if (useV2)
+        {
+            Write(OpenCodeTuiPlugin, Resource("ait.opencode-tui.js"));
+            return new SkillInstallResult("opencode", [skill, plugin, OpenCodeTuiPlugin]);
+        }
+
+        RemoveOpenCodeTui();
+        return new SkillInstallResult("opencode", [skill, plugin], major == "1" ? null : Lang.T(
+            "Versi OpenCode tidak dikenali. Setelah OpenCode tersedia di PATH, jalankan lagi `aithread skill install opencode`.",
+            "The OpenCode version was not recognized. Once OpenCode is available on PATH, run `aithread skill install opencode` again."));
+    }
+
+    private static string? DetectOpenCodeVersion()
+    {
+        const string command = "opencode";
+        var launch = CliProcess.Resolve(null, command, "@opencode/cli")
+                     ?? CliProcess.Resolve(null, command, "opencode-ai");
+        return CliProcess.ProbeAsync(command, "OpenCode", command, launch, _ => { }, NullLogger.Instance, CancellationToken.None)
+            .GetAwaiter().GetResult().Version;
+    }
+
+    private void RemoveOpenCodeTui()
+    {
+        if (File.Exists(OpenCodeTuiPlugin)) File.Delete(OpenCodeTuiPlugin);
+        if (Directory.Exists(OpenCodeTuiDirectory) && !Directory.EnumerateFileSystemEntries(OpenCodeTuiDirectory).Any())
+            Directory.Delete(OpenCodeTuiDirectory);
+    }
+
+    private string WriteAdapter(string path, string source)
     {
         // As a JSON string: a Windows path has backslashes, and the placeholder sits inside quotes.
         var literal = JsonSerializer.Serialize(GatePath);
-        Write(path, Resource(resource).Replace($"\"{GatePlaceholder}\"", literal));
+        Write(path, source.Replace($"\"{GatePlaceholder}\"", literal));
         return path;
     }
 

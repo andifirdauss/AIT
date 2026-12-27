@@ -456,14 +456,24 @@ aithread skill uninstall gemini        # removes it again; your own hooks are no
 |---|---|---|---|
 | Codex CLI | `~/.agents/skills` | `apply_patch` hook in `~/.codex/hooks.json` | New hooks must be approved: open Codex, `/hooks`, approve the two AIT hooks. Until then only the skill is active |
 | Gemini CLI | `~/.agents/skills` | `write_file`/`replace` hook in `~/.gemini/settings.json` | |
-| opencode | `~/.agents/skills` | plugin `~/.config/opencode/plugins/aithread.js` | Uses the V1 plugin API |
+| opencode | `~/.agents/skills` | plugin `~/.config/opencode/plugins/aithread.js` | Native choices in interactive v2 terminals; v1 still uses text |
 | Qwen Code | `~/.qwen/skills` | `write_file`/`edit` hook in `~/.qwen/settings.json` | |
-| oh-my-pi | `~/.omp/agent/skills` | hook `~/.omp/agent/hooks/pre/aithread.ts` | |
+| oh-my-pi | `~/.omp/agent/skills` | extension `~/.omp/agent/extensions/aithread.ts` | Native choices in interactive terminals |
 
 They behave like the Claude Code plugin, including the single confirmation, `aithread skill off`, and the limits above.
 A configuration file with comments is not written; AIT reports it. The old file is kept as `*.aithread-backup`. The
 skill and hook script are copies from the AIT version that ran the command, so run `skill install` again after updating
 AIT.
+
+#### Planner questions with a native picker
+
+> Run `aithread skill install omp` or `aithread skill install opencode`, then reopen the CLI and choose the AIT model.
+
+In interactive oh-my-pi and opencode terminals, planner questions with 2–4 options can use the CLI's native picker. Select with the arrow keys and Enter, or enter your own answer. AIT continues the same thread. If you dismiss the picker, reply with an option number or text in the same session before the question expires.
+
+Without a compatible adapter or interactive UI, AIT still shows numbered options. Permission requests keep their existing approval flow.
+
+**Roadmap:** connect the Claude Code and Codex pickers once answers from each UI have been verified to resume the original AIT thread. Reuse the terminal menu in `aithread chat` for planner questions, then evaluate Gemini CLI and Qwen Code.
 
 ## Official CLI as the model engine (no 9router)
 

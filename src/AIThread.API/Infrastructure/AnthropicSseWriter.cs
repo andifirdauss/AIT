@@ -1,14 +1,17 @@
+using System.Text.Json.Nodes;
 using AIThread.Service.Models;
 using Microsoft.AspNetCore.Http;
 
 namespace AIThread.API.Infrastructure;
 
-// Emits an Anthropic Messages API stream with a single text block:
-// message_start -> content_block_start -> content_block_delta* -> content_block_stop -> message_delta -> message_stop.
+// Emits streaming progress as one text block, followed by a client tool call when the planner pauses for a choice.
 // Pings keep Claude Code's connection alive while the planner and executors are busy.
 public sealed class AnthropicSseWriter(HttpResponse response, string model) : SseStreamWriter(response)
 {
     private readonly string _messageId = "msg_aithread_" + Guid.NewGuid().ToString("N")[..24];
+    private NativeToolUse? _tool;
+
+    internal void SetToolUse(NativeToolUse tool) => _tool = tool;
 
     protected override async Task OnStartAsync(CancellationToken cancellationToken)
     {
@@ -42,10 +45,24 @@ public sealed class AnthropicSseWriter(HttpResponse response, string model) : Ss
     protected override async Task OnFinishAsync(CancellationToken cancellationToken)
     {
         await WriteFrameAsync("content_block_stop", new { type = "content_block_stop", index = 0 }, cancellationToken);
+        if (_tool is { } tool)
+        {
+            await WriteFrameAsync("content_block_start", new
+            {
+                type = "content_block_start", index = 1,
+                content_block = new { type = "tool_use", id = tool.Id, name = tool.Name, input = new JsonObject() }
+            }, cancellationToken);
+            await WriteFrameAsync("content_block_delta", new
+            {
+                type = "content_block_delta", index = 1,
+                delta = new { type = "input_json_delta", partial_json = tool.Input.ToJsonString() }
+            }, cancellationToken);
+            await WriteFrameAsync("content_block_stop", new { type = "content_block_stop", index = 1 }, cancellationToken);
+        }
         await WriteFrameAsync("message_delta", new
         {
             type = "message_delta",
-            delta = new { stop_reason = "end_turn", stop_sequence = (string?)null },
+            delta = new { stop_reason = _tool is null ? "end_turn" : "tool_use", stop_sequence = (string?)null },
             usage = new { output_tokens = OutputTokens }
         }, cancellationToken);
         await WriteFrameAsync("message_stop", new { type = "message_stop" }, cancellationToken);

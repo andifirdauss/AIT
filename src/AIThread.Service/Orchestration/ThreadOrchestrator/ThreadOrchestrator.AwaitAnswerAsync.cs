@@ -25,8 +25,11 @@ public sealed partial class ThreadOrchestrator
         var thread = recorder.Thread;
         // The user can answer immediately. Do not let cleanup of this lease delete a resumed run's new lease.
         if (recorder.Team is not null) await recorder.Team.DisposeAsync();
-        var text = pause.Question.ToText();
-        await progress.FinalAsync(text, cancellationToken);
+        var nativeChoice = BindNativeChoice(request, pause.Question);
+        var question = nativeChoice is null ? pause.Question : new PlannerQuestion(nativeChoice.Question, nativeChoice.Options);
+        var text = question.ToText();
+        if (nativeChoice is null) await progress.FinalAsync(text, cancellationToken);
+        else await progress.CloseAsync();
         await recorder.UpdateThreadAsync(t =>
         {
             t.Status = ThreadStatus.AwaitingInput;
@@ -43,11 +46,12 @@ public sealed partial class ThreadOrchestrator
             t.TotalMs = (t.TotalMs ?? 0) + total.ElapsedMilliseconds;
         });
         // A dashboard thread has no session: its permission requests are answered on the thread page, under its own key.
-        questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), pause.Question,
-            pause.Conversation with { UnitTests = unitTests, Lessons = recorder.Lessons });
-        if (pause.Question.Approval is not null)
+        questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), question,
+            pause.Conversation with { UnitTests = unitTests, Lessons = recorder.Lessons }, nativeChoice);
+        if (question.Approval is not null)
             eventBus.Publish(AppEvent.Create(AppEventTypes.ApprovalRequested, new { ThreadId = thread.Id, project.ProjectId }, thread.Id));
-        recorder.Log(ActivityLevel.Info, Lang.T($"Planner bertanya ke developer; thread menunggu jawaban: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}", $"The planner asked the developer; the thread waits for the answer: {Truncate(pause.Question.Question.ReplaceLineEndings(" "), 200)}"));
-        return new ThreadResult(thread.Id, ThreadStatus.AwaitingInput, progress.Transcript, TotalTokens(thread));
+        var shown = Truncate(question.Question.ReplaceLineEndings(" "), 200);
+        recorder.Log(ActivityLevel.Info, Lang.T($"Planner bertanya ke developer; thread menunggu jawaban: {shown}", $"The planner asked the developer; the thread waits for the answer: {shown}"));
+        return new ThreadResult(thread.Id, ThreadStatus.AwaitingInput, progress.Transcript, TotalTokens(thread)) { NativeChoice = nativeChoice };
     }
 }

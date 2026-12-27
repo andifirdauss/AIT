@@ -9,6 +9,10 @@ public interface IThreadOrchestrator
     // Runs planner -> parallel executors -> wrapper. Failures are reported in the result, not thrown.
     Task<ThreadResult> RunAsync(ThreadRequest request, IThreadObserver observer, CancellationToken cancellationToken);
 
+    // Resumes only the planner question bound to this native tool call. Returns null if it cannot be resumed.
+    Task<ThreadResult?> RunNativeAnswerAsync(ThreadRequest request, NativeChoiceClient client, string toolUseId,
+        NativeChoiceAnswer answer, IThreadObserver observer, CancellationToken cancellationToken);
+
     // Fire-and-forget variant for runs started from the dashboard. Returns the thread id once it exists.
     Task<Guid> StartInBackgroundAsync(ThreadRequest request, CancellationToken cancellationToken);
 

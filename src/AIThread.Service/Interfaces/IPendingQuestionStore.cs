@@ -1,10 +1,16 @@
+using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 
 namespace AIThread.Service.Interfaces;
 
 public interface IPendingQuestionStore
 {
-    PendingQuestion Add(Guid threadId, Guid projectId, string sessionId, PlannerQuestion question, PlannerConversation conversation);
+    PendingQuestion Add(Guid threadId, Guid projectId, string sessionId, PlannerQuestion question, PlannerConversation conversation,
+        NativeChoicePrompt? nativeChoice = null);
+
+    PendingQuestion? FindNative(string sessionId, Guid projectId, NativeChoiceClient client, string toolUseId);
+
+    PendingQuestion? TryTakeNative(string sessionId, Guid projectId, NativeChoiceClient client, string toolUseId, NativeChoiceAnswer answer);
 
     PendingQuestion? TryTake(string? sessionId, Guid projectId, out PendingQuestion? stale);
 

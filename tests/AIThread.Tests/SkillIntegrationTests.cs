@@ -205,11 +205,11 @@ public class SkillIntegrationTests
 
     [Theory]
     [InlineData("opencode", ".config/opencode/plugins/aithread.js")]
-    [InlineData("omp", ".omp/agent/hooks/pre/aithread.ts")]
+    [InlineData("omp", ".omp/agent/extensions/aithread.ts")]
     public void In_process_clis_get_a_plugin_file_that_names_the_gate(string cli, string plugin)
     {
         using var workspace = new TempWorkspace();
-        var installer = new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread"));
+        var installer = AdapterInstaller(workspace.Root, () => "1.2.27");
         var path = Path.Combine(workspace.Root, plugin);
 
         installer.Install(cli);
@@ -227,7 +227,7 @@ public class SkillIntegrationTests
     public void The_shared_skill_stays_until_the_last_cli_using_it_is_removed()
     {
         using var workspace = new TempWorkspace();
-        var installer = new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread"));
+        var installer = AdapterInstaller(workspace.Root, () => "1.2.27");
         var skill = Path.Combine(workspace.Root, ".agents", "skills", "aithread-orchestrator");
         installer.Install("codex");
         installer.Install("opencode");
@@ -252,6 +252,61 @@ public class SkillIntegrationTests
 
         Assert.Equal(commented, File.ReadAllText(path));
     }
+
+    [Fact]
+    public void OpenCode_upgrade_and_downgrade_keep_one_server_plugin_and_remove_only_the_owned_companion()
+    {
+        using var workspace = new TempWorkspace();
+        string? version = "1.2.27";
+        var installer = AdapterInstaller(workspace.Root, () => version);
+        var plugins = Path.Combine(workspace.Root, ".config", "opencode", "plugins");
+        var server = Path.Combine(plugins, "aithread.js");
+        var companion = Path.Combine(plugins, "aithread-tui", "tui.js");
+        var unrelated = Path.Combine(plugins, "aithread-tui", "my-file.txt");
+
+        installer.Install("opencode");
+        version = "opencode v2.4.6";
+        installer.Install("opencode");
+        Assert.Equal([server], Directory.GetFiles(plugins));
+        Assert.True(File.Exists(companion));
+        File.WriteAllText(unrelated, "mine");
+
+        version = null;
+        installer.Install("opencode");
+        Assert.True(File.Exists(companion));
+
+        version = "1.2.27";
+        installer.Install("opencode");
+        Assert.False(File.Exists(companion));
+        Assert.Equal("mine", File.ReadAllText(unrelated));
+        Assert.True(File.Exists(server));
+
+        version = "2.4.6";
+        installer.Install("opencode");
+        installer.Uninstall("opencode");
+        Assert.False(File.Exists(server));
+        Assert.False(File.Exists(companion));
+        Assert.Equal("mine", File.ReadAllText(unrelated));
+    }
+
+    [Fact]
+    public void Omp_upgrade_removes_the_legacy_gate_without_leaving_a_duplicate_hook()
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => null);
+        var agent = Path.Combine(workspace.Root, ".omp", "agent");
+        var legacy = Path.Combine(agent, "hooks", "pre", "aithread.ts");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        File.WriteAllText(legacy, "old gate");
+
+        installer.Install("omp");
+
+        Assert.False(File.Exists(legacy));
+        Assert.True(File.Exists(Path.Combine(agent, "extensions", "aithread.ts")));
+    }
+
+    private static SkillInstaller AdapterInstaller(string home, Func<string?> openCodeVersion) =>
+        new(home, Path.Combine(home, "AIThread"), openCodeVersion, Path.Combine(home, ".config", "opencode"));
 
     private static string OnlyFix(DoctorFacts facts) => Assert.Single(DoctorCommand.FixesFor(facts)).Id;
 

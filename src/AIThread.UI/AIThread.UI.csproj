@@ -14,7 +14,10 @@
     <!-- What "aithread skill install" writes for a coding CLI; the skill and the gate script are the Claude Code plugin's own files. -->
     <EmbeddedResource Include="..\..\integrations\claude-plugin\aithread\hooks\gate.mjs" LogicalName="ait.gate.mjs" />
     <EmbeddedResource Include="..\..\integrations\claude-plugin\aithread\skills\aithread-orchestrator\SKILL.md" LogicalName="ait.SKILL.md" />
+    <EmbeddedResource Include="..\..\integrations\adapters\opencode-gate.js" LogicalName="ait.opencode-gate.js" />
     <EmbeddedResource Include="..\..\integrations\adapters\opencode.js" LogicalName="ait.opencode.js" />
+    <EmbeddedResource Include="..\..\integrations\adapters\opencode-v2.js" LogicalName="ait.opencode-v2.js" />
+    <EmbeddedResource Include="..\..\integrations\adapters\opencode-tui.js" LogicalName="ait.opencode-tui.js" />
     <EmbeddedResource Include="..\..\integrations\adapters\omp.ts" LogicalName="ait.omp.ts" />
   </ItemGroup>
 
@@ -55,7 +58,7 @@
     <AssemblyTitle>AIT</AssemblyTitle>
     <Product>AIT</Product>
     <Company>AIT</Company>
-    <Version>1.28.1</Version>
+    <Version>1.28.2</Version>
   </PropertyGroup>
 
 </Project>

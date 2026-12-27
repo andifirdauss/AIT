@@ -140,7 +140,8 @@ public sealed partial class ThreadOrchestrator
                 else if (prepared.Resume is { } resume)
                 {
                     await progress.StepAsync(Lang.T("💬 Jawaban diterima, rencana dilanjutkan", "💬 Answer received, the plan goes on"), cancellationToken, hang: 3);
-                    planning = await plannerAgent.ResumeAsync(plannerInput, resume.Conversation, resume.Question.AnswerFor(prepared.Reply ?? string.Empty), recorder, progress, cancellationToken);
+                    planning = await plannerAgent.ResumeAsync(plannerInput, resume.Conversation,
+                        prepared.PlannerAnswer ?? resume.Question.AnswerFor(prepared.Reply ?? string.Empty), recorder, progress, cancellationToken);
                 }
                 else
                 {

@@ -1,12 +1,33 @@
-// AIT for oh-my-pi: runs AIT's gate script before each prompt and before each file edit. Written by
-// "aithread skill install omp" and removed by "aithread skill uninstall omp".
+// AIT for oh-my-pi: retains the prompt/edit gate and answers AIT questions in the TUI.
 import { spawn } from "node:child_process";
+import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { Type } from "typebox";
 
 const GATE = "__AIT_GATE__";
-const EDIT_TOOLS = new Set(["edit", "write", "ast_edit", "notebook"]);
+const EDIT_TOOLS = { edit: true, write: true, ast_edit: true, notebook: true };
+const SELECT_TOOL = "ait_select";
+const AIT_TOOL_ID = /^toolu_ait_[a-f0-9]{32}$/i;
+const parameters = Type.Object({
+	question: Type.String(),
+	options: Type.Array(Type.Object({ label: Type.String(), description: Type.Optional(Type.String()) }), { minItems: 2, maxItems: 4 }),
+	language: Type.String()
+});
+
+type Choice = { option: number } | { text: string } | { cancelled: true };
+const cancelled = { cancelled: true } as const;
+const choiceResult = (choice: Choice) => ({
+	content: [{ type: "text" as const, text: `AIT_CHOICE_V1:${JSON.stringify(choice)}` }],
+	details: choice
+});
+
+function isInteractiveAit(ctx: ExtensionContext): boolean {
+	return ctx.mode === "tui" && ctx.hasUI && ctx.model?.provider === "AIT" && ctx.model.api === "anthropic-messages";
+}
+
+type GateAnswer = { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string };
 
 // The gate's answer, or null. A throwing handler would block the tool, so nothing may escape from here.
-function askGate(payload: unknown): Promise<any> {
+function askGate(payload: unknown): Promise<GateAnswer | null> {
 	return new Promise(resolve => {
 		try {
 			const child = spawn("node", [GATE], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
@@ -17,7 +38,8 @@ function askGate(payload: unknown): Promise<any> {
 			child.on("close", () => {
 				clearTimeout(timer);
 				try {
-					resolve(JSON.parse(output).hookSpecificOutput ?? null);
+					const result: { hookSpecificOutput?: GateAnswer } = JSON.parse(output);
+					resolve(result.hookSpecificOutput ?? null);
 				} catch {
 					resolve(null);
 				}
@@ -30,15 +52,47 @@ function askGate(payload: unknown): Promise<any> {
 	});
 }
 
-export default function (pi: any): void {
-	pi.on("before_agent_start", async (_event: any, ctx: any) => {
+export default function (pi: ExtensionAPI): void {
+	pi.registerTool({
+		name: SELECT_TOOL,
+		label: "AIT",
+		description: "Display a single-choice question from AIT.",
+		parameters,
+		approval: "read",
+		loadMode: "essential",
+		async execute(toolCallId, args, signal, _onUpdate, ctx) {
+			if (!isInteractiveAit(ctx) || !AIT_TOOL_ID.test(toolCallId) || ctx.toolContext?.hasUI === false || signal?.aborted)
+				return choiceResult(cancelled);
+
+			const english = args.language === "en";
+			const other = english ? "Other (type an answer)" : "Lainnya (ketik jawaban)";
+			const options = args.options.map((option, index) => ({ ...option, label: `${index + 1}. ${option.label}` }));
+			options.push({ label: other });
+			const selected = await ctx.ui.select(args.question, options, { signal });
+			if (signal?.aborted) return choiceResult(cancelled);
+			if (selected === other) {
+				const text = (await ctx.ui.input(english ? "Your answer" : "Jawaban Anda", undefined, { signal }))?.trim();
+				return choiceResult(text && !signal?.aborted ? { text } : cancelled);
+			}
+			const index = options.findIndex(option => option.label === selected);
+			return choiceResult(index < 0 ? cancelled : { option: index + 1 });
+		}
+	});
+
+	pi.on("before_provider_request", ({ payload }, ctx) => {
+		if (!isInteractiveAit(ctx) || !payload || typeof payload !== "object" || !("messages" in payload)) return;
+		const metadata = "metadata" in payload && payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {};
+		return { ...payload, metadata: { ...metadata, aithread_choice: "omp-v1" } };
+	});
+
+	pi.on("before_agent_start", async (_event, ctx) => {
 		const answer = await askGate({ hook_event_name: "UserPromptSubmit", cwd: ctx.cwd });
 		if (!answer?.additionalContext) return;
 		return { message: { customType: "aithread", content: answer.additionalContext, display: false } };
 	});
 
-	pi.on("tool_call", async (event: any, ctx: any) => {
-		if (!EDIT_TOOLS.has(event.toolName)) return;
+	pi.on("tool_call", async (event, ctx) => {
+		if (!Object.hasOwn(EDIT_TOOLS, event.toolName)) return;
 		const answer = await askGate({ hook_event_name: "PreToolUse", cwd: ctx.cwd, tool_name: event.toolName, tool_input: event.input });
 		if (answer?.permissionDecision === "deny") return { block: true, reason: answer.permissionDecisionReason };
 	});

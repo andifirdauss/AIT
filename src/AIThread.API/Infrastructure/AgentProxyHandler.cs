@@ -34,7 +34,8 @@ public sealed class AgentProxyHandler(
     IContextKeeper contextKeeper,
     ISecretGuard secrets,
     ILogger<AgentProxyHandler> logger,
-    IRepoMemoryService repoMemory)
+    IRepoMemoryService repoMemory,
+    IPendingQuestionStore questions)
 {
     private static readonly string[] AnthropicForwardedHeaders = ["anthropic-version", "anthropic-beta"];
     private static readonly string[] InspectedHeaders =
@@ -60,7 +61,20 @@ public sealed class AgentProxyHandler(
         }
 
         var canonical = ProtocolAdapter.ToCanonical(call.Protocol, body, call.Model, call.Stream);
-        var info = ClaudeRequestInspector.Inspect(canonical, InspectedHeaderValues(http.Request), raw.Length);
+        var info = ClaudeRequestInspector.Inspect(canonical, InspectedHeaderValues(http.Request, call.Protocol), raw.Length);
+        NativeChoiceClient? choiceClient = null;
+        string? choiceTool = null;
+        if (call.Protocol == ClientProtocol.AnthropicMessages)
+        {
+            choiceClient = NativeCliChoices.Client(http.Request, body, info.SessionId);
+            (body["metadata"] as JsonObject)?.Remove("aithread_choice");
+            if (NativeCliChoices.ReadResult(body) is { } reply)
+            {
+                await ResumeChoiceAsync(http, call, info, body, settings.OrchestrationEnabled ? choiceClient : null, reply, cancellationToken);
+                return;
+            }
+            choiceTool = NativeCliChoices.OfferedTool(body, choiceClient);
+        }
 
         var reason = settings.OrchestrationEnabled ? info.Reason : "orchestration disabled";
 
@@ -77,7 +91,7 @@ public sealed class AgentProxyHandler(
 
             if (project is not null)
             {
-                await OrchestrateAsync(http, call, info, project, canonical, userTurn, cancellationToken);
+                await OrchestrateAsync(http, call, info, project, canonical, userTurn, choiceClient, choiceTool, cancellationToken);
                 return;
             }
             reason = "session outside any project (no project marker)";
@@ -108,7 +122,7 @@ public sealed class AgentProxyHandler(
     }
 
     private async Task OrchestrateAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, ProjectContext project, JsonObject canonical,
-        bool userTurn, CancellationToken cancellationToken)
+        bool userTurn, NativeChoiceClient? choiceClient, string? choiceTool, CancellationToken cancellationToken)
     {
         // With a context pack, only the turns after the thread that wrote it still need to travel as conversation.
         var session = await ResolveSessionAsync(info, project, cancellationToken);
@@ -130,17 +144,57 @@ public sealed class AgentProxyHandler(
             info.SessionId,
             session?.Context,
             info.Images,
-            ProxyUrlResolver.Resolve(http));
+            ProxyUrlResolver.Resolve(http)) { NativeChoiceClient = userTurn && choiceTool is not null ? choiceClient : null };
+        await WriteThreadAsync(http, call, info, notice, userTurn ? choiceTool : null,
+            async (observer, ct) => await orchestrator.RunAsync(request, observer, ct), null, cancellationToken);
+    }
 
+    private async Task ResumeChoiceAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, JsonObject body,
+        NativeChoiceClient? client, NativeCliChoices.Result reply, CancellationToken cancellationToken)
+    {
+        // Resolve the project independently of the wire tool id. Never treat tool output as a user prompt.
+        var session = info.SessionId;
+        var project = client is not null && client == reply.Client && session is not null
+            ? await ResolveSessionProjectAsync(info, cancellationToken) : null;
+        var pending = project is not null && client is { } source
+            ? questions.FindNative(session!, project.ProjectId, source, reply.Id) : null;
+        using var language = Lang.Use(pending?.NativeChoice?.Language ?? TextLanguage.LangOfPrompt(info.Prompt));
+        string Rejected()
+        {
+            var message = Lang.T("Pilihan tidak diterapkan. Jika AIT masih menunggu, balas dengan nomor pilihan atau jawaban Anda.",
+                "The choice was not applied. If AIT is still waiting, reply with the option number or your own answer.");
+            var waiting = pending is not null && questions.FindNative(session!, pending.ProjectId, client!.Value, reply.Id) is not null;
+            return waiting ? message + "\n\n" + secrets.Redact(pending!.Question.ToText()) : message;
+        }
+
+        var choiceTool = NativeCliChoices.OfferedTool(body, client);
+        Task<ThreadResult?> Run(IThreadObserver observer, CancellationToken ct)
+        {
+            if (pending is null || reply.Answer is not { } answer) return Task.FromResult<ThreadResult?>(null);
+            var request = new ThreadRequest(ThreadSource.ClaudeCode, string.Empty, null, null, info.WorkingDirectory,
+                pending.ProjectId, session, DashboardUrl: ProxyUrlResolver.Resolve(http))
+                { NativeChoiceClient = choiceTool is not null ? client : null };
+            return orchestrator.RunNativeAnswerAsync(request, client!.Value, reply.Id, answer, observer, ct);
+        }
+
+        await WriteThreadAsync(http, call, info, null, choiceTool, Run, Rejected, cancellationToken);
+    }
+
+    private async Task WriteThreadAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, string? notice, string? toolName,
+        Func<IThreadObserver, CancellationToken, Task<ThreadResult?>> run, Func<string>? rejected, CancellationToken cancellationToken)
+    {
         if (!info.Stream)
         {
             try
             {
-                var result = await orchestrator.RunAsync(request, NullThreadObserver.Instance, cancellationToken);
+                var result = await run(NullThreadObserver.Instance, cancellationToken);
+                var text = result?.FinalText ?? rejected!();
+                if (notice is not null) text = notice + "\n\n" + text;
+                var message = toolName is not null && result?.NativeChoice is { } choice
+                    ? ClientResponses.AnthropicMessage(info.Model, text, info.EstimatedInputTokens, NativeCliChoices.Tool(choice, toolName))
+                    : ClientResponses.Message(call.Protocol, info.Model, text, info.EstimatedInputTokens);
                 http.Response.ContentType = "application/json";
-                await http.Response.WriteAsync(
-                    JsonSerializer.Serialize(ClientResponses.Message(call.Protocol, info.Model,
-                        notice is null ? result.FinalText : notice + "\n\n" + result.FinalText, info.EstimatedInputTokens)), cancellationToken);
+                await http.Response.WriteAsync(JsonSerializer.Serialize(message), cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -155,7 +209,10 @@ public sealed class AgentProxyHandler(
         try
         {
             if (notice is not null) await writer.TextAsync(notice + "\n\n", cancellationToken);
-            await orchestrator.RunAsync(request, new SseThreadObserver(writer), cancellationToken);
+            var result = await run(new SseThreadObserver(writer), cancellationToken);
+            if (result is null) await writer.TextAsync(rejected!(), cancellationToken);
+            else if (toolName is not null && writer is AnthropicSseWriter anthropic && result.NativeChoice is { } choice)
+                anthropic.SetToolUse(NativeCliChoices.Tool(choice, toolName));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -420,8 +477,16 @@ public sealed class AgentProxyHandler(
         }
     }
 
-    private static IReadOnlyDictionary<string, string?> InspectedHeaderValues(HttpRequest request) =>
-        InspectedHeaders.ToDictionary(h => h, h => (string?)request.Headers[h].ToString(), StringComparer.OrdinalIgnoreCase);
+    private static IReadOnlyDictionary<string, string?> InspectedHeaderValues(HttpRequest request, ClientProtocol protocol)
+    {
+        var headers = InspectedHeaders.ToDictionary(h => h, h => (string?)request.Headers[h].ToString(), StringComparer.OrdinalIgnoreCase);
+        if (protocol == ClientProtocol.AnthropicMessages && request.Headers["X-AIThread-Cwd-Encoding"].ToString() == "uri")
+        {
+            var name = ClaudeRequestInspector.WorkingDirectoryHeader;
+            headers[name] = request.Headers[name].Count == 1 ? NativeCliChoices.DecodePath(headers[name]!) : null;
+        }
+        return headers;
+    }
 
     public static IReadOnlyDictionary<string, string> ForwardHeaderValues(HttpRequest request, ClientProtocol protocol) =>
         protocol != ClientProtocol.AnthropicMessages

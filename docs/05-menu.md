@@ -397,6 +397,8 @@ Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk 
 
 ### Analisis lintas repositori
 
+Pemindaian integrasi mengabaikan tema dan library bawaan di `wwwroot/theme`, `wwwroot/themes`, dan `wwwroot/lib`, serta direktori proyek `*.Migrations` dan `*.Tests`. Scope npm saja tidak cukup untuk menandai paket sebagai integrasi. Pilih **Pindai ulang** pada laporan integrasi untuk memperbarui temuan yang belum ditinjau; tautan yang sudah dipilih tetap tersimpan.
+
 Untuk memeriksa perubahan API, DTO, atau topik pesan pada folder kerja atau satu commit, gunakan [Dampak kontrak lintas repo](contract-impact.md). Pilih hanya proyek tertaut yang ingin diperiksa.
 
 Di detail proyek, pilih juga repo yang memanggil atau menyediakan API terkait. Misalnya, pilih proyek kasir dan layanan pesanan. Jalankan analisis, lalu cari endpoint pesanan. Ikuti rujukan file dan baris untuk melihat alur dari pemanggil sampai layanan dan tabel. Untuk menilai dampak perubahan, lihat juga pemanggil yang bergantung pada bagian tersebut.

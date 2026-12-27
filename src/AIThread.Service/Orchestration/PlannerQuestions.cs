@@ -6,6 +6,7 @@ using AIThread.Common.Localization;
 using AIThread.Data.Context;
 using AIThread.Data.Messaging;
 using AIThread.Service.Approvals;
+using AIThread.Service.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Orchestration;
@@ -83,8 +84,11 @@ public sealed record PlannerQuestion(string Question, IReadOnlyList<QuestionOpti
             return $"The developer chose option {index}: {option.Label}" +
                    (string.IsNullOrWhiteSpace(option.Description) ? "." : $" — {option.Description}.");
         }
-        return $"The developer replied (it may answer your question or change the request):\n{text}";
+        return FreeTextAnswer(text);
     }
+
+    internal static string FreeTextAnswer(string reply) =>
+        $"The developer replied (it may answer your question or change the request):\n{reply}";
 }
 
 // Everything needed to continue a planner conversation after the developer answers. Messages end with the
@@ -115,7 +119,10 @@ public sealed record PendingQuestion(
     string SessionId,
     PlannerQuestion Question,
     PlannerConversation Conversation,
-    DateTime ExpiresAt);
+    DateTime ExpiresAt)
+{
+    public NativeChoicePrompt? NativeChoice { get; init; }
+}
 
 // Closes threads whose planner question will not be answered any more (expired, cancelled, replaced, or lost in a
 // restart). Only threads still waiting are touched, so a thread that resumed in the meantime is left alone.

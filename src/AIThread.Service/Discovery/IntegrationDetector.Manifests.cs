@@ -149,17 +149,31 @@ public static partial class IntegrationDetector
 
         private void Packages(string file, JsonElement obj)
         {
+            string? ownScope = null;
             if (obj.TryGetProperty("name", out var project) && project.ValueKind == JsonValueKind.String)
-                Identity(project.GetString()!.Split('/')[^1]);
+            {
+                var package = project.GetString()!;
+                var slash = package.LastIndexOf('/');
+                Identity(package[(slash + 1)..]);
+                if (slash > 1 && package[0] == '@') ownScope = package[..(slash + 1)];
+            }
             foreach (var section in obj.EnumerateObject())
             {
                 if (section.Name is not ("dependencies" or "peerDependencies" or "optionalDependencies") || section.Value.ValueKind != JsonValueKind.Object) continue;
                 foreach (var dep in section.Value.EnumerateObject())
                 {
-                    var package = dep.Name.TrimStart('@');
-                    if (PublicPackage.IsMatch(package)) continue;
-                    if (package.Contains('/') || Library.IsMatch(package) || dep.Value.ValueKind == JsonValueKind.String && dep.Value.GetString()!.StartsWith("file:.."))
-                        Hint(package.Split('/')[^1], "npm", file);
+                    if (dep.Value.ValueKind != JsonValueKind.String) continue;
+                    var name = dep.Name[(dep.Name.LastIndexOf('/') + 1)..];
+                    var spec = dep.Value.GetString()!;
+                    if (spec.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (Outside(file, spec[5..].Replace('\\', '/'))) Hint(name, "npm", file);
+                        continue;
+                    }
+                    // A registry scope alone does not imply a service or repository relationship.
+                    if (!PublicPackage.IsMatch(dep.Name.TrimStart('@')) &&
+                        (Library.IsMatch(name) || ownScope != null && dep.Name.StartsWith(ownScope, StringComparison.OrdinalIgnoreCase)))
+                        Hint(name, "npm", file);
                 }
             }
         }

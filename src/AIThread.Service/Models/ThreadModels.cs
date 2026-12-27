@@ -1,4 +1,5 @@
 using AIThread.Common.Enums;
+using AIThread.Service.Orchestration;
 
 namespace AIThread.Service.Models;
 
@@ -22,13 +23,25 @@ public sealed record ThreadRequest(
     // Images attached to the active user turn, given to the planner alongside the brief.
     IReadOnlyList<ImageAttachment>? Images = null,
     // Base URL of this AIT instance as the client reaches it; the final answer links to the thread page there.
-    string? DashboardUrl = null);
+    string? DashboardUrl = null)
+{
+    public NativeChoiceClient? NativeChoiceClient { get; init; }
+}
 
 // ThreadIds are the AIThread threads found in the chat, oldest first. Pack is the context keeper's summary written
 // after PackThreadId, the latest of them that has one; turns after it reach the planner as ConversationContext.
 public sealed record SessionContext(Guid? PackThreadId, string? Pack, IReadOnlyList<Guid> ThreadIds);
 
-public sealed record ThreadResult(Guid ThreadId, ThreadStatus Status, string FinalText, int TotalTokens);
+public sealed record ThreadResult(Guid ThreadId, ThreadStatus Status, string FinalText, int TotalTokens)
+{
+    public NativeChoicePrompt? NativeChoice { get; init; }
+}
+
+public enum NativeChoiceClient { OhMyPi, OpenCode }
+
+public sealed record NativeChoicePrompt(string ToolUseId, NativeChoiceClient Client, string Language, string Question, IReadOnlyList<QuestionOption> Options);
+
+public sealed record NativeChoiceAnswer(int? Option, string? Text);
 
 // Receives what the client (the coding CLI) should see while a thread runs.
 public interface IThreadObserver

@@ -72,6 +72,31 @@ public sealed class RepositoryDiscoveryTests
     }
 
     [Fact]
+    public async Task RescanDropsStaleThemeAndTestHintsWithoutDroppingRealIntegrations()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await Seed(h);
+        h.Project.Write("Master-Data/wwwroot/js/theme-demo.js", "fetch('/search.php');");
+        h.Project.Write("src/Fixtures/client.js", "fetch('/api/demo/items');");
+        var service = Open(h, state);
+        var id = h.ProjectId;
+        var first = await service.ReportAsync(id, default);
+        Assert.Contains(first.Links, l => l.Hint.Name == "search.php" && l.Status == "pending");
+        Assert.Contains(first.Links, l => l.Hint.Name == "demo" && l.Status == "pending");
+
+        h.Project.Write("Master-Data/wwwroot/theme/src/search.js", "fetch('/search.php');");
+        h.Project.Write("MasterData.Tests/Fixtures/client.js", "fetch('/api/demo/items');");
+        File.Delete(Path.Combine(h.Project.Root, "Master-Data/wwwroot/js/theme-demo.js"));
+        File.Delete(Path.Combine(h.Project.Root, "src/Fixtures/client.js"));
+        var updated = await service.ChangeAsync(id, new("scan", id, ""), null, default);
+        Assert.Equal("payment", Assert.Single(updated.Links).Hint.Name);
+        var stored = Assert.Single((await Open(h, state).ReportAsync(id, default)).Links);
+        Assert.Equal("payment", stored.Hint.Name);
+        Assert.Contains("GET /api/payment/process", stored.Hint.Contracts);
+    }
+
+    [Fact]
     public async Task Registry_is_only_a_suggestion_and_context_is_bound_to_approved_identity()
     {
         using var state = new TempWorkspace();

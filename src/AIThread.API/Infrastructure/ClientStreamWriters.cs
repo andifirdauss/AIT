@@ -303,17 +303,24 @@ public static class ClientResponses
                 usageMetadata = new { promptTokenCount = inputTokens, candidatesTokenCount = outputTokens, totalTokenCount = inputTokens + outputTokens },
                 modelVersion = model
             },
-            _ => new
-            {
-                id = "msg_aithread_" + suffix,
-                type = "message",
-                role = "assistant",
-                model,
-                content = new[] { new { type = "text", text } },
-                stop_reason = "end_turn",
-                stop_sequence = (string?)null,
-                usage = OrchestratedUsage.Start(inputTokens, outputTokens)
-            }
+            _ => AnthropicMessage(model, text, inputTokens, suffix: suffix)
+        };
+    }
+
+    internal static object AnthropicMessage(string model, string text, int inputTokens, NativeToolUse? tool = null, string? suffix = null)
+    {
+        var textBlock = new { type = "text", text };
+        object[] content = tool is null ? [textBlock] : text.Length == 0 ? [tool.Block] : [textBlock, tool.Block];
+        return new
+        {
+            id = "msg_aithread_" + (suffix ?? Guid.NewGuid().ToString("N")[..24]),
+            type = "message",
+            role = "assistant",
+            model,
+            content,
+            stop_reason = tool is null ? "end_turn" : "tool_use",
+            stop_sequence = (string?)null,
+            usage = OrchestratedUsage.Start(inputTokens, Math.Max(1, text.Length / 4))
         };
     }
 
