@@ -37,7 +37,7 @@ public sealed partial class RepoMemoryTests
         Assert.Equal("OrderService.cs", finding.File);
         Assert.Equal(1, finding.Line);
         Assert.Equal(fresh.ScannedCommit, finding.Commit);
-        Assert.Equal("unknown", finding.Model);
+        Assert.Equal("extractor", finding.Model);
         Assert.Equal("unknown", finding.Confidence);
         Assert.Equal("pending", finding.State);
         Assert.True(fresh.HasDraft);
@@ -234,12 +234,12 @@ public sealed partial class RepoMemoryTests
         public int Line { get; set; } = 1;
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-        public Task<(JsonNode? Json, int Tokens)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
+        public Task<(JsonNode? Json, int Tokens, string Model)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
         {
             Inputs.Add(input);
-            return Task.FromResult<(JsonNode?, int)>((JsonNode.Parse($$"""
+            return Task.FromResult<(JsonNode?, int, string)>((JsonNode.Parse($$"""
                 {"modules":[{"module":"Order","summary":"Order handling","findings":[{"text":"Order class exists","file":1,"line":{{(BadCitation ? 900 : Line)}}}]}]}
-                """), 42));
+                """), 42, "extractor"));
         }
     }
 }

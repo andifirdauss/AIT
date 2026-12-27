@@ -34,7 +34,7 @@ public sealed partial class ImpersonationDetector
             JsonNode? json = null;
             try
             {
-                (json, _) = await ai.AskJsonAsync(AgentPrompts.ImpersonationDetector, input.ToString(), MaxAnswerTokens, cancellationToken);
+                (json, _, _) = await ai.AskJsonAsync(AgentPrompts.ImpersonationDetector, input.ToString(), MaxAnswerTokens, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

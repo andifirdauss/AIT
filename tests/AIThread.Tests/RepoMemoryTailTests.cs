@@ -34,14 +34,14 @@ public sealed partial class RepoMemoryTests
     {
         public Task<AiNode?> PickNodeAsync(CancellationToken ct) => Task.FromResult<AiNode?>(null);
         public Task<bool> IsAvailableAsync(CancellationToken ct) => Task.FromResult(true);
-        public Task<(JsonNode? Json, int Tokens)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken ct)
+        public Task<(JsonNode? Json, int Tokens, string Model)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken ct)
         {
             var files = JsonNode.Parse(input)!["Files"]!.AsArray();
             var part = files.Single(f => f!["Text"]!.GetValue<string>().Contains("FinalApproval"))!;
             Assert.True(part["FirstLine"]!.GetValue<int>() > 1);
-            return Task.FromResult<(JsonNode?, int)>((JsonNode.Parse($$"""
+            return Task.FromResult<(JsonNode?, int, string)>((JsonNode.Parse($$"""
                 {"modules":[{"module":"Order","summary":"Approval","findings":[{"text":"Final approval class","file":{{part["File"]}},"line":{{(wrongOffset ? 1 : 351)}}}]}]}
-                """), 50));
+                """), 50, "extractor"));
         }
     }
 }

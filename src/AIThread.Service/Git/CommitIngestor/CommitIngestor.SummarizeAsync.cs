@@ -40,7 +40,7 @@ public sealed partial class CommitIngestor
             map.Select(h => h.Module).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList(), 2, cancellationToken);
         var language = TextLanguage.Guess([masked.Message]) ?? TextLanguage.Ui;
 
-        var (json, _) = await ai.AskJsonAsync(AgentPrompts.CommitExtractor, BuildInput(masked, diff, language, map, modules, existing), MaxTokens, cancellationToken);
+        var (json, _, _) = await ai.AskJsonAsync(AgentPrompts.CommitExtractor, BuildInput(masked, diff, language, map, modules, existing), MaxTokens, cancellationToken);
         if (json?["entry"] is not JsonObject item || ChangeLog.ParseEntry(item) is not { } entry) return (null, null);
 
         var module = SkillAi.Text(item["module"])

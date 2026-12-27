@@ -170,7 +170,7 @@ public sealed partial class RepoMemoryTests
         public Func<Task>? OnCall { get; set; }
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-        public async Task<(JsonNode? Json, int Tokens)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
+        public async Task<(JsonNode? Json, int Tokens, string Model)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
         {
             var files = JsonNode.Parse(input)!["Files"]!.AsArray().Select(f => f!["Path"]!.GetValue<string>()).ToArray();
             Batches.Add(files);
@@ -179,7 +179,7 @@ public sealed partial class RepoMemoryTests
                 OnCall = null;
                 await action();
             }
-            if (Batches.Count == FailAt) return (null, 0);
+            if (Batches.Count == FailAt) return (null, 0, "extractor");
             var results = new JsonArray();
             for (var i = 0; i < files.Length; i++)
             {
@@ -190,7 +190,7 @@ public sealed partial class RepoMemoryTests
                     ["findings"] = new JsonArray(new JsonObject { ["text"] = files[i], ["file"] = i + 1, ["line"] = 1 })
                 });
             }
-            return (new JsonObject { ["modules"] = results }, 10);
+            return (new JsonObject { ["modules"] = results }, 10, "extractor");
         }
     }
 }

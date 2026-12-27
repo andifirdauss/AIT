@@ -93,6 +93,7 @@ public static class DependencyInjection
         services.AddSingleton<IMemoryService, MemoryService>();
         services.AddSingleton<IModuleRegistry, ModuleRegistry>();
         services.AddSingleton<IMemoryAi, MemoryAi>();
+        services.AddSingleton<IKnowledgeReviewer, KnowledgeReviewer>();
         services.AddSingleton<ICodeMapper, CodeMapper>();
         services.AddSingleton<IModuleMerger, ModuleMerger>();
         services.AddSingleton<IMemoryRelabeler, MemoryRelabeler>();

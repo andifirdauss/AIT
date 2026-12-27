@@ -63,7 +63,7 @@ public sealed partial class ModuleSummaryWriter
 
         var language = await LanguageAsync(db, key, changes.Concat(facts).Select(m => m.Description), current, cancellationToken);
         var input = BuildInput(module, language, batch.Previous?.Description ?? current?.Description, others, changes, facts, batch.Replaying);
-        var (json, _) = await ai.AskJsonAsync(AgentPrompts.ModuleSummary, input, MaxTokens, cancellationToken);
+        var (json, _, _) = await ai.AskJsonAsync(AgentPrompts.ModuleSummary, input, MaxTokens, cancellationToken);
         var state = ChangeLog.ParseState(json as JsonObject);
         if (ChangeLog.IsEmpty(state)) return null;
         var english = language == TextLanguage.English;

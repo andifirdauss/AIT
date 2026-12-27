@@ -41,7 +41,7 @@ public sealed partial class UnitTestScanner
             JsonNode? json;
             try
             {
-                (json, _) = await ai.AskJsonAsync(AgentPrompts.UnitTestLabeler, input.ToString(), 4_000, cancellationToken);
+                (json, _, _) = await ai.AskJsonAsync(AgentPrompts.UnitTestLabeler, input.ToString(), 4_000, cancellationToken);
             }
             catch (Exception ex) when (ex is MemoryAiUnavailableException or NineRouterException)
             {

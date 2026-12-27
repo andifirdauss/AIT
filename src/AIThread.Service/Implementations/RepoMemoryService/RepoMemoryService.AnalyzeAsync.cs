@@ -27,8 +27,8 @@ public sealed partial class RepoMemoryService
                 Language = Lang.IsEnglish ? "English" : "Indonesian",
                 Files = batch.Select((item, index) => new { File = index + 1, Path = secrets.Redact(item.File.Path), item.FirstLine, item.LastLine, item.Text })
             });
-            var (model, _) = await ai.AskJsonAsync(AnalysisPrompt + "\nUse absolute source line numbers between FirstLine and LastLine inclusive for each excerpt, not offsets within the excerpt.", input, 5_000, cancellationToken);
-            const string modelName = "unknown";
+            var (model, _, extractor) = await ai.AskJsonAsync(AnalysisPrompt + "\nUse absolute source line numbers between FirstLine and LastLine inclusive for each excerpt, not offsets within the excerpt.", input, 5_000, cancellationToken);
+            var modelName = secrets.Redact(extractor);
             if (model is not JsonObject answer || answer["modules"] is not JsonArray entries) throw InvalidAnalysis();
             foreach (var entry in entries)
             {

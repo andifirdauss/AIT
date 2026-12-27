@@ -15,7 +15,7 @@ public sealed partial class CodeMapper
         JsonNode? json = null;
         try
         {
-            (json, _) = await ai.AskJsonAsync(AgentPrompts.CodeMapper, Input(project, modules, batch), MaxTokens, cancellationToken);
+            (json, _, _) = await ai.AskJsonAsync(AgentPrompts.CodeMapper, Input(project, modules, batch), MaxTokens, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

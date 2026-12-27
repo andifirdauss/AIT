@@ -44,7 +44,7 @@ public sealed partial class ModuleMerger
         JsonNode? json;
         try
         {
-            (json, _) = await ai.AskJsonAsync(AgentPrompts.ModuleDuplicates, await InputAsync(key, modules, focusNames, cancellationToken), MaxTokens, cancellationToken);
+            (json, _, _) = await ai.AskJsonAsync(AgentPrompts.ModuleDuplicates, await InputAsync(key, modules, focusNames, cancellationToken), MaxTokens, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -33,7 +33,7 @@ public sealed partial class MemoryRelabeler
         string? failure = null;
         try
         {
-            (json, _) = await ai.AskJsonAsync(AgentPrompts.MemoryRelabeler, Input(key, candidates.First().ProjectName, modules, knowledgeModules, ids, hints), MaxTokens, cancellationToken);
+            (json, _, _) = await ai.AskJsonAsync(AgentPrompts.MemoryRelabeler, Input(key, candidates.First().ProjectName, modules, knowledgeModules, ids, hints), MaxTokens, cancellationToken);
             if (json is null) failure = Lang.T("model tidak menjawab JSON", "the model did not answer with JSON");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
