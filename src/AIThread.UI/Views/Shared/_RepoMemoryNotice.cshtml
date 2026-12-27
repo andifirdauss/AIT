@@ -6,7 +6,7 @@
                 <h5 class="modal-title" id="repoMemoryNoticeTitle" tabindex="-1">@Lang.T("Pemindaian memori repositori", "Repository memory scan")</h5>
             </div>
             <div class="modal-body repo-scan-body">
-                <p class="mb-2" id="repoMemoryNoticeDescription">@Lang.T("AIT memindai commit lokal untuk memperbarui memori proyek dan wiki bisnis kerja. Perubahan yang belum di-commit tidak ikut dipindai.", "AIT scans local commits to update project memory and the working business wiki. Uncommitted changes are not scanned.")</p>
+                <p class="mb-2" id="repoMemoryNoticeDescription">@Lang.T("AIT membuat draf dari commit lokal. Tinjau temuan sebelum menerbitkannya ke memori proyek dan wiki bisnis. Perubahan yang belum di-commit tidak ikut dipindai.", "AIT creates a draft from local commits. Review findings before publishing to project memory and the business wiki. Uncommitted changes are not scanned.")</p>
                 <details class="small mb-3">
                     <summary>@Lang.T("Perbedaan mode pindai", "Compare scan modes")</summary>
                     <dl class="mb-0 mt-2 text-body-secondary">
@@ -55,6 +55,7 @@
                     @Lang.T("Pindai cepat", "Quick scan")<span class="visually-hidden" data-repo-button-project></span>
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-repo-deep-scan></button>
+                <button type="button" class="btn btn-sm btn-primary" data-repo-review hidden>@Lang.T("Lihat perubahan", "View changes")</button>
             </div>
         </div>
         <div class="small text-body-secondary mt-2" data-repo-progress hidden>
@@ -62,10 +63,5 @@
             <progress class="w-100" data-repo-progress-bar aria-label="@Lang.T("Progres pemindaian mendalam", "Deep scan progress")"></progress>
         </div>
         <div class="small text-danger mt-2" data-repo-scan-error role="alert" hidden></div>
-        <details class="mt-2" data-repo-findings hidden>
-            <summary class="small fw-semibold">@Lang.T("Temuan pemindaian", "Scan findings") <span data-repo-findings-count></span></summary>
-            <div class="list-group list-group-flush" data-repo-findings-list></div>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-repo-more hidden>@Lang.T("Tampilkan lagi", "Show more")</button>
-        </details>
     </li>
 </template>

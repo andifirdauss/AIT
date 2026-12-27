@@ -10,7 +10,11 @@ public sealed record RepoMemoryFindingDto(
     string Confidence,
     string State = "pending");
 
-public sealed record RepoMemoryFindingReviewRequest(string Action, string? Text = null);
+public sealed record RepoDraftModuleDto(string Module, string Current, string Proposed, string? Wiki, bool ManualWiki,
+    bool Removal, IReadOnlyList<RepoMemoryFindingDto> Findings);
+public sealed record RepoDraftDto(string Version, string Commit, bool Stale, IReadOnlyList<RepoDraftModuleDto> Modules);
+public sealed record RepoDraftReviewRequest(string Version, Guid[] Ids, string Action, string? Text = null);
+public sealed record RepoDraftPublishRequest(string Version);
 
 public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, string CurrentCommit, string? ScannedCommit,
     bool IsStale, bool IsScanning, DateTime? ScannedAt)
@@ -19,6 +23,9 @@ public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, str
     public int DeepScanCompleted { get; init; }
     public int DeepScanReused { get; init; }
     public bool DeepScanPublished { get; init; }
+    public bool DeepScanComplete { get; init; }
+    public bool HasDraft { get; init; }
+    public int PendingCount { get; init; }
     public bool IsDeepScanning { get; init; }
     public string? BlockedReason { get; init; }
     public IReadOnlyList<RepoMemoryFindingDto> Findings { get; init; } = [];

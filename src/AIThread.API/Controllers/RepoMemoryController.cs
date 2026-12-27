@@ -30,12 +30,24 @@ public sealed class RepoMemoryController(IRepoMemoryService scans) : ControllerB
         return ApiResponse<RepoMemoryStatusDto>.Ok(await scans.DeepScanAsync(projectId, cancellationToken));
     }
 
-    [HttpPost("{projectId:guid}/findings/{findingId:guid}/review")]
-    public async Task<ApiResponse<RepoMemoryFindingDto>> ReviewFinding(Guid projectId, Guid findingId,
-        [FromBody] RepoMemoryFindingReviewRequest request, [FromQuery] string? language, CancellationToken cancellationToken)
+    [HttpGet("{projectId:guid}/draft")]
+    public async Task<ApiResponse<RepoDraftDto?>> Draft(Guid projectId, CancellationToken cancellationToken) =>
+        ApiResponse<RepoDraftDto?>.Ok(await scans.DraftAsync(projectId, cancellationToken));
+
+    [HttpPost("{projectId:guid}/draft/review")]
+    public async Task<ApiResponse<RepoDraftDto>> Review(Guid projectId, RepoDraftReviewRequest request,
+        [FromQuery] string? language, CancellationToken cancellationToken)
     {
         using var scope = Lang.Use(language is "en" or "id" ? language : Lang.Current);
-        return ApiResponse<RepoMemoryFindingDto>.Ok(await scans.ReviewFindingAsync(projectId, findingId, request, cancellationToken));
+        return ApiResponse<RepoDraftDto>.Ok(await scans.ReviewAsync(projectId, request, cancellationToken));
+    }
+
+    [HttpPost("{projectId:guid}/draft/publish")]
+    public async Task<ApiResponse<RepoMemoryStatusDto>> Publish(Guid projectId, RepoDraftPublishRequest request,
+        [FromQuery] string? language, CancellationToken cancellationToken)
+    {
+        using var scope = Lang.Use(language is "en" or "id" ? language : Lang.Current);
+        return ApiResponse<RepoMemoryStatusDto>.Ok(await scans.PublishAsync(projectId, request, cancellationToken));
     }
 
     [HttpPost("{projectId:guid}/offer")]

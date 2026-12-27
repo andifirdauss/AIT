@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using AIThread.Service.Memory;
 using AIThread.Service.Workspace;
 
@@ -10,7 +8,7 @@ public sealed partial class RepoMemoryService
     private static DeepProgress PlanDeepScan(Snapshot snapshot, List<SourceFile> sources, DeepProgress? prior, WorkspaceScope scope)
     {
         // Never reuse text produced under another masking policy, including a local policy change at the same HEAD.
-        var policy = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(scope.Secrets)));
+        var policy = PolicyHash(scope);
         if (prior is null || prior.Policy != policy)
             return new DeepProgress(snapshot, sources.Count, [], [], [], 0, policy, []);
 

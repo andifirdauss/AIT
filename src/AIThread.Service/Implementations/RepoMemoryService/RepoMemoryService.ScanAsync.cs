@@ -25,6 +25,7 @@ public sealed partial class RepoMemoryService
             await slot.StateLock.WaitAsync(cancellationToken);
             try { state = await ReadStateAsync(project, cancellationToken); }
             finally { slot.StateLock.Release(); }
+            if (state.Draft != null) throw DraftOpen;
             var status = Status(project, inspection, state, slot);
             if (!status.IsStale) return status with { IsScanning = false };
 
@@ -45,19 +46,11 @@ public sealed partial class RepoMemoryService
 
             if (await GetProjectAsync(projectId, cancellationToken) != project || memory.Connection != longConnection || business.Connection != businessConnection)
                 throw new AppValidationException(Lang.T("Proyek atau penyimpanan berubah saat dipindai. Coba lagi.", "The project or storage changed during the scan. Try again."));
-            await SaveAsync(project, snapshot, observations, evidence.Count, sources.Count, cancellationToken);
+            state = await StageAsync(project, snapshot, state, observations, evidence.Count, sources, scope, false, cancellationToken);
             var current = await InspectAsync(project, cancellationToken);
             await slot.StateLock.WaitAsync(cancellationToken);
             try
             {
-                state = state with
-                {
-                    Commit = snapshot.Commit,
-                    Ref = snapshot.Ref,
-                    ScannedAt = clock.GetUtcNow().UtcDateTime,
-                    Findings = observations.SelectMany(o => o.Findings).ToArray(),
-                    Deep = state.Deep is { Published: true } deep ? deep with { Published = false } : state.Deep
-                };
                 await WriteStateAsync(projectId, state, cancellationToken);
             }
             finally { slot.StateLock.Release(); }

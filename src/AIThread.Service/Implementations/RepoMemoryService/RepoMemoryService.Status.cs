@@ -11,16 +11,18 @@ public sealed partial class RepoMemoryService
         var deep = state.Deep?.Snapshot == snapshot ? state.Deep : null;
         return new RepoMemoryStatusDto(project.Id, project.Name, snapshot?.Commit ?? string.Empty, state.Commit,
             snapshot is not null && (snapshot.Commit != state.Commit || snapshot.Ref != state.Ref),
-            mode != 0, state.ScannedAt)
+            mode is QuickScan or DeepScan, state.ScannedAt)
         {
             BlockedReason = inspection.BlockedReason,
             DeepScanEligible = deep?.Eligible,
             DeepScanCompleted = deep?.Processed.Count ?? 0,
             DeepScanReused = deep?.Reused ?? 0,
             DeepScanPublished = deep?.Published == true,
+            DeepScanComplete = deep is { Published: true } or { Complete: true },
+            HasDraft = state.Draft != null,
+            PendingCount = state.Draft == null ? 0 : state.Findings!.Count(f => f.State is "pending" or "edit"),
             IsDeepScanning = mode == DeepScan,
-            Findings = state.Findings?.Select(f => new RepoMemoryFindingDto(f.Id, f.Text, f.File, f.Line, f.Commit, f.Model,
-                string.IsNullOrWhiteSpace(f.Confidence) ? "unknown" : f.Confidence, f.State)).ToArray() ?? []
+            Findings = state.Findings?.Select(ToFinding).ToArray() ?? []
         };
     }
 }

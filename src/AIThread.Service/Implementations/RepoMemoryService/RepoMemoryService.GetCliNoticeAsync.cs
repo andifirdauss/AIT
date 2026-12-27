@@ -16,12 +16,14 @@ public sealed partial class RepoMemoryService
             var now = clock.GetUtcNow().UtcDateTime;
             if (state.LastOfferAt is { } last && now - last < OfferInterval) return null;
             var status = Status(project, await InspectAsync(project, cancellationToken), state, slot);
-            if (!status.IsStale && status.BlockedReason is null) return null;
+            if (!status.HasDraft && !status.IsStale && status.BlockedReason is null) return null;
             await WriteStateAsync(project.Id, state with { LastOfferAt = now }, cancellationToken);
+            if (status.HasDraft) return Lang.T($"AIT: Tinjau draf {project.Name} di Memori → Pindai repositori sebelum memindai lagi.",
+                $"AIT: Review the {project.Name} draft in Memory → Scan repositories before scanning again.");
             return status.BlockedReason is { } blocked
                 ? $"AIT: {project.Name} — {blocked}"
-                : Lang.T($"AIT: Baseline memori dan wiki bisnis untuk {project.Name} belum ada atau tertinggal dari commit lokal. Untuk mengirim cuplikan kode yang sudah di-commit ke model AIT dan memperbarui keduanya, balas `pindai repo`.",
-                    $"AIT: The memory and business wiki baseline for {project.Name} is missing or behind the local commit. To send committed code excerpts to the configured AI model and update both, reply `scan repo`.");
+                : Lang.T($"AIT: Untuk membuat draf memori dan wiki {project.Name} dari cuplikan commit lokal yang dikirim ke model AIT, balas `pindai repo`.",
+                    $"AIT: To draft memory and wiki updates for {project.Name} by sending committed excerpts to the AIT model, reply `scan repo`.");
         }
         finally { slot.StateLock.Release(); }
     }

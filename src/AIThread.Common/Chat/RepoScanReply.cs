@@ -12,8 +12,8 @@ public static class RepoScanReply
     };
 
     public static string Success(string projectName) => Lang.T(
-        $"AIT: Memori repo untuk {projectName} berhasil diperbarui.",
-        $"AIT: Repository memory for {projectName} was updated.");
+        $"AIT: Pemindaian {projectName} selesai. Tinjau dan terbitkan draf yang tersedia di Memori → Pindai repositori.",
+        $"AIT: Scan complete for {projectName}. Review and publish any draft in Memory → Scan repositories.");
 
     public static string Failure => Lang.T("AIT: Pemindaian repo gagal.", "AIT: Repository scan failed.");
 

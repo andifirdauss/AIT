@@ -33,7 +33,9 @@ public sealed partial class RepoMemoryTests
         model.FailAt = null;
         var done = await scan.DeepScanAsync(h.ProjectId, Ct);
         Assert.Equal(61, done.DeepScanCompleted);
-        Assert.True(done.DeepScanPublished);
+        Assert.True(done.DeepScanComplete);
+        Assert.False(done.DeepScanPublished);
+        Assert.True((await PublishAllAsync(scan, h.ProjectId)).DeepScanPublished);
         Assert.False(done.IsStale);
         Assert.Equal(done.CurrentCommit, done.ScannedCommit);
         Assert.Equal(61, done.Findings.Count);
@@ -59,7 +61,7 @@ public sealed partial class RepoMemoryTests
         var scan = Create(h, state, model, new Clock());
         var baseline = await scan.DeepScanAsync(h.ProjectId, Ct);
         var invoice = Assert.Single(baseline.Findings, f => f.File == "Invoice.cs");
-        await scan.ReviewFindingAsync(h.ProjectId, invoice.Id, new RepoMemoryFindingReviewRequest("approve"), Ct);
+        await PublishAllAsync(scan, h.ProjectId);
         model.Batches.Clear();
         h.Project.Write("OrderService.cs", "class RevisedOrder {}\n");
         await CommitDeepChangesAsync(h);
@@ -68,12 +70,14 @@ public sealed partial class RepoMemoryTests
         Assert.Equal(1, revised.DeepScanReused);
         Assert.Equal("approve", Assert.Single(revised.Findings, f => f.Id == invoice.Id).State);
         Assert.All(revised.Findings, f => Assert.Equal(revised.CurrentCommit, f.Commit));
+        await PublishAllAsync(scan, h.ProjectId);
         model.Batches.Clear();
         await GitAsync(h, "rm", "OrderService.cs");
         await CommitDeepChangesAsync(h);
         var deleted = await scan.DeepScanAsync(h.ProjectId, Ct);
         Assert.Equal("Dispatch.cs", Assert.Single(Assert.Single(model.Batches)));
         Assert.DoesNotContain(deleted.Findings, f => f.File == "OrderService.cs");
+        await PublishAllAsync(scan, h.ProjectId);
         await using (var wiki = await h.Service<BusinessMemoryStore>().CreateAsync(Ct))
         {
             var pages = await wiki.BusinessPages.ToListAsync(Ct);
@@ -85,9 +89,12 @@ public sealed partial class RepoMemoryTests
         await CommitDeepChangesAsync(h);
         var empty = await scan.DeepScanAsync(h.ProjectId, Ct);
         Assert.Empty(model.Batches);
-        Assert.Empty(empty.Findings);
         Assert.Equal(0, empty.DeepScanEligible);
-        Assert.True(empty.DeepScanPublished);
+        Assert.False(empty.DeepScanPublished);
+        var removals = await scan.DraftAsync(h.ProjectId, Ct);
+        Assert.Equal(2, removals!.Modules.Count);
+        Assert.All(removals.Modules, m => Assert.True(m.Removal));
+        await PublishAllAsync(scan, h.ProjectId);
         await using var store = await h.Service<LongMemoryStore>().CreateAsync(Ct);
         Assert.Empty(await store.LongMemories.ToListAsync(Ct));
     }
@@ -132,7 +139,8 @@ public sealed partial class RepoMemoryTests
         await PrepareAsync(h);
         var model = new DeepModel();
         var scan = Create(h, state, model, new Clock());
-        var quick = await scan.ScanAsync(h.ProjectId, Ct);
+        await scan.ScanAsync(h.ProjectId, Ct);
+        var quick = await PublishAllAsync(scan, h.ProjectId);
         model.OnCall = () => stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan.DeepScanAsync(h.ProjectId, stop.Token));
         scan = Create(h, state, model, new Clock());
@@ -144,7 +152,8 @@ public sealed partial class RepoMemoryTests
         Assert.Equal(1, interrupted.DeepScanEligible);
         Assert.Equal(0, interrupted.DeepScanCompleted);
         var resumed = await scan.DeepScanAsync(h.ProjectId, Ct);
-        Assert.True(resumed.DeepScanPublished);
+        Assert.True(resumed.HasDraft);
+        Assert.False(resumed.DeepScanPublished);
         Assert.Equal(1, resumed.DeepScanCompleted);
     }
 

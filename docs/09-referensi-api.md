@@ -265,7 +265,10 @@ Hanya loopback. `GET /api/projects/{id}/repo-intelligence/projects` memberi pili
 | Method | Path | Keterangan |
 |---|---|---|
 | `GET` | `/api/repo-memory` | Status repo lokal: `projectId`, `projectName`, `currentCommit`, `scannedCommit`, `isStale`, `isScanning`, `scannedAt`, `blockedReason` |
-| `POST` | `/api/repo-memory/{projectId}/scan` | Pindai commit lokal untuk long memory dan wiki bisnis kerja; mengembalikan status terbaru |
+| `POST` | `/api/repo-memory/{projectId}/scan` | Pindai commit lokal menjadi draf. Kedua mode mengembalikan `hasDraft` dan `pendingCount` |
+| `GET` | `/api/repo-memory/{projectId}/draft` | Versi, commit, status kedaluwarsa, perbandingan dan temuan per modul; `null` bila kosong |
+| `POST` | `/api/repo-memory/{projectId}/draft/review` | `{version, ids, action, text?}`: `approve`, `reject`, atau `edit` satu temuan (maks. 800 karakter). Gunakan versi terbaru dari respons |
+| `POST` | `/api/repo-memory/{projectId}/draft/publish` | `{version}`; terbitkan setelah semua diputuskan atau tutup tanpa menulis jika semua ditolak |
 | `POST` | `/api/repo-memory/{projectId}/offer` | Ambil tawaran CLI (atau alasan scan tertahan) maksimal sekali per delapan jam, atau `null` |
 
 Semua endpoint menerima `language=id` atau `language=en` opsional.

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { t, api, escapeHtml: esc, isActiveStatus, fmt, stream, debounce, toast } = window.AIThread;
+  const { t, api, escapeHtml: esc, isActiveStatus, fmt, stream, debounce, toast, repoMemoryReview } = window.AIThread;
   const labels = {
     Pending: t('Menunggu giliran', 'Queued'), Planning: t('Menyusun rencana', 'Planning'),
     Executing: t('Sedang dikerjakan', 'In progress'), Verifying: t('Memeriksa perubahan', 'Checking changes'),
@@ -109,7 +109,12 @@
     host.innerHTML = `<div class="step-header"><div><div class="eyebrow">${t('Dasbor', 'Dashboard')}</div><h1>${esc(project.name)}</h1></div>
       <div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-secondary" data-discovery-open="${esc(project.id)}">${t('Integrasi proyek', 'Project integrations')}</button>
       <button class="btn btn-outline-secondary" id="basicSettings">${t('Ubah penyiapan', 'Edit setup')}</button></div></div>
-      <div class="basic-status" role="status"></div><div class="pending-reports"></div><div id="healthHost"></div>
+      <div class="basic-status" role="status"></div>
+      <section class="basic-surface health-center" data-repo-draft hidden aria-labelledby="basicDraftTitle">
+        <div class="step-header"><div><h2 id="basicDraftTitle">${t('Temuan perlu ditinjau', 'Findings to review')}</h2><p role="status"></p></div>
+        <button type="button" class="btn btn-primary" data-repo-review>${t('Lihat perubahan', 'View changes')}</button></div>
+      </section>
+      <div class="pending-reports"></div><div id="healthHost"></div>
       <div class="basic-surface activity"><div class="step-header"><h2>${t('Aktivitas terbaru', 'Recent activity')}</h2>
       <button id="reloadActivity" class="text-action">${t('Perbarui', 'Refresh')}</button></div><div class="activity-list"></div></div>`;
     const status = host.querySelector('.basic-status');
@@ -117,6 +122,39 @@
     const list = host.querySelector('.activity-list');
     const healthHost = host.querySelector('#healthHost');
     let disposed = false, sequence = 0, saving = false, healthSnapshot;
+    const card = host.querySelector('[data-repo-draft]');
+    const review = card.querySelector('[data-repo-review]');
+    let draftRequest = 0, reviewing = false;
+    async function refreshDraft() {
+      if (disposed || reviewing || document.hidden) return;
+      const request = ++draftRequest;
+      try {
+        const draft = await repoMemoryReview.load(project.id);
+        if (disposed || request !== draftRequest) return;
+        card.hidden = !draft;
+        if (!draft) return;
+        const pending = repoMemoryReview.pendingCount(draft);
+        card.querySelector('p').textContent = draft.stale ? t('Draf kedaluwarsa. Tinjau sebelum memindai ulang.', 'Draft out of date. Review before rescanning.')
+          : pending ? t('Menunggu keputusan: ', 'Awaiting a decision: ') + fmt.number(pending)
+          : t('Tinjauan selesai. Selesaikan draf.', 'Review complete. Finish the draft.');
+      } catch {
+        if (!disposed && request === draftRequest) {
+          card.hidden = false;
+          card.querySelector('p').textContent = t('Status draf belum tersedia. Buka untuk mencoba lagi.', 'Draft status unavailable. Open to try again.');
+        }
+      }
+    }
+    review.onclick = () => {
+      ++draftRequest;
+      reviewing = true;
+      repoMemoryReview.open(project.id, project.name, published => {
+        reviewing = false;
+        if (disposed) return;
+        if (published) card.hidden = true;
+        else refreshDraft();
+        (card.hidden ? host.querySelector('#basicSettings') : review).focus({ preventScroll: true });
+      });
+    };
     function render(result) {
       const view = desktop ? hubView(result) : threadView(result);
       const disconnected = desktop && (!result.enabled || result.cursor && !result.cursorLinked || result.claude && !result.claudeLinked || result.codex && !result.codexLinked || result.files && !result.filesReady);
@@ -200,8 +238,15 @@
       subscribed = true;
     }
     document.dispatchEvent(new CustomEvent('aithread:discovery-dashboard', { detail: project.id }));
-    const timer = setInterval(refresh, 30000);
-    return () => { disposed = true; update = null; clearInterval(timer); };
+    refreshDraft();
+    document.addEventListener('visibilitychange', refreshDraft);
+    const timer = setInterval(() => { refresh(); refreshDraft(); }, 30000);
+    return () => {
+      disposed = true;
+      update = null;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshDraft);
+    };
   }
   window.AIThread.basicDashboard = { open };
 })();

@@ -29,10 +29,11 @@ public sealed partial class RepoMemoryService
             try { state = await ReadStateAsync(project, cancellationToken); }
             finally { slot.StateLock.Release(); }
 
+            if (state.Draft != null) throw DraftOpen;
             var scope = new WorkspaceScope(project.RootPath);
             var sources = await SourcesAsync(project.RootPath, snapshot.Commit, scope, cancellationToken);
             var progress = PlanDeepScan(snapshot, sources, state.Deep, scope);
-            if (progress.Published && state.Commit == snapshot.Commit && state.Ref == snapshot.Ref)
+            if ((progress.Published || progress.Complete) && state.Commit == snapshot.Commit && state.Ref == snapshot.Ref)
                 return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
 
             // Hold the file lock only during atomic replacement: status remains readable during model calls.
@@ -69,20 +70,9 @@ public sealed partial class RepoMemoryService
                 await PersistAsync();
             }
 
-            // An empty result can be a deletion of the last module. Publish it too, retiring obsolete rows.
-            await SaveAsync(project, snapshot, progress.Observations, progress.Processed.Count - progress.Skipped.Count,
-                sources.Count, cancellationToken, progress.ReusableModules);
+            state = await StageAsync(project, snapshot, state, progress.Observations,
+                progress.Processed.Count - progress.Skipped.Count, sources, scope, true, cancellationToken);
             await CheckTargetAsync();
-            var reviewed = (state.Findings ?? []).Where(f => f.State != "pending").DistinctBy(f => f.Id).ToDictionary(f => f.Id);
-            state = state with
-            {
-                Commit = snapshot.Commit,
-                Ref = snapshot.Ref,
-                ScannedAt = clock.GetUtcNow().UtcDateTime,
-                Findings = progress.Observations.SelectMany(o => o.Findings).DistinctBy(f => f.Id)
-                    .Select(f => reviewed.TryGetValue(f.Id, out var review) ? review with { Commit = snapshot.Commit } : f).ToArray(),
-                Deep = progress with { Published = true }
-            };
             await PersistAsync();
             return Status(project, await InspectAsync(project, cancellationToken), state, slot) with { IsScanning = false, IsDeepScanning = false };
         }

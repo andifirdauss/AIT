@@ -2,7 +2,7 @@
   'use strict';
 
   document.addEventListener('aithread:startup-ready', () => {
-    const { api, lang, locale, t, toast, recoveryError, escapeHtml } = window.AIThread;
+    const { api, lang, locale, t, toast, recoveryError, repoMemoryReview } = window.AIThread;
     const endpoint = '/api/repo-memory';
     const language = '?language=' + lang;
     const storageKey = 'aithread.repoMemory.shown';
@@ -25,6 +25,7 @@
     let activeScan;
     let activeDeep = false;
     let manual = false;
+    let reviewing;
     const empty = dialog.querySelector('[data-repo-empty]');
     let shown = new Set();
     let returnFocus;
@@ -34,11 +35,11 @@
 
     try { shown = new Set(JSON.parse(sessionStorage.getItem(storageKey) || '[]')); } catch { /* current page only */ }
 
-    const noticeKey = s => s.projectId + ':' + (s.blockedReason ? 'blocked' : s.currentCommit);
+    const noticeKey = s => s.projectId + ':' + (s.blockedReason ? 'blocked' : s.currentCommit) + (s.hasDraft ? ':draft' : '');
     const visible = () => dialog.classList.contains('show');
     const docked = () => dialog.classList.contains('win-docked');
-    const canScan = (status, deep = false) => status && !status.blockedReason && !status.isScanning &&
-      (deep ? !status.deepScanPublished : status.isStale);
+    const canScan = (status, deep = false) => status && !status.hasDraft && !status.blockedReason && !status.isScanning &&
+      (deep ? !status.deepScanComplete : status.isStale);
 
     function updateSelection() {
       let eligible = 0;
@@ -59,7 +60,7 @@
     function shouldList(status) {
       if (!status) return false;
       if (manual || rows.has(status.projectId)) return true;
-      if (!status.isStale && !status.blockedReason && (status.deepScanEligible == null || status.deepScanPublished)) return false;
+      if (!status.hasDraft && !status.isStale && !status.blockedReason && (status.deepScanEligible == null || status.deepScanComplete)) return false;
       const key = noticeKey(status);
       return !shown.has(key);
     }
@@ -85,8 +86,7 @@
         actions: part('actions'), button: part('scan'), buttonProject: part('button-project'),
         spinner: part('spinner'), error: part('scan-error'),
         deepScan: part('deep-scan'), progress: part('progress'), progressBar: part('progress-bar'),
-        progressLabel: part('progress-label'), findings: part('findings'), findingsList: part('findings-list'),
-        findingsCount: part('findings-count'), more: part('more'), limit: 25
+        progressLabel: part('progress-label'), review: part('review')
       };
       row.previousCommit = row.previous.querySelector('code');
       row.select.id = `repo-memory-select-${projectId}`;
@@ -94,8 +94,17 @@
       row.select.addEventListener('change', updateSelection);
       row.button.addEventListener('click', () => runScans([[projectId, row]]));
       row.deepScan.addEventListener('click', () => runScans([[projectId, row]], true));
-      row.findings.addEventListener('toggle', render);
-      row.more.addEventListener('click', () => { row.limit += 25; render(); });
+      row.review.addEventListener('click', () => {
+        reviewing = projectId;
+        modal.hide();
+        repoMemoryReview.open(projectId, statuses.get(projectId).projectName, published => {
+          if (published) {
+            scanRevision++;
+            statuses.set(projectId, published);
+          }
+          refresh();
+        });
+      });
       rows.set(projectId, row);
       list.appendChild(element);
       return row;
@@ -105,38 +114,6 @@
       if (element.title === commit) return;
       element.title = commit;
       element.textContent = commit.slice(0, 12);
-    }
-
-    const displayed = value => value && value !== 'unknown' ? escapeHtml(value) : t('tidak diketahui', 'unknown');
-
-    function renderFinding(projectId, finding, busy) {
-      const item = document.createElement('div');
-      item.className = 'list-group-item px-0 small';
-      item.innerHTML = `<div>${escapeHtml(finding.text)}</div><code>${escapeHtml(finding.file)}:${finding.line}</code> · ${escapeHtml(finding.commit.slice(0, 12))} · ${displayed(finding.model)} · ${displayed(finding.confidence)}`;
-      const actions = document.createElement('div');
-      actions.className = 'd-flex flex-wrap gap-1 mt-1';
-      for (const [action, label] of [['approve', t('Setujui', 'Approve')], ['reject', t('Tolak', 'Reject')], ['edit', t('Edit', 'Edit')]]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn btn-sm btn-outline-secondary';
-        button.textContent = label;
-        button.disabled = busy || finding.state !== 'pending';
-        button.classList.toggle('active', finding.state === action);
-        button.addEventListener('click', async () => {
-          const text = action === 'edit' ? await window.AIThread.ui.editText(t('Ubah temuan', 'Edit finding'), finding.text) : null;
-          if (action === 'edit' && text === null) return;
-          try {
-            const updated = await api.post(endpoint + '/' + encodeURIComponent(projectId) + '/findings/' + finding.id + '/review' + language, { action, text });
-            const current = statuses.get(projectId)?.findings?.find(f => f.id === updated.id);
-            if (current) Object.assign(current, updated);
-            scanRevision++;
-            render();
-          } catch (error) { toast(recoveryError(error, t('Temuan gagal diperbarui.', 'Could not update finding.')), 'error'); }
-        });
-        actions.append(button);
-      }
-      item.append(actions);
-      return item;
     }
 
     function render() {
@@ -160,11 +137,14 @@
         const busy = activeScan === status.projectId || status.isScanning;
         const waiting = !busy && queued.has(status.projectId);
         const deepBusy = status.isDeepScanning || (activeScan === status.projectId && activeDeep);
-        const hideQuick = blocked || !status.isStale;
-        const hideDeep = blocked || status.deepScanPublished;
+        const hideQuick = status.hasDraft || blocked || !status.isStale;
+        const hideDeep = status.hasDraft || blocked || status.deepScanComplete;
         restoreTitleFocus ||= (hideQuick && row.button === document.activeElement) ||
-          (hideDeep && row.deepScan === document.activeElement);
-        row.actions.hidden = hideQuick && hideDeep;
+          (hideDeep && row.deepScan === document.activeElement) || (!status.hasDraft && row.review === document.activeElement);
+        row.actions.hidden = hideQuick && hideDeep && !status.hasDraft;
+        row.review.hidden = !status.hasDraft;
+        row.review.disabled = busy || waiting;
+        row.review.setAttribute('aria-label', `${t('Lihat perubahan', 'View changes')}: ${status.projectName}`);
         row.button.hidden = hideQuick;
         row.deepScan.hidden = hideDeep;
         row.deepScan.disabled = queued.size > 0 || !canScan(status, true);
@@ -188,9 +168,11 @@
           if (row.progressLabel.textContent !== label) row.progressLabel.textContent = label;
         }
         row.select.disabled = !canScan(status) || busy || waiting;
-        if (blocked) row.select.checked = false;
+        if (blocked || status.hasDraft) row.select.checked = false;
         const state = status.blockedReason || (busy ? t('Sedang memindai…', 'Scanning…') : waiting ? t('Menunggu giliran…', 'Queued…')
-          : status.deepScanPublished && !status.isStale ? t('Pindai mendalam selesai', 'Deep scan complete')
+          : status.hasDraft ? status.pendingCount ? t('Temuan perlu ditinjau: ', 'Findings to review: ') + status.pendingCount.toLocaleString(locale)
+            : t('Tinjauan selesai. Selesaikan draf.', 'Review complete. Finish the draft.')
+          : status.deepScanComplete && !status.isStale ? t('Pindai mendalam selesai', 'Deep scan complete')
           : !status.isStale ? t('Sesuai commit saat ini', 'Up to date with current commit') : status.scannedCommit
           ? t('Ada commit baru', 'Commit changed since last scan')
           : t('Belum pernah dipindai', 'Never scanned'));
@@ -204,15 +186,6 @@
         setCommit(row.current, status.currentCommit);
         row.previous.hidden = !status.scannedCommit || status.scannedCommit === status.currentCommit;
         setCommit(row.previousCommit, status.scannedCommit ?? '');
-        row.findings.hidden = !status.findings?.length;
-        row.findingsCount.textContent = `(${(status.findings?.length || 0).toLocaleString(locale)})`;
-        row.more.hidden = row.limit >= (status.findings?.length || 0);
-        const page = row.findings.open ? (status.findings || []).slice(0, row.limit) : [];
-        const fingerprint = JSON.stringify([busy, page]);
-        if (row.fingerprint !== fingerprint) {
-          row.fingerprint = fingerprint;
-          row.findingsList.replaceChildren(...page.map(f => renderFinding(status.projectId, f, busy)));
-        }
         // Keep keyboard focus on the action while announcing the scan state above it.
         const disabled = queued.size > 0 || !canScan(status);
         row.button.classList.toggle('disabled', disabled);
@@ -227,7 +200,7 @@
         rememberShown();
         if (restoreTitleFocus && !docked()) title.focus();
       } else if (!document.hidden && !document.querySelector('.modal.show, .modal-backdrop')) {
-        returnFocus = document.activeElement;
+        if (!reviewing) returnFocus = document.activeElement;
         modal.show();
       }
     }
@@ -327,7 +300,10 @@
 
     dialog.addEventListener('shown.bs.modal', () => {
       rememberShown();
-      title.focus();
+      const button = rows.get(reviewing)?.review;
+      reviewing = null;
+      if (button && !button.hidden && !button.disabled) button.focus();
+      else title.focus();
     });
     dialog.addEventListener('hide.bs.modal', () => {
       const focused = document.activeElement;
@@ -335,6 +311,7 @@
       else if (focused !== document.body) returnFocus = null;
     });
     dialog.addEventListener('hidden.bs.modal', () => {
+      if (reviewing) return;
       manual = false;
       rows.clear();
       list.replaceChildren();

@@ -1,0 +1,57 @@
+#repoMemoryReview .modal-content { overflow-wrap: anywhere; }
+#repoMemoryReview .modal-body { container: repo-review / inline-size; }
+#repoMemoryReview .modal-footer { gap: .5rem; }
+#repoMemoryReview .modal-footer > * { margin: 0; }
+#repoMemoryReview [data-review-summary] { font-variant-numeric: tabular-nums; }
+#repoMemoryReview [data-review-message]:empty { display: none; }
+.repo-review-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.repo-review-tools select { min-width: 0; flex: 1 1 12rem; }
+.repo-review-module {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+  padding: 1rem;
+}
+.repo-review-module + .repo-review-module { margin-top: 1rem; }
+.repo-review-module summary { width: fit-content; cursor: pointer; color: var(--bs-link-color); }
+.repo-review-module summary:hover { text-decoration: underline; }
+.repo-review-module details[open] > summary { margin-bottom: .5rem; }
+.repo-review-module pre {
+  font-size: .8125rem;
+  margin: 0;
+  padding: .5rem;
+  background: var(--app-muted-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.repo-review-diff {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+}
+.repo-review-diff strong { display: block; margin-bottom: .25rem; }
+.repo-review-diff pre > div { padding-inline-start: 2ch; text-indent: -2ch; }
+.repo-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem;
+  border-top: 1px solid var(--bs-border-color);
+  margin-top: .75rem;
+  padding-top: .75rem;
+}
+.repo-review-row code { color: inherit; font-size: .8125rem; }
+.repo-review-decision { display: grid; justify-items: end; gap: .25rem; }
+.repo-review-decision [data-state="approve"] { color: var(--bs-success-text-emphasis); }
+.repo-review-decision [data-state="reject"] { color: var(--bs-danger-text-emphasis); }
+.repo-review-decision [data-state="edit"] { color: var(--bs-warning-text-emphasis); }
+@container repo-review (width < 40rem) {
+  .repo-review-tools select { flex-basis: 100%; }
+  .repo-review-module { padding: .75rem; }
+  .repo-review-row, .repo-review-diff { grid-template-columns: minmax(0, 1fr); }
+  .repo-review-decision { justify-items: start; }
+}

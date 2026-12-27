@@ -266,7 +266,10 @@ Loopback only. `GET /api/projects/{id}/repo-intelligence/projects` lists availab
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/repo-memory` | Local repository status: `projectId`, `projectName`, `currentCommit`, `scannedCommit`, `isStale`, `isScanning`, `scannedAt`, `blockedReason` |
-| `POST` | `/api/repo-memory/{projectId}/scan` | Scan the local commit for long memory and the working business wiki; returns updated status |
+| `POST` | `/api/repo-memory/{projectId}/scan` | Scan the local commit into a draft. Both modes return `hasDraft` and `pendingCount` |
+| `GET` | `/api/repo-memory/{projectId}/draft` | Version, commit, staleness, comparison and findings per module; `null` if no draft |
+| `POST` | `/api/repo-memory/{projectId}/draft/review` | `{version, ids, action, text?}`: `approve`, `reject`, or `edit` one finding (up to 800 characters). Use the new version from the response |
+| `POST` | `/api/repo-memory/{projectId}/draft/publish` | `{version}`; publish once all decisions are made, or close without writing if all findings were rejected |
 | `POST` | `/api/repo-memory/{projectId}/offer` | Claim a CLI offer (or blocked reason) at most once per eight hours, or `null` |
 
 All endpoints take optional `language=id` or `language=en`.

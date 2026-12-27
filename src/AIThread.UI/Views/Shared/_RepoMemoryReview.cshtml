@@ -1,0 +1,37 @@
+<div class="modal" id="repoMemoryReview" tabindex="-1" aria-labelledby="repoReviewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+        <div class="modal-content">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h5 class="modal-title" id="repoReviewTitle" tabindex="-1">@Lang.T("Draf → Tinjau → Terbitkan", "Draft → Review → Publish")</h5>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-baseline flex-wrap gap-2 mb-2">
+                    <strong data-review-project></strong><code data-review-commit></code>
+                </div>
+                <div data-review-message role="status"></div>
+                <div class="mb-3" data-review-error hidden>
+                    <p class="text-danger mb-2" role="alert"></p>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-review-reload>@Lang.T("Muat ulang draf", "Reload draft")</button>
+                </div>
+                <fieldset data-review-body hidden>
+                    <p class="small text-body-secondary mb-3">@Lang.T("Setujui atau tolak setiap temuan sebelum menerbitkan. Setelah diedit, temuan harus disetujui lagi. Keputusan bisa diubah sampai draf diterbitkan.", "Approve or reject every finding before publishing. Edits need a new approval. You can change your decisions until you publish.")</p>
+                    <p class="small text-warning-emphasis" data-review-stale hidden>@Lang.T("Draf kedaluwarsa. Tolak semua temuan, lalu selesaikan tanpa menerbitkan. Setelah itu, pindai ulang commit terbaru.", "This draft is out of date. Reject all findings, then finish without publishing. You can then scan the latest commit.")</p>
+                    <div class="repo-review-tools mb-3">
+                        <label for="repoReviewModule" class="small">@Lang.T("Modul", "Module")</label>
+                        <select class="form-select form-select-sm" id="repoReviewModule"></select>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-review-approve-all>@Lang.T("Setujui semua yang tertunda", "Approve all pending")</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-review-reject-all>@Lang.T("Tolak semua", "Reject all")</button>
+                    </div>
+                    <div data-review-list></div>
+                    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center small mt-3" id="repoReviewPager"></div>
+                </fieldset>
+            </div>
+            <div class="modal-footer">
+                <div class="small me-auto" data-review-summary role="status"></div>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@Lang.T("Nanti", "Later")</button>
+                <button type="button" class="btn btn-primary" data-review-publish hidden></button>
+            </div>
+        </div>
+    </div>
+</div>

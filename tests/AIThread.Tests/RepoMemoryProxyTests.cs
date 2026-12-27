@@ -16,10 +16,10 @@ namespace AIThread.Tests;
 public class RepoMemoryProxyTests
 {
     [Theory]
-    [InlineData(ClientProtocol.AnthropicMessages, false, "pindai repo", "id", "berhasil diperbarui")]
-    [InlineData(ClientProtocol.OpenAiChat, true, "scan repo", "en", "was updated")]
-    [InlineData(ClientProtocol.OpenAiResponses, false, "scan repo", "en", "was updated")]
-    [InlineData(ClientProtocol.GeminiGenerate, true, "pindai repo", "id", "berhasil diperbarui")]
+    [InlineData(ClientProtocol.AnthropicMessages, false, "pindai repo", "id", "Tinjau dan terbitkan")]
+    [InlineData(ClientProtocol.OpenAiChat, true, "scan repo", "en", "Review and publish")]
+    [InlineData(ClientProtocol.OpenAiResponses, false, "scan repo", "en", "Review and publish")]
+    [InlineData(ClientProtocol.GeminiGenerate, true, "pindai repo", "id", "Tinjau dan terbitkan")]
     public async Task Explicit_scan_never_invokes_orchestration(ClientProtocol protocol, bool stream, string prompt, string language, string success)
     {
         var repo = new RecordingRepoMemory();
@@ -188,7 +188,8 @@ public class RepoMemoryProxyTests
 
         public Task<RepoMemoryStatusDto> DeepScanAsync(Guid projectId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<RepoMemoryStatusDto>> StatusesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<RepoMemoryFindingDto> ReviewFindingAsync(Guid projectId, Guid findingId, RepoMemoryFindingReviewRequest request,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<RepoDraftDto?> DraftAsync(Guid projectId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<RepoDraftDto> ReviewAsync(Guid projectId, RepoDraftReviewRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public Task<RepoMemoryStatusDto> PublishAsync(Guid projectId, RepoDraftPublishRequest request, CancellationToken ct) => throw new NotSupportedException();
     }
 }

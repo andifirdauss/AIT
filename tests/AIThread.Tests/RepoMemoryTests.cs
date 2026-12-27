@@ -40,9 +40,12 @@ public sealed partial class RepoMemoryTests
         Assert.Equal("unknown", finding.Model);
         Assert.Equal("unknown", finding.Confidence);
         Assert.Equal("pending", finding.State);
-        var approved = await scan.ReviewFindingAsync(harness.ProjectId, finding.Id,
-            new RepoMemoryFindingReviewRequest("approve"), Ct);
-        Assert.Equal("approve", approved.State);
+        Assert.True(fresh.HasDraft);
+        await using (var pending = await harness.Service<LongMemoryStore>().CreateAsync(Ct))
+            Assert.Empty(await pending.LongMemories.ToListAsync(Ct));
+        await using (var pendingWiki = await harness.Service<BusinessMemoryStore>().CreateAsync(Ct))
+            Assert.Empty(await pendingWiki.BusinessPages.ToListAsync(Ct));
+        await PublishAllAsync(scan, harness.ProjectId);
         Assert.Contains("CommittedOrder", Assert.Single(ai.Inputs));
         Assert.DoesNotContain("only in working tree", ai.Inputs[0]);
         Assert.DoesNotContain("privateFixture", ai.Inputs[0]);
@@ -75,6 +78,7 @@ public sealed partial class RepoMemoryTests
         ai.BadCitation = false;
         var renewed = await reopened.ScanAsync(harness.ProjectId, Ct);
         Assert.Equal(stale.CurrentCommit, renewed.ScannedCommit);
+        await PublishAllAsync(reopened, harness.ProjectId);
         await using var wiki = await harness.Service<BusinessMemoryStore>().CreateAsync(Ct);
         Assert.Equal(1, await wiki.BusinessPages.CountAsync(Ct));
         Assert.Equal(2, await wiki.BusinessPageRevisions.CountAsync(Ct));
@@ -123,6 +127,14 @@ public sealed partial class RepoMemoryTests
         var failure = await Assert.ThrowsAsync<AppValidationException>(() => service.ScanAsync(harness.ProjectId, Ct));
         Assert.Contains("company VPN", failure.Message);
         Assert.Empty(ai.Inputs);
+    }
+
+    private static async Task<RepoMemoryStatusDto> PublishAllAsync(IRepoMemoryService scan, Guid projectId)
+    {
+        var draft = Assert.IsType<RepoDraftDto>(await scan.DraftAsync(projectId, Ct));
+        var ids = draft.Modules.SelectMany(m => m.Findings).Select(f => f.Id).ToArray();
+        var approved = await scan.ReviewAsync(projectId, new(draft.Version, ids, "approve"), Ct);
+        return await scan.PublishAsync(projectId, new(approved.Version), Ct);
     }
 
     private static RepoMemoryService Create(OrchestrationHarness h, TempWorkspace state, IMemoryAi ai, TimeProvider clock) =>
