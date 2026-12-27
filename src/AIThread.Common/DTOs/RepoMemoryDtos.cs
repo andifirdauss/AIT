@@ -28,6 +28,7 @@ public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, str
     public bool DeepScanComplete { get; init; }
     public bool HasDraft { get; init; }
     public int PendingCount { get; init; }
+    public int UnchangedCount { get; init; }
     public bool IsDeepScanning { get; init; }
     public string? BlockedReason { get; init; }
     public IReadOnlyList<RepoMemoryFindingDto> Findings { get; init; } = [];

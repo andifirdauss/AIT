@@ -43,13 +43,15 @@ public sealed partial class RepoMemoryService
                         || fact["file"] is not JsonValue file || !file.TryGetValue<int>(out var number) || number < 1 || number > batch.Length
                         || fact["line"] is not JsonValue sourceLine || !sourceLine.TryGetValue<int>(out var line)
                         || line < batch[number - 1].FirstLine || line > batch[number - 1].LastLine) throw InvalidAnalysis();
-                    var source = batch[number - 1].File;
+                    var excerpt = batch[number - 1];
+                    var source = excerpt.File;
                     sources.Add(source);
+                    var key = EvidenceKey(excerpt, module, text, line);
                     var findingId = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-                        $"repo-finding\n{snapshot.Commit}\n{module}\n{source.Path}\n{line}\n{text}"))[..16]);
+                        $"{key}\n{source.Path}"))[..16]);
                     var confidence = Text(fact["confidence"]) ?? "unknown";
                     findingStates.Add(new RepoMemoryFindingState(findingId, secrets.Redact(text), secrets.Redact(source.Path), line,
-                        snapshot.Commit, modelName, secrets.Redact(confidence), Module: module));
+                        snapshot.Commit, modelName, secrets.Redact(confidence), Module: module, EvidenceKey: key));
                 }
                 output.Add(new Observation(module, sources.ToArray(), findingStates));
             }

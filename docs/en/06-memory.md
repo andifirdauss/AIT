@@ -638,6 +638,8 @@ To go beyond 60 files, open **Memory → Scan repositories** and choose a deep s
 
 If interrupted, run the deep scan again for the same project. AIT resumes from completed groups of files; the unfinished group may run again. On subsequent commits, AIT compares files against prior results to reuse evidence that still applies. File progress is not a measure of business feature completion.
 
+Quick scans also reuse unchanged files on the same branch. AIT rechecks modules linked to changed files. Decisions and corrections carry over when the evidence, module and claim match, including unambiguous file moves. Unchanged results in the same mode need no new draft. Changes to masking rules invalidate reuse.
+
 ### Editing by hand
 
 The **Memory → Business memory** menu: choose a project, open a page, then *Edit*, or create a *New page*. Paste a

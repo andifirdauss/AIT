@@ -27,7 +27,8 @@ public sealed partial class RepoMemoryService
             finally { slot.StateLock.Release(); }
             if (state.Draft != null) throw DraftOpen;
             var status = Status(project, inspection, state, slot);
-            if (!status.IsStale) return status with { IsScanning = false };
+            if (!status.IsStale && state.EvidencePolicy == PolicyHash(new WorkspaceScope(project.RootPath)))
+                return status with { IsScanning = false };
 
             var longConnection = memory.Connection;
             var businessConnection = business.Connection;
@@ -39,8 +40,8 @@ public sealed partial class RepoMemoryService
                     .Select((file, index) => (file, index)))
                 .OrderBy(f => f.index).Take(60).Select(f => f.file).ToArray();
             var policy = PolicyHash(scope);
-            var progress = state.Quick is { } prior && prior.Snapshot == snapshot && prior.Policy == policy && prior.Files.SequenceEqual(selected)
-                ? prior : new QuickProgress(snapshot, policy, selected, 0, 0, []);
+            var progress = PlanDeepScan(snapshot, selected, state.Sample, scope);
+            state = state with { Sample = progress };
 
             async Task PersistAsync(Checkpoint checkpoint)
             {
@@ -54,19 +55,24 @@ public sealed partial class RepoMemoryService
             }
 
             // Checkpoint hanya menyimpan analisis yang selesai, bukan teks file yang dikirim ke model.
-            foreach (var batch in selected.Skip(progress.Processed).Chunk(5))
+            foreach (var batch in selected.Where(f => !progress.Processed.ContainsKey(f.Path)).Chunk(5))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var evidence = await ReadEvidenceAsync(project.RootPath, batch, scope, cancellationToken);
                 if (evidence.Count > 0)
                     progress.Observations.AddRange(await AnalyzeAsync(project, snapshot, evidence, cancellationToken));
-                progress = progress with { Processed = progress.Processed + batch.Length, Inspected = progress.Inspected + evidence.Count };
-                if (progress.Processed < selected.Length) await PersistAsync(state with { Quick = progress });
+                foreach (var file in batch)
+                {
+                    progress.Processed.Add(file.Path, file.Blob);
+                    if (!evidence.Any(e => e.File == file)) progress.Skipped.Add(file.Path);
+                }
+                if (progress.Processed.Count < selected.Length) await PersistAsync(state);
             }
-            if (progress.Inspected == 0) throw new AppValidationException(Lang.T("Tidak ada cuplikan kode yang bisa dipindai pada commit ini.",
+            var inspected = progress.Processed.Count - progress.Skipped.Count;
+            if (inspected == 0) throw new AppValidationException(Lang.T("Tidak ada cuplikan kode yang bisa dipindai pada commit ini.",
                 "This commit has no source excerpts eligible for scanning."));
             if (progress.Observations.Count == 0) throw InvalidAnalysis();
-            state = await StageAsync(project, snapshot, state, progress.Observations, progress.Inspected, sources, scope, false, cancellationToken);
+            state = await StageAsync(project, snapshot, state, progress.Observations, inspected, sources, scope, false, cancellationToken);
             var current = await InspectAsync(project, cancellationToken);
             await PersistAsync(state);
             return Status(project, current, state, slot) with { IsScanning = false };

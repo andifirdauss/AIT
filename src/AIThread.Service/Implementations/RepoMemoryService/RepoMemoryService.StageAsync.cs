@@ -13,22 +13,37 @@ public sealed partial class RepoMemoryService
         var catalog = await modules.ListAsync(project.Key, includeMerged: true, ct);
         var prior = (state.Findings ?? []).Where(f => f.Module.Length > 0 && !f.Removal && f.State is "approve" or "reject")
             .ToDictionary(f => f.Id);
+        var policy = PolicyHash(scope);
+        var compatible = state.Ref == snapshot.Ref && state.EvidencePolicy == policy;
+        var moved = prior.Values.Where(f => f.EvidenceKey != null).GroupBy(f => f.EvidenceKey!)
+            .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
+        var paths = sources.Select(f => secrets.Redact(f.Path)).ToHashSet(StringComparer.Ordinal);
+        var unique = observations.SelectMany(o => o.Findings).Where(f => f.EvidenceKey != null)
+            .GroupBy(f => f.EvidenceKey!).Where(g => g.Count() == 1).Select(g => g.Key).ToHashSet();
+        var reused = 0;
         var findings = new Dictionary<Guid, RepoMemoryFindingState>();
         foreach (var group in observations.GroupBy(o => o.Module, StringComparer.OrdinalIgnoreCase))
         {
             var name = ModuleRegistry.Resolve(catalog, group.Key) ?? group.Key;
             foreach (var item in group.SelectMany(o => o.Findings))
             {
-                var finding = prior.TryGetValue(item.Id, out var previous) && previous.Module == name && state.Ref == snapshot.Ref
-                    ? previous : item;
-                findings.TryAdd(item.Id, finding with { Module = name, Commit = snapshot.Commit });
+                if (findings.ContainsKey(item.Id)) continue;
+                var finding = item with { Module = name, Commit = snapshot.Commit };
+                if (compatible && (prior.TryGetValue(item.Id, out var previous)
+                    || (item.EvidenceKey is { } key && unique.Contains(key) && moved.TryGetValue(key, out previous)
+                        && !paths.Contains(previous.File))) && previous.Module == name)
+                {
+                    // Pertahankan koreksi manusia, tetapi ambil lokasi bukti dari commit saat ini.
+                    finding = finding with { Text = previous.Text, State = previous.State };
+                    reused++;
+                }
+                findings.Add(item.Id, finding);
             }
         }
 
         // Hanya usulkan penghapusan jika seluruh rujukan modul lama hilang dari daftar sumber, bukan karena model diam.
         if (deep && state.Ref == snapshot.Ref && prior.Count != 0)
         {
-            var paths = sources.Select(f => secrets.Redact(f.Path)).ToHashSet(StringComparer.Ordinal);
             var seen = findings.Values.Select(f => f.Module).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var group in prior.Values.Where(f => f.State == "approve").GroupBy(f => f.Module))
             {
@@ -40,13 +55,15 @@ public sealed partial class RepoMemoryService
                 findings.Add(removal.Id, removal);
             }
         }
+        var unchanged = state.LastDeep == deep && reused == findings.Count && reused == prior.Count;
         return state with
         {
             Commit = snapshot.Commit, Ref = snapshot.Ref, ScannedAt = clock.GetUtcNow().UtcDateTime,
             Findings = findings.Values.ToArray(),
-            Quick = null,
-            Draft = findings.Count == 0 ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, PolicyHash(scope)),
-            Deep = deep ? state.Deep! with { Complete = true, Published = false } : state.Deep
+            LastDeep = deep, EvidencePolicy = policy, UnchangedCount = reused,
+            Sample = deep ? state.Sample : state.Sample! with { Complete = true },
+            Draft = findings.Count == 0 || unchanged ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, policy),
+            Deep = deep ? state.Deep! with { Complete = true, Published = unchanged && findings.Values.Any(f => f.State == "approve") } : state.Deep
         };
     }
 }

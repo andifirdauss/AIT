@@ -618,6 +618,8 @@ Untuk melampaui 60 file, buka **Memori → Pindai repositori** dan pilih peminda
 
 Jika proses terputus, jalankan lagi pemindaian mendalam pada proyek tersebut. AIT melanjutkan dari kelompok file yang sudah selesai; kelompok yang belum selesai dapat diproses ulang. Pada commit berikutnya, AIT membandingkan file dengan hasil sebelumnya untuk menggunakan ulang bukti yang masih berlaku. Jumlah file yang diproses bukan persentase penyelesaian fitur bisnis.
 
+Pindai cepat juga memakai ulang hasil file yang tidak berubah di cabang yang sama. AIT memeriksa ulang modul yang berkaitan dengan file yang berubah. Keputusan dan koreksi sebelumnya tetap berlaku bila bukti, modul, dan klaim sama, termasuk pemindahan file yang tidak ambigu. Jika semua temuan tetap sama dalam mode yang sama, tidak ada draf baru. Perubahan kebijakan penyamaran membatalkan penggunaan ulang.
+
 ### Mengedit manual
 
 Menu **Memori → Business memory**: pilih project, buka halaman, lalu *Edit*, atau buat *Halaman baru*. Tempel screenshot

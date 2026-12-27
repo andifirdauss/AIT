@@ -9,14 +9,15 @@ public sealed partial class RepoMemoryService
         var snapshot = inspection.Snapshot;
         var mode = Volatile.Read(ref slot.Scanning);
         var deep = state.Deep?.Snapshot == snapshot ? state.Deep : null;
-        var quick = state.Quick?.Snapshot == snapshot ? state.Quick : null;
+        var quick = state.Sample is { Complete: false } sample && sample.Snapshot == snapshot ? sample : null;
         return new RepoMemoryStatusDto(project.Id, project.Name, snapshot?.Commit ?? string.Empty, state.Commit,
             snapshot is not null && (snapshot.Commit != state.Commit || snapshot.Ref != state.Ref),
             mode is QuickScan or DeepScan, state.ScannedAt)
         {
             BlockedReason = inspection.BlockedReason,
-            QuickScanEligible = quick?.Files.Length,
-            QuickScanCompleted = quick?.Processed ?? 0,
+            QuickScanEligible = quick?.Eligible,
+            QuickScanCompleted = quick?.Processed.Count ?? 0,
+            UnchangedCount = state.UnchangedCount,
             DeepScanEligible = deep?.Eligible,
             DeepScanCompleted = deep?.Processed.Count ?? 0,
             DeepScanReused = deep?.Reused ?? 0,

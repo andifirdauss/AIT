@@ -85,6 +85,63 @@ public sealed partial class RepoMemoryTests
     }
 
     [Fact]
+    public async Task DecisionsFollowUnambiguousMovesAndLineShiftsButNotChangedEvidence()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await PrepareAsync(h);
+        var model = new EvidenceModel();
+        var scan = Create(h, state, model, new Clock());
+        var id = h.ProjectId;
+        var first = Assert.Single((await scan.ScanAsync(id, Ct)).Findings);
+        var draft = await scan.DraftAsync(id, Ct);
+        await scan.ReviewAsync(id, new(draft!.Version, [first.Id], "edit", "Reviewed by QA"), Ct);
+        await PublishAllAsync(scan, id);
+        await GitAsync(h, "mv", "OrderService.cs", "Renamed.cs");
+        await CommitDeepChangesAsync(h);
+        var moved = await scan.ScanAsync(id, Ct);
+        Assert.False(moved.HasDraft);
+        Assert.Equal(1, moved.UnchangedCount);
+        var item = Assert.Single(moved.Findings);
+        Assert.Equal("Renamed.cs", item.File);
+        Assert.Equal("Reviewed by QA", item.Text);
+        h.Project.Write("Renamed.cs", "\npublic class CommittedOrder {}\n");
+        model.Line = 2;
+        await CommitDeepChangesAsync(h);
+        var shifted = await scan.ScanAsync(id, Ct);
+        Assert.Equal(item.Id, Assert.Single(shifted.Findings).Id);
+        Assert.False(shifted.HasDraft);
+        h.Project.Write("Renamed.cs", "\npublic class DifferentOrder {}\n");
+        await CommitDeepChangesAsync(h);
+        var changed = await scan.ScanAsync(id, Ct);
+        Assert.Equal("pending", Assert.Single(changed.Findings).State);
+        Assert.True(changed.HasDraft);
+    }
+
+    [Fact]
+    public async Task QuickScanSkipsUnaffectedFilesAndRetainsRejectedDecisionsAcrossRestart()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        h.Project.Write("Invoice.cs", "class Invoice {}\n");
+        await PrepareAsync(h);
+        var model = new DeepModel();
+        var scan = Create(h, state, model, new Clock());
+        var id = h.ProjectId;
+        var first = await scan.ScanAsync(id, Ct);
+        var draft = await scan.DraftAsync(id, Ct);
+        var rejected = await scan.ReviewAsync(id, new(draft!.Version, first.Findings.Select(f => f.Id).ToArray(), "reject"), Ct);
+        await scan.PublishAsync(id, new(rejected.Version), Ct);
+        h.Project.Write("OrderService.cs", "class Changed {}\n");
+        await CommitDeepChangesAsync(h);
+        model.Batches.Clear();
+        var updated = await Create(h, state, model, new Clock()).ScanAsync(id, Ct);
+        Assert.Equal("OrderService.cs", Assert.Single(Assert.Single(model.Batches)));
+        Assert.Equal("reject", Assert.Single(updated.Findings, f => f.File == "Invoice.cs").State);
+        Assert.Equal(1, updated.PendingCount);
+    }
+
+    [Fact]
     public async Task OffersOnceForConcurrentCliCallsAndAfterEightHoursAcrossRestart()
     {
         using var language = Lang.Use("id");
@@ -174,13 +231,14 @@ public sealed partial class RepoMemoryTests
     {
         public List<string> Inputs { get; } = [];
         public bool BadCitation { get; set; }
+        public int Line { get; set; } = 1;
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<(JsonNode? Json, int Tokens)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
         {
             Inputs.Add(input);
             return Task.FromResult<(JsonNode?, int)>((JsonNode.Parse($$"""
-                {"modules":[{"module":"Order","summary":"Order handling","findings":[{"text":"Order class exists","file":1,"line":{{(BadCitation ? 900 : 1)}}}]}]}
+                {"modules":[{"module":"Order","summary":"Order handling","findings":[{"text":"Order class exists","file":1,"line":{{(BadCitation ? 900 : Line)}}}]}]}
                 """), 42));
         }
     }
