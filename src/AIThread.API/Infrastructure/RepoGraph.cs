@@ -26,12 +26,7 @@ public static class RepoGraph
 
     public static Report Analyze(IReadOnlyDictionary<Guid, string> registered, Guid[] ids, CancellationToken ct = default)
     {
-        var boundaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in registered.Values.Where(Path.IsPathFullyQualified))
-        {
-            try { boundaries.Add(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))); }
-            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { /* Invalid registration; Scan reports partial coverage. */ }
-        }
+        var boundaries = RepoSources.Boundaries(registered.Values);
         var graph = new Index();
         var coverage = new List<Coverage>();
         foreach (var id in ids.Distinct())

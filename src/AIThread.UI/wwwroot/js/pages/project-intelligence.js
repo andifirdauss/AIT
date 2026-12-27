@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const { api, escapeHtml: esc, t, debounce } = window.AIThread;
+  const { api, escapeHtml: esc, t, debounce, ui, fmt } = window.AIThread;
   const id = window.projectId;
   const url = `/api/projects/${id}/repo-intelligence`;
   const el = name => document.getElementById('repo' + name);
@@ -187,5 +187,106 @@
     search.value = '';
     filter();
     search.focus();
+  });
+
+  // Impact has its own scope: graph selections can include unrelated projects and do not grant access here.
+  const impactUrl = `${url}/impact`;
+  const choices = el('ContractChoices'), scope = el('ContractScope'), commit = el('Commit');
+  const contractReport = el('ContractReport'), contractSearch = el('ContractSearch');
+  const unavailable = t('Belum diperiksa: checkout lokal tidak tersedia atau tidak dapat dibaca.',
+    'Not checked: local checkout unavailable or unreadable.');
+  const actions = { added: t('Ditambahkan', 'Added'), removed: t('Dihapus', 'Removed'), changed: t('Diubah', 'Modified') };
+  const kinds = { api: 'API', dto: 'DTO', topic: t('Topik', 'Topic') };
+  const selection = () => [...choices.querySelectorAll('input:checked')].map(box => box.value);
+  const repoName = project => `${project.name}${project.id ? ` · ${project.id.slice(0, 8)}` : ''}`;
+  function contractStatus(message, error = false) {
+    el('ContractStatus').textContent = message;
+    el('ContractStatus').classList.toggle('text-danger', error);
+  }
+  function changed() {
+    const limit = selection().length >= 4;
+    for (const box of choices.querySelectorAll('input')) box.disabled = !box.checked && limit;
+    commit.disabled = el('CommitField').hidden = el('ContractSource').value !== 'commit';
+    contractReport.hidden = true;
+    contractStatus('');
+  }
+  async function loadChoices() {
+    if (scope.disabled) return;
+    scope.disabled = true;
+    contractReport.hidden = true;
+    contractStatus('');
+    choices.textContent = t('Memuat…', 'Loading…');
+    try {
+      const list = await api.get(impactUrl);
+      choices.innerHTML = list.map(p => p.id
+        ? `<label class="d-flex gap-2 py-1"><input class="form-check-input flex-shrink-0" type="checkbox" value="${esc(p.id)}"><span>${esc(p.name)} <span class="text-secondary">· ${esc(p.id.slice(0, 8))}</span></span></label>`
+        : `<div class="text-secondary py-1">${esc(p.name)} · ${unavailable}</div>`).join('')
+        || t('Belum ada tautan langsung. Hubungkan proyek di Integrasi proyek untuk memeriksa referensi.',
+          'No direct links yet. Connect projects in Project integrations to check references.');
+      changed();
+    } catch (error) { choices.textContent = ''; contractStatus(error.message, true); }
+    finally { scope.disabled = false; }
+  }
+  el('Contracts').addEventListener('toggle', () => { if (el('Contracts').open && !choices.textContent) loadChoices(); });
+  el('ContractRefresh').onclick = loadChoices;
+  scope.addEventListener('change', changed);
+  commit.addEventListener('input', changed);
+
+  const location = item => `<span class="mono text-break">${esc(item.file)}:${item.line}</span>`;
+  const contracts = ui.dataTable({ footer: 'repoContractPager', search: contractSearch, pageSize: 8,
+    fields: row => [row.name, kinds[row.kind], row.file, ...row.matches.flatMap(({ project, hit }) =>
+      [project.name, hit.test?.file, hit.test?.number, ...hit.references.map(r => r.file)])],
+    render(items) {
+      el('ContractRows').innerHTML = items.map(row => `<div class="border-top py-2">
+        <div>${kinds[row.kind]} · ${actions[row.action]} · <strong class="mono">${esc(row.name)}</strong></div>
+        <div class="text-secondary">${location(row)}</div>
+        ${row.matches.map(({ project, hit }) => `<div class="mt-2 ps-2 border-start">
+          <span class="fw-medium">${esc(repoName(project))}</span> · ${hit.status === 'verified'
+            ? `<span class="text-success">${t('Terverifikasi lewat tes', 'Verified by test')}</span>`
+            : t('Terdeteksi di kode', 'Detected in code')}
+          ${hit.references.map(ref => `<div>${location(ref)}</div>`).join('')}
+          ${hit.test ? `<div>${esc(hit.test.number)} · ${esc(fmt.dateTime(hit.test.runAt))} · ${location(hit.test)}</div>` : ''}
+        </div>`).join('') || `<div class="mt-1 text-secondary">${t('Belum ada bukti dari proyek yang diperiksa.', 'No evidence from the projects checked.')}</div>`}
+      </div>`).join('') || t('Tidak ada hasil yang cocok.', 'No matching results.');
+    }
+  });
+
+  el('ContractForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (scope.disabled) return;
+    const projectIds = selection();
+    const revision = commit.disabled ? null : commit.value.trim();
+    contractReport.hidden = true;
+    scope.disabled = true;
+    contractStatus(t('Memeriksa perubahan kontrak…', 'Checking contract changes…'));
+    try {
+      const data = await api.post(impactUrl, { projectIds, commit: revision });
+      const items = data.changes.map(change => ({ ...change, matches: [] }));
+      const summary = [data.commit ? `Commit ${data.commit.slice(0, 12)}` : t('Belum di-commit', 'Working tree'),
+        items.length ? `${t('Kontrak berubah', 'Contract changes')}: ${fmt.number(items.length)}`
+          : t('Tidak ada perubahan kontrak yang terdeteksi.', 'No contract changes detected.')];
+      if (data.partial) summary.push(t('Cakupan perubahan sebagian.', 'Partial change coverage.'));
+      if (items.length && !projectIds.length) summary.push(t('Belum ada proyek terkait yang dipilih.', 'No related projects selected.'));
+      contractStatus(summary.join(' · '));
+      if (!items.length) {
+        for (const project of data.repositories) {
+          if (project.status === 'unavailable') summary.push(`${repoName(project)}: ${unavailable}`);
+        }
+        contractStatus(summary.join(' · '));
+        return;
+      }
+      el('ContractCoverage').innerHTML = data.repositories.map(project => {
+        for (const hit of project.findings) items[hit.change].matches.push({ project, hit });
+        const detail = project.status === 'unavailable' ? unavailable
+          : `${t('File', 'Files')}: ${fmt.number(project.files)} · ${t('Kontrak cocok', 'Matching contracts')}: ${fmt.number(project.findings.length)}`;
+        const note = project.partial ? t('Sebagian: batas tercapai, file atau hasil tes tidak dapat dibaca.',
+          'Partial: limit reached or files or test results unreadable.') : '';
+        return `<div>${esc(repoName(project))} · ${detail} ${note}</div>`;
+      }).join('');
+      contractSearch.value = '';
+      contracts.set(items, true);
+      contractReport.hidden = false;
+    } catch (error) { contractStatus(error.message, true); }
+    finally { scope.disabled = false; }
   });
 })();

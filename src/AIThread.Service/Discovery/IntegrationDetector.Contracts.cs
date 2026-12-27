@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AIThread.Service.Testing;
+using static AIThread.Service.Discovery.ContractPatterns;
 
 namespace AIThread.Service.Discovery;
 
@@ -10,13 +11,8 @@ public static partial class IntegrationDetector
     {
         private readonly HashSet<string> served = new(IgnoreCase);
         private static readonly Regex Namespace = Pattern(@"^\s*(?:namespace|package)\s+([\w.]+)");
-        private static readonly Regex Model = Pattern(@"\b(?:class|record(?:\s+struct)?|interface|type|struct)\s+([A-Z]\w*(?:Dto|DTO|Request|Response|Contract|Event|Command|Message))\b", true);
-        private static readonly Regex Mapping = Pattern("""\b(?:app|router|routes|server|endpoints|group)\s*\.\s*(?:Map)?(get|post|put|delete|patch|head|options)\s*\(\s*['"`](/[^'"`\s]{1,180})['"`]""");
         private static readonly Regex NamedClient = Pattern("""\b(?:AddHttpClient|CreateClient|AddGrpcClient)\s*(?:<\s*([\w.]+)|\(\s*["']([\w.-]+)["'])""");
         private static readonly Regex Address = Pattern("""\b(?:baseURL|BaseAddress)\s*[:=]\s*(?:new\s+Uri\s*\(\s*)?['"`](https?://[^\s'"`]{1,300})['"`]""");
-        private static readonly Regex Call = Pattern("""\b(?:(fetch|axios)|(?:axios|http|\w*client)\s*\.\s*(get|post|put|delete|patch|head|options)(?:FromJson|AsJson|String|ByteArray|Stream)?(?:Async)?)\s*(?:<([\w.]+)>)?\s*\(\s*\$?['"`]([^'"`\s]{1,400})['"`]""");
-        private static readonly Regex Verb = Pattern("""\bmethod\s*:\s*['"](get|post|put|patch|delete|head|options)['"]""");
-        private static readonly Regex Topic = Pattern("""\b(?:topic|queue|routingKey|exchange|subscribe|publish|produce(?:Async)?|queueDeclare(?:Async)?|receiveEndpoint|sendToQueue)\s*(?:\(\s*(?:queue\s*:\s*)?|[:=]\s*)['"]([a-z][\w.-]{1,80})['"]""");
         private static readonly Regex ProtoType = Pattern(@"\b(service|message)\s+(\w+)\s*\{");
         private static readonly Regex VerbOnly = Pattern(@"^(?:get|post|put|delete|patch|head|options)$");
         private static readonly Regex YamlPath = Pattern("""^\s*['"]?(/[^\s'"#]{1,180}?)['"]?\s*:\s*(?:#.*)?$""");
@@ -56,15 +52,7 @@ public static partial class IntegrationDetector
             foreach (Match m in Call.Matches(text))
             {
                 ct.ThrowIfCancellationRequested();
-                var method = m.Groups[2].Value;
-                if (method.Length == 0)
-                {
-                    var start = m.Index + m.Length;
-                    var options = text.AsSpan(start, Math.Min(250, text.Length - start));
-                    var end = options.IndexOfAny(')', ';');
-                    var verb = Verb.Match((end >= 0 ? options[..end] : options).ToString());
-                    method = verb.Success ? verb.Groups[1].Value : "GET";
-                }
+                var method = Method(m, text);
                 var url = m.Groups[4].Value;
                 string? host = null;
                 if (url.Contains("://"))

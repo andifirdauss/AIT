@@ -397,6 +397,8 @@ When you register a project or start a deep scan, AIT looks for signals in its l
 
 ### Cross-repository analysis
 
+For API, DTO or message topic changes in the working tree or one commit, use [Cross-repository contract impact](contract-impact.md). Select only the linked projects you want to check.
+
 In project details, include repositories that call or provide the relevant API. For example, select both the checkout project and the orders service. Run the analysis and look up the orders endpoint. Follow file and line references from the caller to the service and table. To estimate the impact of a change, check callers that depend on that code.
 
 This analysis reads local files, including uncommitted changes. It follows recognized routes and calls, not live traffic. **No caller found** is a reason to investigate, not permission to remove a feature. External clients, dynamic calls and partial coverage can hide callers.

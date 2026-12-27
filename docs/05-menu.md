@@ -386,6 +386,8 @@ Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk 
 
 ### Analisis lintas repositori
 
+Untuk memeriksa perubahan API, DTO, atau topik pesan pada folder kerja atau satu commit, gunakan [Dampak kontrak lintas repo](contract-impact.md). Pilih hanya proyek tertaut yang ingin diperiksa.
+
 Di detail proyek, pilih juga repo yang memanggil atau menyediakan API terkait. Misalnya, pilih proyek kasir dan layanan pesanan. Jalankan analisis, lalu cari endpoint pesanan. Ikuti rujukan file dan baris untuk melihat alur dari pemanggil sampai layanan dan tabel. Untuk menilai dampak perubahan, lihat juga pemanggil yang bergantung pada bagian tersebut.
 
 Analisis ini membaca file lokal, termasuk perubahan yang belum di-commit. Hasil bergantung pada rute dan panggilan yang dikenali, bukan rekaman trafik. **Tidak ada pemanggil yang ditemukan** berarti perlu pemeriksaan, bukan izin menghapus fitur. Klien eksternal, panggilan dinamis, dan cakupan parsial bisa menyembunyikan pemanggil.

@@ -43,5 +43,43 @@
             </div>
             <div class="small text-break overflow-auto" style="max-height: 32rem" id="repoResults"></div>
         </div>
+        <details id="repoContracts" class="border-top mt-3 pt-3">
+            <summary class="fw-medium">@Lang.T("Dampak kontrak lintas repo", "Cross-repository contract impact")</summary>
+            <p class="small text-secondary mt-2 mb-2">@Lang.T("Bandingkan API, DTO dan topik pesan dengan versi sebelumnya. Pilih hingga empat proyek yang terhubung langsung di Integrasi proyek. AIT membaca checkout dan hasil tes yang ada tanpa menjalankan tes.", "Compare APIs, DTOs and message topics with the previous version. Select up to four projects linked directly in Project integrations. AIT reads local checkouts and recorded results without running tests.")</p>
+            <form id="repoContractForm">
+                <fieldset id="repoContractScope">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span id="repoContractLabel" class="small">@Lang.T("Proyek terkait", "Related projects")</span>
+                        <button type="button" id="repoContractRefresh" class="btn btn-sm btn-outline-secondary">@Lang.T("Muat ulang pilihan", "Refresh choices")</button>
+                    </div>
+                    <div id="repoContractChoices" role="group" aria-labelledby="repoContractLabel" class="small overflow-auto text-break mt-1 mb-2" style="max-height:14rem"></div>
+                    <div class="row g-2 mx-0 align-items-end">
+                        <div class="col-sm-6 col-lg-4">
+                            <label for="repoContractSource" class="form-label small">@Lang.T("Perubahan di proyek ini", "Changes in this project")</label>
+                            <select class="form-select form-select-sm" id="repoContractSource">
+                                <option value="work">@Lang.T("Belum di-commit", "Working tree")</option>
+                                <option value="commit">@Lang.T("Satu commit", "Single commit")</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6 col-lg-4" id="repoCommitField" hidden>
+                            <label for="repoCommit" class="form-label small">@Lang.T("ID commit atau HEAD", "Commit ID or HEAD")</label>
+                            <input type="text" id="repoCommit" class="form-control form-control-sm mono" maxlength="64" value="HEAD" disabled required autocomplete="off" spellcheck="false" />
+                        </div>
+                        <div class="col-auto">
+                            <button type="submit" class="btn btn-sm btn-primary" id="repoContractRun">@Lang.T("Periksa dampak", "Check impact")</button>
+                        </div>
+                    </div>
+                </fieldset>
+            </form>
+            <div id="repoContractStatus" class="small text-break mt-2" role="status"></div>
+            <div id="repoContractReport" class="small text-break" hidden>
+                <div id="repoContractCoverage" class="mb-2"></div>
+                <p class="text-secondary mb-2">@Lang.T("Tes terverifikasi berarti tes yang merujuk kontrak lulus setelah perubahan dan input tes masih cocok. Ini bukan bukti kedua repo diuji bersama. Baris kontrak yang dihapus mengacu pada versi lama.", "Verified means a test referencing the contract passed after the change and its inputs still match. This does not prove both repositories were tested together. Deleted contracts use old line numbers.")</p>
+                <label for="repoContractSearch" class="form-label">@Lang.T("Cari kontrak, proyek atau file", "Search contracts, projects or files")</label>
+                <input type="search" class="form-control form-control-sm mb-2" id="repoContractSearch" />
+                <div id="repoContractRows"></div>
+                <div id="repoContractPager" class="d-flex flex-wrap gap-2 align-items-center justify-content-between mt-2"></div>
+            </div>
+        </details>
     </div>
 </section>

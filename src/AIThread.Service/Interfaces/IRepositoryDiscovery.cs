@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Service.Models;
 
 namespace AIThread.Service.Interfaces;
 
@@ -8,6 +9,7 @@ public interface IRepositoryDiscovery
     Task RunAsync(CancellationToken ct);
     Task<Guid[]> PendingAsync(CancellationToken ct);
     Task<DiscoveryReport> ReportAsync(Guid id, CancellationToken ct);
+    Task<ImpactScope?> ImpactScopeAsync(Guid id, CancellationToken ct);
     Task<DiscoveryReport> ChangeAsync(Guid id, DiscoveryAction request, IProjectService? projects, CancellationToken ct);
     Task<string> ContextAsync(Guid id, string key, string? query, IMemoryService memory, CancellationToken ct);
 }
