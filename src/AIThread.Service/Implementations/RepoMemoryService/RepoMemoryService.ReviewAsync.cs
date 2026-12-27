@@ -23,7 +23,7 @@ public sealed partial class RepoMemoryService
             if (state.Draft is null) throw DraftChanged;
             await using var db = await memory.CreateAsync(cancellationToken);
             var plan = await PreviewAsync(project, state, db, cancellationToken);
-            if (plan.Dto.Version != request.Version || (plan.Dto.Stale && request.Action != "reject")) throw DraftChanged;
+            if (plan.Dto.Version != request.Version || ((plan.Dto.Stale || plan.Dto.ObserveOnly) && request.Action != "reject")) throw DraftChanged;
             var selected = request.Ids.ToHashSet();
             var updated = state.Findings!.Select(f =>
             {

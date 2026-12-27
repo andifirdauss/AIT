@@ -1,0 +1,25 @@
+#learningForm .form-check {
+  display: block;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+#learningForm .form-check small {
+  display: block;
+  color: var(--bs-secondary-color);
+  margin-top: .25rem;
+}
+#learningForm .form-check:has(:disabled) { cursor: default; }
+#learningForm .form-check:has(:checked) { color: var(--bs-emphasis-color); }
+#learningForm select, #learningForm input[type="number"] { min-width: 0; }
+#learningForm input[type="number"] { font-variant-numeric: tabular-nums; }
+#learningForm .col-sm-6 { display: flex; flex-direction: column; }
+#learningForm .form-control { margin-top: auto; }
+
+.basic #setup:has([data-learning-offer]) { max-height: none; }
+.basic [data-learning-offer] {
+  border-color: var(--line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.basic [data-learning-offer] p { color: var(--muted); }
+.basic [data-learning-offer] .btn { font-size: .95rem; padding: .5rem .75rem; }

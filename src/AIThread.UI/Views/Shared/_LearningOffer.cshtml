@@ -1,0 +1,19 @@
+<template id="learningOfferTemplate">
+    <div class="card card-body gap-2" data-learning-offer>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <strong class="text-break">@Lang.T("Pembelajaran seimbang untuk", "Balanced learning for") <span data-name></span></strong>
+            <a class="small" data-settings>@Lang.T("Atur sendiri", "Customize")</a>
+        </div>
+        <select class="form-select form-select-sm" data-project aria-label="@Lang.T("Pilih satu proyek", "Choose one project")" hidden></select>
+        <p class="small mb-0">@Lang.T("Saat dipindai, AIT menyimpan fakta teknis yang terverifikasi di komputer ini. Aturan bisnis tetap perlu ditinjau. Tidak ada penerbitan otomatis, peninjau AI tambahan, atau berbagi dengan tim.", "When scanned, AIT saves verified technical facts on this computer. Business rules still need review. No automatic publishing, additional AI reviewer or team sharing.")</p>
+        <label class="form-check mb-0 small">
+            <input type="checkbox" class="form-check-input" data-background autocomplete="off" />
+            @Lang.T("Izinkan pemindaian latar belakang saat senggang. Pemeriksaan tiap 60 menit, hingga 30.000 token per hari. Konteks proyek dapat dikirim ke penyedia AI.", "Allow background scans when idle. Check every 60 minutes, up to 30,000 tokens per day. Project context may reach the AI provider.")
+        </label>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-enable>@Lang.T("Aktifkan Seimbang", "Enable Balanced")</button>
+            <button type="button" class="btn btn-sm btn-link" data-skip>@Lang.T("Lewati", "Skip")</button>
+        </div>
+        <p class="small mb-0 text-danger" role="alert" data-error hidden></p>
+    </div>
+</template>

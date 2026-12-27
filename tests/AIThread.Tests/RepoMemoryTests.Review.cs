@@ -48,6 +48,28 @@ public sealed partial class RepoMemoryTests
     }
 
     [Fact]
+    public async Task ObserveOnlyBlocksEvenPreviouslyApprovedDraftButAllowsDiscard()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await PrepareAsync(h);
+        var settings = new AIThread.Service.Implementations.LearningPolicyStore(state.Root);
+        var scan = Create(h, state, new EvidenceModel(), new Clock(), settings);
+        var id = h.ProjectId;
+        var item = Assert.Single((await scan.ScanAsync(id, Ct)).Findings);
+        var draft = (await scan.DraftAsync(id, Ct))!;
+        var approved = await scan.ReviewAsync(id, new(draft.Version, [item.Id], "approve"), Ct);
+        settings.Save(id, new("observe"));
+        await Assert.ThrowsAsync<AppValidationException>(() => scan.PublishAsync(id, new(approved.Version), Ct));
+        var observe = (await scan.DraftAsync(id, Ct))!;
+        Assert.True(observe.ObserveOnly);
+        await Assert.ThrowsAsync<AppValidationException>(() => scan.PublishAsync(id, new(observe.Version), Ct));
+        var rejected = await scan.ReviewAsync(id, new(observe.Version, [item.Id], "reject"), Ct);
+        await scan.PublishAsync(id, new(rejected.Version), Ct);
+        await using var store = await h.Service<LongMemoryStore>().CreateAsync(Ct);
+        Assert.False(await store.LongMemories.AnyAsync(Ct));
+    }
+    [Fact]
     public async Task StaleDraftCanBeDismissedButNotPublishedAndExistingBaselineSurvives()
     {
         using var state = new TempWorkspace();

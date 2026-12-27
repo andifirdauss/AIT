@@ -204,6 +204,7 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessMemoryWriter, BusinessMemoryWriter>();
         services.AddSingleton<IBusinessDigestRunner, BusinessDigestRunner>();
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
+        services.AddSingleton<ILearningPolicyStore, LearningPolicyStore>();
         services.AddSingleton<IRepoMemoryService, RepoMemoryService>();
         services.AddSingleton<IScanQueue, ScanQueue>();
         services.AddSingleton<IKnowledgeHub, KnowledgeHub>();

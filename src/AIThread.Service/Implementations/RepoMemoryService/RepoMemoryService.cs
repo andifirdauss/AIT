@@ -15,7 +15,8 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContext> projects, LongMemoryStore memory,
     BusinessMemoryStore business, IBusinessPageStore pages, IModuleRegistry modules, IMemoryAi ai, ISecretGuard secrets,
-    TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null) : IRepoMemoryService
+    TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null,
+    ILearningPolicyStore? policies = null) : IRepoMemoryService
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);
     private readonly string _stateDirectory = stateDirectory ?? Path.Combine(AppStorage.Root, "repo-memory");

@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1>@Lang.T("Pengaturan", "Setting")</h1>
-        <p class="page-subtitle">@Lang.T("Koneksi 9router, perilaku proxy, build & verifikasi, penyimpanan memory & business memory, Telegram, serta keamanan & privasi.", "9router connection, proxy behaviour, build & verification, memory storage & business memory, Telegram, and security & privacy.")</p>
+        <p class="page-subtitle">@Lang.T("Koneksi 9router, perilaku proxy, build & verifikasi, penyimpanan memory, pembelajaran repositori, Telegram, serta keamanan & privasi.", "9router connection, proxy behaviour, build & verification, memory storage, repository learning, Telegram, and security & privacy.")</p>
     </div>
 </div>
 
@@ -22,6 +22,9 @@
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="memory-tab" data-bs-toggle="tab" data-bs-target="#tab-memory" data-tab="memory" type="button" role="tab" aria-controls="tab-memory" aria-selected="false">@Lang.T("Penyimpanan memory", "Memory storage")</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="learning-tab" data-bs-toggle="tab" data-bs-target="#tab-learning" data-tab="learning" type="button" role="tab" aria-controls="tab-learning" aria-selected="false">@Lang.T("Pembelajaran repositori", "Repository learning")</button>
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="telegram-tab" data-bs-toggle="tab" data-bs-target="#tab-telegram" data-tab="telegram" type="button" role="tab" aria-controls="tab-telegram" aria-selected="false">Telegram</button>
@@ -218,6 +221,10 @@
         </form>
     </div>
 
+    <div class="tab-pane" id="tab-learning" role="tabpanel" aria-labelledby="learning-tab" tabindex="0">
+        <partial name="_LearningPolicy" />
+    </div>
+
     <div class="tab-pane" id="tab-telegram" role="tabpanel" aria-labelledby="telegram-tab" tabindex="0">
         <div class="card" id="telegramCard">
             <div class="card-header d-flex flex-wrap align-items-center gap-2">
@@ -348,4 +355,5 @@
 
 @section Scripts {
     <script src="~/js/pages/settings.js" asp-append-version="true"></script>
+    <script src="~/js/pages/learning-policy.js" asp-append-version="true"></script>
 }

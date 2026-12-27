@@ -10,6 +10,9 @@
     <button class="btn btn-primary" type="button" id="btnBrowse">@Lang.T("Tambah proyek", "Add project")</button>
 </div>
 
+<partial name="_LearningOffer" />
+<div id="projectLearningOffer" class="mb-3" hidden></div>
+
 <div class="card project-list">
     <div class="project-toolbar">
         <label for="projectSearch" class="visually-hidden">@Lang.T("Cari proyek", "Search projects")</label>
@@ -46,5 +49,6 @@
 
 @section Scripts {
     <script src="~/js/project-browser.js" asp-append-version="true"></script>
+    <script src="~/js/learning-offer.js" asp-append-version="true"></script>
     <script src="~/js/pages/projects.js" asp-append-version="true"></script>
 }

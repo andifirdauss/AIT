@@ -105,6 +105,25 @@ with their own **Save memory storage** button. Changes apply right away without 
 
 A store that cannot be reached is rejected when saving. Details per provider in [Memory](06-memory.md#memory-storage).
 
+### Repository learning
+
+In **Setting → Repository learning**, choose **Default for all projects** or one project. The default applies to
+current and future projects on this computer. Saving for one project replaces its entire policy without affecting
+others. **Use default** removes the override and follows future changes to the default.
+
+- **Manual** (initially, including after an upgrade): scan on request and review every finding.
+- **Balanced**: save verified technical facts locally; business rules and sensitive changes still require review.
+- **Automatic**: after you confirm automatic publishing, low-risk findings that pass checks can enter the
+  configured memory and wiki, including shared storage. Critical findings still need approval.
+- **Observe only**: collect drafts without publishing or sharing them.
+
+During Basic setup or after adding a project under Projects, you can enable **Balanced** for one unconfigured
+project. **Skip** leaves policies unchanged. Background scans require separate permission and are unavailable
+in Manual. Project context may reach the AI provider. The defaults per project are 30,000 tokens per UTC day
+(1–1,000,000) and a 60-minute check interval (5–1,440 minutes). Second AI review, sharing approved results
+with the team, and using team results each have their own permission. Sharing analysis does not change where
+memory or wiki pages are stored.
+
 ### Telegram
 
 The last tab of the Setting page (`/Setting#telegram`), for sending prompts from a phone — the full guide is in

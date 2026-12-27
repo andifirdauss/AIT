@@ -172,6 +172,12 @@
       <div class="step-footer"><div class="progress-info"><label for="stepsDone">${progress}</label><progress id="stepsDone" value="${count}" max="${total}"></progress></div>
       <div class="action-row"><button id="checkSetup" class="text-action">${t('Periksa lagi', 'Check again')}</button>
       <button id="basicNext" class="btn btn-primary">${next ? t('Lanjutkan', 'Continue') : t('Buka dasbor', 'Open dashboard')} ${icon('arrow')}</button></div></div>`;
+    if (project) {
+      const offer = document.createElement('div');
+      offer.hidden = true;
+      el('setup').querySelector('.step-footer').before(offer);
+      window.AIThread.learningOffer(offer, [project]);
+    }
     el('changePath').onclick = () => go('choice');
     el('checkSetup').onclick = () => go('setup');
     el('basicNext').onclick = () => next ? edit(next) : go('dashboard');

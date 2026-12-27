@@ -58,10 +58,12 @@ public sealed partial class RepoMemoryService
                 page is not null && page.LastEditKind != BusinessEditKind.RepoScan, removal, group.Select(ToFinding).ToArray());
             changes.Add(new ModuleChange(id, preview, row, page));
         }
+        var policy = policies?.Get(project.Id) ?? new LearningPolicy();
         var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            draft.Id, state.Target, Entries = changes.Select(c => new { c.Preview, c.Page?.Version, PageId = c.Page?.Id })
+            draft.Id, state.Target, policy, Entries = changes.Select(c => new { c.Preview, c.Page?.Version, PageId = c.Page?.Id })
         })));
-        return new Publication(new RepoDraftDto(version, state.Commit!, stale, changes.Select(c => c.Preview).ToArray()), inspection, changes);
+        return new Publication(new RepoDraftDto(version, state.Commit!, stale, changes.Select(c => c.Preview).ToArray(),
+            policy.Mode == "observe"), inspection, changes);
     }
 }

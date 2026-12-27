@@ -102,6 +102,25 @@ arahkan **Long** dan **Business memory** semua developer ke database yang sama: 
 
 Store yang tidak bisa dihubungi ditolak saat disimpan. Rincian per provider di [Memory](06-memory.md#penyimpanan-memory).
 
+### Pembelajaran repositori
+
+Di **Pengaturan → Pembelajaran repositori**, pilih **Bawaan semua proyek** atau satu proyek. Bawaan berlaku
+untuk proyek sekarang dan mendatang di komputer ini. Menyimpan untuk satu proyek mengganti seluruh kebijakan
+proyek itu saja. **Gunakan bawaan** menghapus pengecualian dan mengikuti perubahan bawaan berikutnya.
+
+- **Manual** (awal, termasuk setelah pembaruan): pindai atas permintaan dan tinjau semua temuan.
+- **Seimbang**: simpan fakta teknis terverifikasi secara lokal; aturan bisnis dan perubahan sensitif tetap ditinjau.
+- **Otomatis**: setelah Anda menyetujui penerbitan otomatis, temuan berisiko rendah yang lolos pemeriksaan dapat
+  masuk ke memori dan wiki yang dikonfigurasi, termasuk penyimpanan bersama. Temuan kritis tetap perlu persetujuan.
+- **Observasi saja**: kumpulkan draf tanpa menerbitkan atau membagikannya.
+
+Saat setup Basic atau setelah menambahkan proyek di menu Proyek, Anda bisa mengaktifkan **Seimbang** untuk
+satu proyek yang belum memiliki pengaturan. **Lewati** tidak mengubah kebijakan. Pemindaian latar belakang
+memerlukan izin terpisah dan tidak tersedia dalam Manual. Konteks proyek dapat dikirim ke penyedia AI.
+Batas bawaan per proyek adalah 30.000 token per hari UTC (1–1.000.000) dan interval pemeriksaan 60 menit
+(5–1.440). Tinjauan AI kedua, berbagi hasil yang disetujui dengan tim, dan menggunakan hasil tim masing-masing
+memiliki izin sendiri. Izin berbagi analisis tidak mengubah lokasi penyimpanan memori atau wiki.
+
 ### Telegram
 
 Tab terakhir halaman Pengaturan (`/Setting#telegram`), untuk mengirim prompt dari HP — panduan lengkap di

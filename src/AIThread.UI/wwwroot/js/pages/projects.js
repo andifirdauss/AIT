@@ -17,6 +17,7 @@
         <div class="d-flex align-items-center flex-wrap gap-2"><a href="/Project/Detail/${p.id}" class="fw-semibold link-body-emphasis">${name}</a>${missing}</div>
         <div class="mono text-truncate" title="${path}">${path}</div>
         <div class="text-truncate" title="${escapeHtml(key)}">${escapeHtml(key)}</div>
+        <a class="small" href="/Setting?projectId=${p.id}#learning" aria-label="${t('Pembelajaran repositori', 'Repository learning')}: ${name}">${t('Pembelajaran repositori', 'Repository learning')}</a>
       </td>
       <td><div class="project-stacks">${stacks || '—'}</div></td>
       <td data-label="${t('Thread', 'Threads')}">${fmt.number(p.threadCount)}</td>
@@ -64,6 +65,7 @@
     }
     try {
       const project = await api.post('/api/projects', { path });
+      window.AIThread.learningOffer(el('projectLearningOffer'), [project]);
       toast(isEn ? `Project ${project.name} registered.` : `Proyek ${project.name} terdaftar.`);
       el('projectPath').value = el('projectSearch').value = '';
       bootstrap.Collapse.getInstance(el('manualProject'))?.hide();
@@ -90,6 +92,7 @@
       : `Hapus memori bersama “${name}” untuk seluruh tim? Tindakan ini tidak dapat dibatalkan.`, t('Hapus untuk semua', 'Delete for everyone'), true)) return;
     try {
       await api.del(`/api/projects/${button.dataset.delete}${includeShared ? '?includeSharedMemory=true' : ''}`);
+      if (el('projectLearningOffer').dataset.project === button.dataset.delete) el('projectLearningOffer').hidden = true;
       toast(t('Project dihapus.', 'Project deleted.'));
       load();
     } catch (error) {
@@ -97,11 +100,16 @@
     }
   });
 
-  el('btnBrowse').addEventListener('click', () =>
-    window.AIThread.projectBrowser.open({ startPath: el('projectPath').value.trim(), onRegistered: () => {
+  el('btnBrowse').addEventListener('click', () => {
+    const known = new Set(projects.map(p => p.id));
+    window.AIThread.projectBrowser.open({ startPath: el('projectPath').value.trim(), onRegistered: async () => {
       el('projectSearch').value = '';
-      return load();
-    } }));
+      await load();
+      const added = projects.filter(p => !known.has(p.id));
+      for (const p of added) known.add(p.id);
+      if (added.length) window.AIThread.learningOffer(el('projectLearningOffer'), added);
+    } });
+  });
 
 
   load();

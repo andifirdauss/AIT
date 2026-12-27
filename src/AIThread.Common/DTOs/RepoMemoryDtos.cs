@@ -12,7 +12,7 @@ public sealed record RepoMemoryFindingDto(
 
 public sealed record RepoDraftModuleDto(string Module, string Current, string Proposed, string? Wiki, bool ManualWiki,
     bool Removal, IReadOnlyList<RepoMemoryFindingDto> Findings);
-public sealed record RepoDraftDto(string Version, string Commit, bool Stale, IReadOnlyList<RepoDraftModuleDto> Modules);
+public sealed record RepoDraftDto(string Version, string Commit, bool Stale, IReadOnlyList<RepoDraftModuleDto> Modules, bool ObserveOnly = false);
 public sealed record RepoDraftReviewRequest(string Version, Guid[] Ids, string Action, string? Text = null);
 public sealed record RepoDraftPublishRequest(string Version);
 

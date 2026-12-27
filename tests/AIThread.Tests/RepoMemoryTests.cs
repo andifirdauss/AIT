@@ -194,10 +194,11 @@ public sealed partial class RepoMemoryTests
         return await scan.PublishAsync(projectId, new(approved.Version), Ct);
     }
 
-    private static RepoMemoryService Create(OrchestrationHarness h, TempWorkspace state, IMemoryAi ai, TimeProvider clock) =>
+    private static RepoMemoryService Create(OrchestrationHarness h, TempWorkspace state, IMemoryAi ai, TimeProvider clock,
+        ILearningPolicyStore? policies = null) =>
         new(h.Service<IDbContextFactory<AIThreadDbContext>>(), h.Service<LongMemoryStore>(), h.Service<BusinessMemoryStore>(),
             h.Service<IBusinessPageStore>(), h.Service<IModuleRegistry>(), ai, h.Service<ISecretGuard>(), clock,
-            NullLogger<RepoMemoryService>.Instance, state.Root);
+            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies);
 
     private static async Task PrepareAsync(OrchestrationHarness h)
     {

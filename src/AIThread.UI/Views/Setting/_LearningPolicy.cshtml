@@ -1,0 +1,84 @@
+<link rel="stylesheet" href="~/css/learning-policy.css" asp-append-version="true" />
+<form id="learningForm" class="card" autocomplete="off">
+    <div class="card-header">@Lang.T("Pembelajaran repositori", "Repository learning")</div>
+    <div class="card-body">
+        <label class="form-label" for="learningScope">@Lang.T("Berlaku di komputer ini untuk", "Apply on this computer to")</label>
+        <select id="learningScope" class="form-select" aria-describedby="learningSource" disabled>
+            <option value="global">@Lang.T("Bawaan semua proyek", "Default for all projects")</option>
+        </select>
+        <div id="learningSource" class="form-text text-break" role="status"></div>
+        <p class="text-danger mt-2 mb-0" role="alert" id="learningError" hidden></p>
+        <button class="btn btn-link px-0" type="button" id="learningReload" hidden>@Lang.T("Muat ulang", "Reload")</button>
+        <fieldset id="learningFields" class="row g-4 mt-0" disabled>
+            <div class="col-lg-6">
+                <fieldset>
+                    <legend class="fs-6 fw-semibold">@Lang.T("Hasil pemindaian", "Scan results")</legend>
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="learningMode" value="manual" required />
+                        Manual
+                        <small>@Lang.T("Pindai atas permintaan. Tinjau setiap temuan sebelum diterbitkan.", "Scan on request. Review each finding before publishing.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="learningMode" value="balanced" />
+                        @Lang.T("Seimbang (disarankan)", "Balanced (recommended)")
+                        <small>@Lang.T("Simpan fakta teknis yang terverifikasi secara lokal. Tinjau aturan bisnis, konflik, dan perubahan sensitif.", "Save verified technical facts locally. Review business rules, conflicts and sensitive changes.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="learningMode" value="automatic" />
+                        @Lang.T("Otomatis", "Automatic")
+                        <small>@Lang.T("Terbitkan temuan berisiko rendah yang lolos pemeriksaan. Temuan kritis tetap perlu persetujuan.", "Publish low-risk findings that pass checks. Critical findings still need approval.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="radio" name="learningMode" value="observe" />
+                        @Lang.T("Observasi saja", "Observe only")
+                        <small>@Lang.T("Kumpulkan draf saja. Jangan terbitkan atau bagikan hasilnya.", "Collect drafts only. Do not publish or share results.")</small>
+                    </label>
+                </fieldset>
+                <label class="form-check" id="learningPublishing" hidden>
+                    <input class="form-check-input" type="checkbox" id="learningConfirm" />
+                    @Lang.T("Saya mengizinkan penerbitan otomatis ke memori dan wiki yang dikonfigurasi, termasuk jika penyimpanannya digunakan bersama.", "I allow automatic publishing to the configured memory and wiki, including shared storage.")
+                </label>
+            </div>
+            <div class="col-lg-6">
+                <fieldset>
+                    <legend class="fs-6 fw-semibold">@Lang.T("Izin tambahan", "Additional permissions")</legend>
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" id="learningBackground" />
+                        @Lang.T("Pindai di latar belakang saat senggang", "Scan in the background when idle")
+                        <small>@Lang.T("Tidak tersedia dalam mode Manual. Konteks proyek dapat dikirim ke penyedia AI.", "Unavailable in Manual. Project context may reach the AI provider.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" id="learningReviewer" />
+                        @Lang.T("Gunakan peninjau AI kedua", "Use a second AI reviewer")
+                        <small>@Lang.T("Kirim temuan dan bukti kode ke node Reviewer. Ini menggunakan token tambahan.", "Send findings and supporting code to the Reviewer node. This uses additional tokens.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" id="learningShare" />
+                        @Lang.T("Bagikan hasil yang disetujui dengan tim", "Share approved results with the team")
+                        <small>@Lang.T("Izinkan tim dengan kunci proyek yang sama menggunakan hasil analisis. Tidak tersedia dalam mode Observasi.", "Allow the team using the same project key to reuse analysis. Unavailable in Observe only.")</small>
+                    </label>
+                    <label class="form-check">
+                        <input class="form-check-input" type="checkbox" id="learningUseShared" />
+                        @Lang.T("Gunakan hasil analisis dari tim", "Use analysis shared by the team")
+                    </label>
+                </fieldset>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="learningDailyTokens">@Lang.T("Token per proyek per hari (UTC)", "Tokens per project per day (UTC)")</label>
+                        <input class="form-control" type="number" min="1" max="1000000" step="1" required id="learningDailyTokens" />
+                        <div class="form-text">@Lang.T("1–1.000.000 token", "1–1,000,000 tokens")</div>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="learningInterval">@Lang.T("Interval pemeriksaan (menit)", "Check interval (minutes)")</label>
+                        <input class="form-control" type="number" min="5" max="1440" step="1" required id="learningInterval" />
+                        <div class="form-text">@Lang.T("5–1.440 menit", "5–1,440 minutes")</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" type="submit" id="learningSave">@Lang.T("Simpan kebijakan", "Save policy")</button>
+                <button class="btn btn-outline-secondary" type="button" id="learningReset" hidden>@Lang.T("Gunakan bawaan", "Use default")</button>
+            </div>
+        </fieldset>
+    </div>
+</form>

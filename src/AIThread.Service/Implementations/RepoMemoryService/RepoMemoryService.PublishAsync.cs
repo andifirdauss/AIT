@@ -26,7 +26,7 @@ public sealed partial class RepoMemoryService
                 var publish = state.Findings!.Any(f => f.State == "approve");
                 if (publish)
                 {
-                    if (plan.Dto.Stale) throw DraftChanged;
+                    if (plan.Dto.Stale || plan.Dto.ObserveOnly) throw DraftChanged;
                     using var language = Lang.Use(draft.Language);
                     await SaveAsync(project, state.Ref!, plan, db, cancellationToken);
                 }
