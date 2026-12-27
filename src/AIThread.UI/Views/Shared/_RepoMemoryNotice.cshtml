@@ -3,7 +3,7 @@
         <div class="modal-content">
             <div class="modal-header win-bar">
                 <win-controls for="modal" />
-                <h5 class="modal-title" id="repoMemoryNoticeTitle" tabindex="-1">@Lang.T("Pemindaian memori repositori", "Repository memory scan")</h5>
+                <h5 class="modal-title" id="repoMemoryNoticeTitle" tabindex="-1">@Lang.T("Pusat pemindaian", "Scan center")</h5>
             </div>
             <div class="modal-body repo-scan-body">
                 <p class="mb-2" id="repoMemoryNoticeDescription">@Lang.T("AIT membuat draf dari commit lokal. Tinjau temuan sebelum menerbitkannya ke memori proyek dan wiki bisnis. Perubahan yang belum di-commit tidak ikut dipindai.", "AIT creates a draft from local commits. Review findings before publishing to project memory and the business wiki. Uncommitted changes are not scanned.")</p>
@@ -18,6 +18,7 @@
                 </details>
                 <p class="small text-body-secondary mb-0" data-repo-empty hidden>@Lang.T("Tidak ada repositori Git yang dapat ditampilkan.", "No Git repositories to display.")</p>
                 <div class="small text-danger mb-2" data-repo-status-error role="alert" hidden></div>
+                <div class="small mb-3 text-body-secondary" data-repo-queue role="status" hidden></div>
                 <div class="form-check mb-2" data-repo-selection hidden>
                     <input class="form-check-input" type="checkbox" id="repoMemorySelectAll" disabled />
                     <label class="form-check-label" for="repoMemorySelectAll">@Lang.T("Pilih semua", "Select all")</label>
@@ -52,15 +53,16 @@
             <div class="repo-scan-actions" data-repo-actions>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-repo-scan>
                     <span class="spinner-border spinner-border-sm me-1 d-none" data-repo-spinner aria-hidden="true"></span>
-                    @Lang.T("Pindai cepat", "Quick scan")<span class="visually-hidden" data-repo-button-project></span>
+                    <span data-repo-quick-label>@Lang.T("Pindai cepat", "Quick scan")</span><span class="visually-hidden" data-repo-button-project></span>
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-repo-deep-scan></button>
                 <button type="button" class="btn btn-sm btn-primary" data-repo-review hidden>@Lang.T("Lihat perubahan", "View changes")</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-repo-stop hidden>@Lang.T("Hentikan", "Stop")</button>
             </div>
         </div>
         <div class="small text-body-secondary mt-2" data-repo-progress hidden>
             <div role="status" data-repo-progress-label></div>
-            <progress class="w-100" data-repo-progress-bar aria-label="@Lang.T("Progres pemindaian mendalam", "Deep scan progress")"></progress>
+            <progress class="w-100" data-repo-progress-bar aria-label="@Lang.T("Progres pemindaian", "Scan progress")"></progress>
         </div>
         <div class="small text-danger mt-2" data-repo-scan-error role="alert" hidden></div>
     </li>

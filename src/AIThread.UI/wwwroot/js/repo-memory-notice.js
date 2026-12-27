@@ -21,9 +21,11 @@
     const selectedCount = scanSelected.querySelector('[data-repo-selected-count]');
     const statuses = new Map();
     const rows = new Map();
-    const queued = new Set();
-    let activeScan;
-    let activeDeep = false;
+    const center = '/api/scan-center';
+    const queueSummary = dialog.querySelector('[data-repo-queue]');
+    const jobs = new Map();
+    const submitting = new Set();
+    const active = job => ['queued', 'running', 'stopping'].includes(job?.state);
     let manual = false;
     let reviewing;
     const empty = dialog.querySelector('[data-repo-empty]');
@@ -39,6 +41,7 @@
     const visible = () => dialog.classList.contains('show');
     const docked = () => dialog.classList.contains('win-docked');
     const canScan = (status, deep = false) => status && !status.hasDraft && !status.blockedReason && !status.isScanning &&
+      !active(jobs.get(status.projectId)) && !submitting.has(status.projectId) &&
       (deep ? !status.deepScanComplete : status.isStale);
 
     function updateSelection() {
@@ -53,13 +56,14 @@
       selectAll.disabled = eligible === 0;
       selectAll.checked = eligible > 0 && eligible === checked;
       selectAll.indeterminate = checked > 0 && checked < eligible;
-      scanSelected.disabled = checked === 0 || queued.size > 0;
+      scanSelected.disabled = checked === 0;
       selectedCount.textContent = checked ? ` (${checked})` : '';
     }
 
     function shouldList(status) {
       if (!status) return false;
       if (manual || rows.has(status.projectId)) return true;
+      if (active(jobs.get(status.projectId))) return !shown.has(noticeKey(status));
       if (!status.hasDraft && !status.isStale && !status.blockedReason && (status.deepScanEligible == null || status.deepScanComplete)) return false;
       const key = noticeKey(status);
       return !shown.has(key);
@@ -84,9 +88,9 @@
         element, name: part('name'), state: part('state'), commits: part('commits'),
         current: part('current'), previous: part('previous'), select: part('select'),
         actions: part('actions'), button: part('scan'), buttonProject: part('button-project'),
-        spinner: part('spinner'), error: part('scan-error'),
+        spinner: part('spinner'), error: part('scan-error'), stop: part('stop'),
         deepScan: part('deep-scan'), progress: part('progress'), progressBar: part('progress-bar'),
-        progressLabel: part('progress-label'), review: part('review')
+        progressLabel: part('progress-label'), review: part('review'), quickLabel: part('quick-label')
       };
       row.previousCommit = row.previous.querySelector('code');
       row.select.id = `repo-memory-select-${projectId}`;
@@ -94,6 +98,20 @@
       row.select.addEventListener('change', updateSelection);
       row.button.addEventListener('click', () => runScans([[projectId, row]]));
       row.deepScan.addEventListener('click', () => runScans([[projectId, row]], true));
+      row.stop.addEventListener('click', async () => {
+        const job = jobs.get(projectId);
+        if (!active(job) || row.stop.disabled) return;
+        row.stop.disabled = true;
+        try {
+          jobs.set(projectId, await api.post(`${center}/${job.id}/stop${language}`));
+          scanRevision++;
+          render();
+          refresh();
+        } catch (error) {
+          row.stop.disabled = false;
+          toast(recoveryError(error, t('Gagal menghentikan pemindaian.', 'Could not stop the scan.')), 'error');
+        }
+      });
       row.review.addEventListener('click', () => {
         reviewing = projectId;
         modal.hide();
@@ -118,6 +136,12 @@
 
     function render() {
       let restoreTitleFocus = false;
+      const waitingIds = [...jobs.values()].filter(j => j.state === 'queued').map(j => j.projectId);
+      const running = [...jobs.values()].filter(j => ['running', 'stopping'].includes(j.state)).length;
+      queueSummary.hidden = !running && !waitingIds.length && !submitting.size;
+      queueSummary.textContent = submitting.size ? t('Mengirim ke antrean…', 'Adding to queue…')
+        : t(`Berjalan: ${running} · Mengantre: ${waitingIds.length}. Anda bisa menutup jendela ini. Biarkan AIT tetap berjalan.`,
+          `Running: ${running} · Queued: ${waitingIds.length}. You can close this window. Keep AIT running.`);
       for (const [id, row] of rows) {
         if (shouldList(statuses.get(id))) continue;
         restoreTitleFocus ||= row.element.contains(document.activeElement);
@@ -134,30 +158,40 @@
         }
         row.key = key;
         const blocked = Boolean(status.blockedReason);
-        const busy = activeScan === status.projectId || status.isScanning;
-        const waiting = !busy && queued.has(status.projectId);
-        const deepBusy = status.isDeepScanning || (activeScan === status.projectId && activeDeep);
-        const hideQuick = status.hasDraft || blocked || !status.isStale;
-        const hideDeep = status.hasDraft || blocked || status.deepScanComplete;
+        const job = jobs.get(status.projectId);
+        const live = active(job);
+        const busy = status.isScanning || job?.state === 'running' || job?.state === 'stopping';
+        const waiting = submitting.has(status.projectId) || job?.state === 'queued';
+        const deepBusy = status.isDeepScanning || (live && job.mode === 'deep');
+        const resume = !blocked && !status.hasDraft && ['failed', 'stopped'].includes(job?.state);
+        const hideQuick = live || status.hasDraft || blocked || !status.isStale;
+        const hideDeep = live || status.hasDraft || blocked || status.deepScanComplete;
+        row.stop.hidden = !live;
+        row.stop.disabled = job?.state === 'stopping';
+        row.stop.setAttribute('aria-label', `${t('Hentikan', 'Stop')}: ${status.projectName}`);
+        if (job && !submitting.has(status.projectId)) showError(row.error, resume ? job.message || '' : '');
         restoreTitleFocus ||= (hideQuick && row.button === document.activeElement) ||
           (hideDeep && row.deepScan === document.activeElement) || (!status.hasDraft && row.review === document.activeElement);
-        row.actions.hidden = hideQuick && hideDeep && !status.hasDraft;
+        row.actions.hidden = hideQuick && hideDeep && !status.hasDraft && !live;
         row.review.hidden = !status.hasDraft;
         row.review.disabled = busy || waiting;
         row.review.setAttribute('aria-label', `${t('Lihat perubahan', 'View changes')}: ${status.projectName}`);
         row.button.hidden = hideQuick;
         row.deepScan.hidden = hideDeep;
-        row.deepScan.disabled = queued.size > 0 || !canScan(status, true);
+        row.deepScan.disabled = !canScan(status, true);
+        row.quickLabel.textContent = (resume && job.mode === 'quick') || status.quickScanCompleted
+          ? t('Lanjutkan cepat', 'Resume quick scan') : t('Pindai cepat', 'Quick scan');
         const deepLabel = deepBusy ? t('Memindai…', 'Scanning…')
-          : status.deepScanEligible != null ? t('Lanjutkan pindai', 'Resume deep scan')
+          : status.deepScanEligible != null || (resume && job.mode === 'deep') ? t('Lanjutkan mendalam', 'Resume deep scan')
           : t('Pindai mendalam', 'Deep scan');
         if (row.deepScan.textContent !== deepLabel) row.deepScan.textContent = deepLabel;
         row.deepScan.setAttribute('aria-label', `${deepLabel}: ${status.projectName}`);
-        row.progress.hidden = blocked || (status.deepScanEligible == null && !deepBusy);
+        const quickProgress = !deepBusy && (busy || status.quickScanEligible != null || (waiting && job?.mode === 'quick'));
+        const total = quickProgress ? status.quickScanEligible : status.deepScanEligible;
+        row.progress.hidden = blocked || (total == null && !busy);
         if (!row.progress.hidden) {
-          const total = status.deepScanEligible;
-          const done = status.deepScanCompleted;
-          const reused = status.deepScanReused;
+          const done = quickProgress ? status.quickScanCompleted : status.deepScanCompleted;
+          const reused = quickProgress ? 0 : status.deepScanReused;
           row.progressBar.hidden = total === 0;
           if (total == null) row.progressBar.removeAttribute('value');
           else if (total > 0) { row.progressBar.max = total; row.progressBar.value = done; }
@@ -169,7 +203,12 @@
         }
         row.select.disabled = !canScan(status) || busy || waiting;
         if (blocked || status.hasDraft) row.select.checked = false;
-        const state = status.blockedReason || (busy ? t('Sedang memindai…', 'Scanning…') : waiting ? t('Menunggu giliran…', 'Queued…')
+        const mode = job?.mode === 'deep' ? t('Mendalam', 'Deep') : t('Cepat', 'Quick');
+        const state = status.blockedReason || (job?.state === 'stopping' ? t('Menghentikan…', 'Stopping…')
+          : busy ? (live ? mode + ' · ' : '') + t('Sedang memindai…', 'Scanning…')
+          : job?.state === 'queued' ? mode + ' · ' + t('Antrean ke-', 'Queue position: ') + (waitingIds.indexOf(status.projectId) + 1)
+          : waiting ? t('Mengirim…', 'Submitting…')
+          : resume ? mode + ' · ' + (job.state === 'failed' ? t('Gagal', 'Failed') : t('Dihentikan', 'Stopped'))
           : status.hasDraft ? status.pendingCount ? t('Temuan perlu ditinjau: ', 'Findings to review: ') + status.pendingCount.toLocaleString(locale)
             : t('Tinjauan selesai. Selesaikan draf.', 'Review complete. Finish the draft.')
           : status.deepScanComplete && !status.isStale ? t('Pindai mendalam selesai', 'Deep scan complete')
@@ -187,7 +226,7 @@
         row.previous.hidden = !status.scannedCommit || status.scannedCommit === status.currentCommit;
         setCommit(row.previousCommit, status.scannedCommit ?? '');
         // Keep keyboard focus on the action while announcing the scan state above it.
-        const disabled = queued.size > 0 || !canScan(status);
+        const disabled = !canScan(status);
         row.button.classList.toggle('disabled', disabled);
         row.button.setAttribute('aria-disabled', String(disabled));
         row.spinner.classList.toggle('d-none', !busy || deepBusy);
@@ -214,8 +253,11 @@
       recheck.setAttribute('aria-disabled', 'true');
       const revision = scanRevision;
       try {
-        const results = await api.get(endpoint + language);
+        const [results, queue] = await Promise.all([api.get(endpoint + language), api.get(center + language)]);
         if (revision !== scanRevision) return;
+        const present = new Set(results.map(s => s.projectId));
+        jobs.clear();
+        for (const job of queue) if (present.has(job.projectId)) jobs.set(job.projectId, job);
         statuses.clear();
         for (const status of results) statuses.set(status.projectId, status);
         showError(statusError, '');
@@ -239,50 +281,28 @@
       }
     }
 
-    async function scan(projectId, row, key, deep) {
-      const status = statuses.get(projectId);
-      if (!canScan(status, deep) || noticeKey(status) !== key) return;
-      activeScan = projectId;
-      activeDeep = deep;
-      showError(row.error, '');
+    async function runScans(entries, deep = false) {
+      const batch = entries.filter(([id]) => canScan(statuses.get(id), deep));
+      if (!batch.length) return;
+      for (const [id, row] of batch) {
+        submitting.add(id);
+        showError(row.error, '');
+      }
       render();
       try {
-        statuses.set(projectId, await api.post(endpoint + '/' + encodeURIComponent(projectId) + (deep ? '/deep-scan' : '/scan') + language));
-        row.select.checked = false;
-        toast(t('Pemindaian repositori selesai: ', 'Repository scan finished: ') + status.projectName);
-      } catch (error) {
-        const latest = statuses.get(projectId);
-        const detail = recoveryError(error, t('Pemindaian repositori gagal.', 'Repository scan failed.'), t('Periksa akses folder dan koneksi, lalu coba lagi.', 'Check folder access and connection, then try again.'));
-        if (!shouldList(latest) || latest.blockedReason || row.key !== key || !row.element.isConnected) {
-          toast(detail, 'error');
-        } else {
-          showError(row.error, detail);
-          if (!visible() || docked()) toast(detail, 'error');
+        const accepted = await api.post(center + '/enqueue' + language, {
+          projectIds: batch.map(([id]) => id), mode: deep ? 'deep' : 'quick'
+        });
+        for (const job of accepted) {
+          jobs.set(job.projectId, job);
+          const row = rows.get(job.projectId);
+          if (row) row.select.checked = false;
         }
-      } finally {
-        activeScan = undefined;
-        activeDeep = false;
         scanRevision++;
-      }
-    }
-
-    async function runScans(entries, deep = false) {
-      if (queued.size > 0) return;
-      const batch = [];
-      for (const [id, row] of entries) {
-        if (!canScan(statuses.get(id), deep)) continue;
-        queued.add(id);
-        batch.push([id, row, row.key]);
-      }
-      if (!batch.length) return;
-      try {
-        for (const [id, row, key] of batch) {
-          await scan(id, row, key, deep);
-          queued.delete(id);
-          render();
-        }
+      } catch (error) {
+        toast(recoveryError(error, t('Tidak dapat memasukkan proyek ke antrean.', 'Could not queue the projects.')), 'error');
       } finally {
-        queued.clear();
+        for (const [id] of batch) submitting.delete(id);
         render();
         refresh();
       }
@@ -335,7 +355,7 @@
       refresh();
     });
     setInterval(() => {
-      if (visible() && (activeDeep || [...statuses.values()].some(s => s.isDeepScanning))) refreshWhenVisible();
+      if (visible() && ([...jobs.values()].some(active) || [...statuses.values()].some(s => s.isScanning))) refreshWhenVisible();
     }, 3000);
     recheck.addEventListener('click', refresh);
     document.addEventListener('visibilitychange', refreshWhenVisible);

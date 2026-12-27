@@ -625,6 +625,8 @@ thread done (each developer) ──► waiting to be summarized (local)
 
 ### Baseline from a Git repository
 
+The [scan center](scan-center.md) keeps the queue on the server. Close the popup once jobs are accepted, or stop and resume from the last completed batch of files.
+
 AIT shows a popup if a Git project has no scan, or its local branch or `HEAD` commit has changed since the last checkpoint. Select **Quick scan** for one project, or check the projects you want (or **Select all**) and choose **Scan selected**. AIT scans the selection one at a time; blocked projects or scans already running cannot be selected. In a CLI connected to the project through AIT, reply `scan repo`. Ordinary prompts continue; AIT offers the scan at most once every eight hours per project on this machine, including after a restart. The scan requires an explicit request.
 
 Quick scan sends masked excerpts from up to 60 eligible files in the **local commit** to the configured model. It excludes uncommitted changes. Both modes, including the CLI command, only create a **local draft**. A completed scan checkpoint is not a publication. The scan does not run tests or prove deployment.

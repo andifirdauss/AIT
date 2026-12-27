@@ -36,7 +36,10 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
 
     private sealed record RepoProject(Guid Id, string Name, string RootPath, string Key, ProjectKeySource KeySource);
     private sealed record Checkpoint(string Key, string? Commit, string? Ref, DateTime? ScannedAt, DateTime? LastOfferAt,
-        IReadOnlyList<RepoMemoryFindingState>? Findings = null, DeepProgress? Deep = null, string? Target = null, Draft? Draft = null);
+        IReadOnlyList<RepoMemoryFindingState>? Findings = null, DeepProgress? Deep = null, string? Target = null,
+        Draft? Draft = null, QuickProgress? Quick = null);
+    private sealed record QuickProgress(Snapshot Snapshot, string Policy, SourceFile[] Files, int Processed, int Inspected,
+        List<Observation> Observations);
     private sealed record Draft(Guid Id, string Language, int Inspected, int Eligible, bool Deep, string Policy);
     private sealed record DeepProgress(Snapshot Snapshot, int Eligible, Dictionary<string, string> Processed,
         List<Observation> Observations, HashSet<string> Skipped, int Reused, string Policy,

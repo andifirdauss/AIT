@@ -19,6 +19,8 @@ public sealed record RepoDraftPublishRequest(string Version);
 public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, string CurrentCommit, string? ScannedCommit,
     bool IsStale, bool IsScanning, DateTime? ScannedAt)
 {
+    public int? QuickScanEligible { get; init; }
+    public int QuickScanCompleted { get; init; }
     public int? DeepScanEligible { get; init; }
     public int DeepScanCompleted { get; init; }
     public int DeepScanReused { get; init; }

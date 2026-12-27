@@ -204,6 +204,7 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessDigestRunner, BusinessDigestRunner>();
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
         services.AddSingleton<IRepoMemoryService, RepoMemoryService>();
+        services.AddSingleton<IScanQueue, ScanQueue>();
         services.AddSingleton<IKnowledgeHub, KnowledgeHub>();
 
         // First, so every text shown after it is in the chosen language and memory is read from the configured stores.
@@ -212,6 +213,7 @@ public static class DependencyInjection
         services.AddHostedService<MemoryReplicaWorker>();
         services.AddHostedService<ProjectKeyBackfill>();
         services.AddHostedService<DiscoveryWorker>();
+        services.AddHostedService<ScanWorker>();
         services.AddHostedService<ActivityLogWriter>();
         services.AddHostedService<NineRouterAutoStartWorker>();
         services.AddHostedService<RouterMonitorWorker>();

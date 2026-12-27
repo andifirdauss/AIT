@@ -38,22 +38,37 @@ public sealed partial class RepoMemoryService
                 .SelectMany(g => g.OrderBy(f => f.Layer is null or AIThread.Common.Enums.MemoryLayer.Infra).ThenBy(f => f.Size)
                     .Select((file, index) => (file, index)))
                 .OrderBy(f => f.index).Take(60).Select(f => f.file).ToArray();
-            var evidence = await ReadEvidenceAsync(project.RootPath, selected, scope, cancellationToken);
-            if (evidence.Count == 0) throw new AppValidationException(Lang.T("Tidak ada cuplikan kode yang bisa dipindai pada commit ini.",
-                "This commit has no source excerpts eligible for scanning."));
-            var observations = await AnalyzeAsync(project, snapshot, evidence, cancellationToken);
-            if (observations.Count == 0) throw InvalidAnalysis();
+            var policy = PolicyHash(scope);
+            var progress = state.Quick is { } prior && prior.Snapshot == snapshot && prior.Policy == policy && prior.Files.SequenceEqual(selected)
+                ? prior : new QuickProgress(snapshot, policy, selected, 0, 0, []);
 
-            if (await GetProjectAsync(projectId, cancellationToken) != project || memory.Connection != longConnection || business.Connection != businessConnection)
-                throw new AppValidationException(Lang.T("Proyek atau penyimpanan berubah saat dipindai. Coba lagi.", "The project or storage changed during the scan. Try again."));
-            state = await StageAsync(project, snapshot, state, observations, evidence.Count, sources, scope, false, cancellationToken);
-            var current = await InspectAsync(project, cancellationToken);
-            await slot.StateLock.WaitAsync(cancellationToken);
-            try
+            async Task PersistAsync(Checkpoint checkpoint)
             {
-                await WriteStateAsync(projectId, state, cancellationToken);
+                if (await GetProjectAsync(projectId, cancellationToken) != project || memory.Connection != longConnection
+                    || business.Connection != businessConnection || PolicyHash(new WorkspaceScope(project.RootPath)) != policy)
+                    throw new AppValidationException(Lang.T("Proyek atau penyimpanan berubah saat dipindai. Coba lagi.",
+                        "The project or storage changed during the scan. Try again."));
+                await slot.StateLock.WaitAsync(cancellationToken);
+                try { await WriteStateAsync(projectId, checkpoint, cancellationToken); }
+                finally { slot.StateLock.Release(); }
             }
-            finally { slot.StateLock.Release(); }
+
+            // Checkpoint hanya menyimpan analisis yang selesai, bukan teks file yang dikirim ke model.
+            foreach (var batch in selected.Skip(progress.Processed).Chunk(5))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var evidence = await ReadEvidenceAsync(project.RootPath, batch, scope, cancellationToken);
+                if (evidence.Count > 0)
+                    progress.Observations.AddRange(await AnalyzeAsync(project, snapshot, evidence, cancellationToken));
+                progress = progress with { Processed = progress.Processed + batch.Length, Inspected = progress.Inspected + evidence.Count };
+                if (progress.Processed < selected.Length) await PersistAsync(state with { Quick = progress });
+            }
+            if (progress.Inspected == 0) throw new AppValidationException(Lang.T("Tidak ada cuplikan kode yang bisa dipindai pada commit ini.",
+                "This commit has no source excerpts eligible for scanning."));
+            if (progress.Observations.Count == 0) throw InvalidAnalysis();
+            state = await StageAsync(project, snapshot, state, progress.Observations, progress.Inspected, sources, scope, false, cancellationToken);
+            var current = await InspectAsync(project, cancellationToken);
+            await PersistAsync(state);
             return Status(project, current, state, slot) with { IsScanning = false };
         }
         catch (MemoryAiUnavailableException)

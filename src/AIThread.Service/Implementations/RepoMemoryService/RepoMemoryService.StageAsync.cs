@@ -44,6 +44,7 @@ public sealed partial class RepoMemoryService
         {
             Commit = snapshot.Commit, Ref = snapshot.Ref, ScannedAt = clock.GetUtcNow().UtcDateTime,
             Findings = findings.Values.ToArray(),
+            Quick = null,
             Draft = findings.Count == 0 ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, PolicyHash(scope)),
             Deep = deep ? state.Deep! with { Complete = true, Published = false } : state.Deep
         };
