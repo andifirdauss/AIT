@@ -4,6 +4,7 @@ using AIThread.Data.Context;
 using AIThread.Data.Memory;
 using AIThread.Data.Messaging;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Memory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -26,8 +27,10 @@ public sealed partial class MemoryService(
     IEventBus eventBus,
     IActivityLogService activityLog,
     IOptions<AIThreadOptions> options,
-    ILogger<MemoryService> logger) : IMemoryService
+    ILogger<MemoryService> logger,
+    string? smartDirectory = null) : IMemoryService
 {
+    private readonly SmartMemoryReviews _reviews = new(smartDirectory);
     // Change entries read from long memory per GetModuleMemoryAsync call: enough for the newest ones of a few modules.
     private const int MaxChangeRows = 300;
 

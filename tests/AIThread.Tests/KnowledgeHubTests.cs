@@ -23,7 +23,13 @@ public sealed class KnowledgeHubTests
 {
     private const string Key = "git:demo/hub";
 
-    private static async Task<OrchestrationHarness> CreateAsync(TempWorkspace state)
+    private sealed class HubClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private static async Task<OrchestrationHarness> CreateAsync(TempWorkspace state, HubClock? clock = null)
     {
         var harness = await OrchestrationHarness.CreateAsync(configureServices: services =>
         {
@@ -35,6 +41,7 @@ public sealed class KnowledgeHubTests
                 return store;
             });
             services.AddSingleton<IMemoryService, MemoryService>();
+            if (clock is not null) services.AddSingleton<TimeProvider>(clock);
             services.AddSingleton(new DesktopPaths(Environment.ProcessPath!, null, Path.Combine(state.Root, "links"), true, Path.Combine(state.Root, "claude.json"), true));
             services.AddSingleton<IKnowledgeHub>(sp => ActivatorUtilities.CreateInstance<KnowledgeHub>(sp, state.Root));
         });
@@ -90,6 +97,140 @@ public sealed class KnowledgeHubTests
         Assert.Empty(await hub.TargetsAsync(default));
         await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "cursor", default));
         Assert.Empty(h.Router.Calls);
+    }
+
+    [Fact]
+    public async Task Activity_prepares_only_opted_in_context_and_counts_real_requests_separately_from_preview()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        var options = new HubEnableRequest(Files: false, AutoRefresh: false, DesktopBudgetTokens: 256);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.EnableAsync(id, options with { DesktopBudgetTokens = 0 }, 5225, default));
+        await hub.EnableAsync(id, options, 5225, default);
+        await hub.ObserveAsync(id, ["First.cs"], null, default);
+        Assert.Null((await hub.GetAsync(id, default)).LastPreparedAt);
+        Assert.NotNull((await hub.PrepareAsync(id, default)).LastPreparedAt);
+        await hub.EnableAsync(id, options with { AutoRefresh = true }, 5225, default);
+        var sha = new string('a', 40);
+        await hub.ObserveAsync(id, ["Second.cs"], sha, default);
+        Assert.NotNull((await hub.GetAsync(id, default)).LastPreparedAt);
+        Assert.Contains("Second.cs", await hub.ContextAsync(id, null, default));
+        Assert.Empty((await hub.DiagnosticsAsync(id, null, default)).Requests);
+        var args = JsonSerializer.SerializeToElement(new { });
+        await hub.IdentityAsync(id, "cursor", default);
+        await hub.ToolAsync(id, "claude", "ait_get_context", args, default);
+        await hub.ToolAsync(id, "claude", "ait_get_context", args, default);
+        var diagnostic = Assert.Single((await hub.DiagnosticsAsync(id, "CLAUDE", default)).Requests);
+        Assert.Equal("ait_get_context", diagnostic.Operation);
+        Assert.Equal(2L, diagnostic.Count);
+        Assert.Equal("identity", Assert.Single((await hub.DiagnosticsAsync(id, "cursor", default)).Requests).Operation);
+        var timeline = await hub.TimelineAsync(id, 100, default);
+        Assert.Contains(timeline.Items, x => x.Kind == HubActivityKind.Commit && x.Text.Contains(sha));
+        Assert.Equal("claude", Assert.Single((await hub.TimelineAsync(id, 1, default)).Items).Source);
+        Assert.False(Directory.Exists(Path.Combine(h.Project.Root, ".aithread/context")));
+    }
+
+    [Fact]
+    public async Task Bridge_and_desktop_budgets_are_independent_even_after_reconfiguration()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var root = h.Project.Root;
+        Assert.True((await GitProcess.RunAsync(root, ["init", "-q"], default)).Ok);
+        await using (var db = await h.CreateDbAsync())
+        {
+            for (var i = 0; i < 5; i++)
+                db.LongMemories.Add(new LongMemory { ProjectKey = Key, Type = MemoryType.Project, Label = "Orders",
+                    Description = $"Order {i}: " + string.Concat(Enumerable.Repeat("Order totals include taxes. ", 24)) });
+            await db.SaveChangesAsync();
+        }
+        var options = new HubEnableRequest(Claude: false, DesktopBudgetTokens: 256, FileBudgetChars: 2048);
+        var id = h.ProjectId;
+        var path = Path.Combine(root, ".aithread/context/CONTEXT.md");
+        await hub.EnableAsync(id, options, 5225, default);
+        Assert.Equal(2048, File.ReadAllText(path).Length);
+        var args = JsonSerializer.SerializeToElement(new { });
+        Assert.Equal(1024, (await hub.ToolAsync(id, "cursor", "ait_get_context", args, default)).Length);
+        Assert.Equal(1024, (await hub.ToolAsync(id, "cursor", "ait_search_memory", args, default)).Length);
+        await hub.EnableAsync(id, options with { DesktopBudgetTokens = 512, FileBudgetChars = 1024 }, 5225, default);
+        Assert.Equal(1024, File.ReadAllText(path).Length);
+        Assert.Equal(2048, (await hub.ToolAsync(id, "cursor", "ait_get_context", args, default)).Length);
+    }
+
+    [Fact]
+    public async Task Reminders_survive_reconciliation_and_skip_pending_but_not_rejected_changes()
+    {
+        using var state = new TempWorkspace();
+        var clock = new HubClock();
+        await using var h = await CreateAsync(state, clock);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        await hub.EnableAsync(id, new HubEnableRequest(false, false, false, AutoRefresh: false), 5225, default);
+        await hub.ObserveAsync(id, ["Order.cs"], null, default);
+        await hub.ObserveAsync(id, ["Order.cs"], null, default);
+        var report = await hub.ProposeAsync(id, new HubReportRequest("Orders", "Fix totals", ["Order.cs"]), default);
+        clock.Now = clock.Now.AddMinutes(3);
+        using var notices = h.Service<IEventBus>().Subscribe(e => e.Type == AppEventTypes.HubNotice);
+        await hub.RefreshAsync(id, default);
+        Assert.False(notices.Reader.TryRead(out _));
+        await hub.ReviewAsync(id, report.Id, false, default);
+        await hub.RefreshAsync(id, default);
+        Assert.True(notices.Reader.TryRead(out var signal));
+        Assert.Equal("reminder", Assert.IsType<HubNoticeDto>(signal.Data).Kind);
+        clock.Now = clock.Now.AddHours(1);
+        await hub.RefreshAsync(id, default);
+        Assert.False(notices.Reader.TryRead(out _));
+        Assert.Single((await hub.TimelineAsync(id, 100, default)).Items, x => x.Kind == HubActivityKind.Reminder);
+        Assert.Equal(1, (await hub.SummaryAsync(id, default)).UnreportedChanges);
+        await hub.ObserveAsync(id, ["Customer.cs"], null, default);
+        clock.Now = clock.Now.AddMinutes(3);
+        await hub.RefreshAsync(id, default);
+        await hub.ObserveAsync(id, ["Customer.cs"], new string('c', 40), default);
+        clock.Now = clock.Now.AddMinutes(3);
+        await hub.RefreshAsync(id, default);
+        Assert.Equal(2, (await hub.TimelineAsync(id, 100, default)).Items.Count(x => x.Kind == HubActivityKind.Reminder));
+        var summary = await hub.SummaryAsync(id, default);
+        Assert.Equal("Customer.cs", Assert.Single(summary.Files));
+        Assert.Empty(summary.RecentReports);
+        Assert.Equal(2, (await hub.GetAsync(id, default)).Changes.Length);
+    }
+
+    [Fact]
+    public async Task Inbox_is_actionable_across_enabled_projects_and_summary_retains_approved_work()
+    {
+        using var state = new TempWorkspace();
+        using var other = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        var project = new Project { Name = "Other", RootPath = other.Root, ProjectKey = "git:demo/other" };
+        await using (var db = await h.CreateDbAsync())
+        {
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+        }
+        var options = new HubEnableRequest(false, false, false, AutoRefresh: false);
+        await hub.EnableAsync(id, options, 5225, default);
+        await hub.EnableAsync(project.Id, options, 5225, default);
+        var sha = new string('b', 40);
+        await hub.ObserveAsync(id, ["Order.cs"], sha, default);
+        await hub.ProposeAsync(id, new HubReportRequest("Orders", "Recalculate tax", ["Order.cs"]), default);
+        await hub.ProposeAsync(project.Id, new HubReportRequest("Sales", "Other project"), default);
+        var inbox = await hub.InboxAsync(default);
+        Assert.Equal(2, inbox.PendingCount);
+        var item = Assert.Single(inbox.Items, x => x.ProjectId == id);
+        await hub.ReviewAsync(item.ProjectId, item.Report.Id, true, default);
+        Assert.Equal(project.Id, Assert.Single((await hub.InboxAsync(default)).Items).ProjectId);
+        var summary = await hub.SummaryAsync(id, default);
+        Assert.Equal(0, summary.UnreportedChanges);
+        Assert.Equal("Recalculate tax", Assert.Single(summary.RecentReports).Summary);
+        Assert.Contains(sha, summary.CommitsList);
+        Assert.Contains("Order.cs", summary.Files);
+        await hub.DisableAsync(project.Id, default);
+        Assert.Empty((await hub.InboxAsync(default)).Items);
     }
 
     [Fact]

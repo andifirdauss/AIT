@@ -15,9 +15,14 @@ public interface IKnowledgeHub
     Task<HubConnectionTestDto> TestAsync(Guid projectId, HubEnableRequest options, CancellationToken ct);
     Task ObserveAsync(Guid projectId, IReadOnlyList<string> files, string? commit, CancellationToken ct);
     Task RefreshAsync(Guid projectId, CancellationToken ct);
+    Task<HubProjectDto> PrepareAsync(Guid projectId, CancellationToken ct);
     Task<string> IdentityAsync(Guid projectId, string source, CancellationToken ct);
     Task<string> ToolAsync(Guid projectId, string source, string name, JsonElement arguments, CancellationToken ct);
     Task<string> ContextAsync(Guid projectId, string? query, CancellationToken ct);
     Task<HubReportDto> ProposeAsync(Guid projectId, HubReportRequest report, CancellationToken ct);
     Task<HubProjectDto> ReviewAsync(Guid projectId, Guid reportId, bool approve, CancellationToken ct);
+    Task<HubProjectSummaryDto> SummaryAsync(Guid projectId, CancellationToken ct);
+    Task<HubTimelineDto> TimelineAsync(Guid projectId, int take, CancellationToken ct);
+    Task<HubDiagnosticsDto> DiagnosticsAsync(Guid projectId, string? client, CancellationToken ct);
+    Task<HubInboxDto> InboxAsync(CancellationToken ct);
 }

@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, stream, debounce, md, diffHtml, winFrame, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, stream, debounce, md, diffHtml, winFrame } = window.AIThread;
+  const { pager } = window.AIThread.ui;
 
   const threadId = window.threadId;
   const el = id => document.getElementById(id);
@@ -523,7 +524,7 @@
     const button = event.target.closest('[data-follow-up]');
     if (!button) return;
     const number = button.dataset.followUp;
-    if (!confirm((isEn ? `Run follow-up test ${number}? Like regular testing it uses the running application and can create real data (e.g. documents and approvals).` : `Jalankan test lanjutan ${number}? Seperti testing biasa, ini memakai aplikasi yang berjalan dan bisa membuat data sungguhan (mis. dokumen dan approval).`))) return;
+    if (!await window.AIThread.ui.confirmAction((isEn ? `Run follow-up test ${number}? Like regular testing it uses the running application and can create real data (e.g. documents and approvals).` : `Jalankan test lanjutan ${number}? Seperti testing biasa, ini memakai aplikasi yang berjalan dan bisa membuat data sungguhan (mis. dokumen dan approval).`), t('Jalankan', 'Run'))) return;
     button.disabled = true;
     try {
       await api.post(`/api/threads/${threadId}/follow-ups/${number}/run`);
@@ -720,7 +721,7 @@
   });
 
   el('btnCancel').addEventListener('click', async () => {
-    if (!confirm(t('Batalkan thread ini? Tugas yang belum selesai tidak akan dijalankan.', 'Cancel this thread? Tasks not finished yet will not run.'))) return;
+    if (!await window.AIThread.ui.confirmAction(t('Batalkan thread ini? Tugas yang belum selesai tidak akan dijalankan.', 'Cancel this thread? Tasks not finished yet will not run.'), t('Batalkan thread', 'Cancel thread'), true)) return;
     try {
       await api.post(`/api/threads/${threadId}/cancel`);
       toast(t('Pembatalan dikirim.', 'Cancellation sent.'), 'info');
@@ -730,7 +731,7 @@
   });
 
   el('btnRetry').addEventListener('click', async () => {
-    if (!confirm(t('Jalankan lagi tugas yang gagal, dilewati, atau dibatalkan? Tugas yang sudah berhasil tidak diulang dan planner tidak dipanggil lagi.', 'Run the failed, skipped or cancelled tasks again? Tasks that succeeded are not repeated and the planner is not called again.'))) return;
+    if (!await window.AIThread.ui.confirmAction(t('Jalankan lagi tugas yang gagal, dilewati, atau dibatalkan? Tugas yang sudah berhasil tidak diulang dan planner tidak dipanggil lagi.', 'Run the failed, skipped or cancelled tasks again? Tasks that succeeded are not repeated and the planner is not called again.'), t('Ulangi', 'Retry'))) return;
     el('btnRetry').disabled = true;
     try {
       await api.post(`/api/threads/${threadId}/retry`);

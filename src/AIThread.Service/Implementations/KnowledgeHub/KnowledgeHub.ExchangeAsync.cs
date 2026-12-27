@@ -8,16 +8,18 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class KnowledgeHub
 {
-    private async Task ExchangeAsync(Session session, CancellationToken ct)
+    private async Task ExchangeAsync(Session session, CancellationToken ct, bool prepare = true)
     {
         var (project, state, _) = session;
         var root = project.RootPath;
         var warning = state.BridgeWarning;
+        var safeRoot = false;
+        var attempted = false;
         state.BridgeWarning = null;
         try
         {
-            if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0
-                || !await HubFiles.IgnoredAsync(root, [HubFiles.Context, HubFiles.Schema, HubFiles.Inbox + "/"], ct))
+            safeRoot = Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0;
+            if (!safeRoot || !await HubFiles.IgnoredAsync(root, [HubFiles.Context, HubFiles.Schema, HubFiles.Inbox + "/"], ct))
                 throw new IOException();
             var inbox = HubFiles.SafePath(root, HubFiles.Inbox);
             Directory.CreateDirectory(inbox);
@@ -43,15 +45,23 @@ public sealed partial class KnowledgeHub
                         "Some inbox reports could not be read. Check the JSON format, files and access permissions.");
                 }
             }
-            var context = await ReadAsync(session, "ait_get_context", null, ct);
-            HubFiles.Write(root, HubFiles.Schema, HubFiles.SchemaText, state.Exports);
-            HubFiles.Write(root, HubFiles.Context, context, state.Exports);
+            if (prepare)
+            {
+                attempted = true;
+                var context = await BuildContextAsync(session, ct);
+                HubFiles.Write(root, HubFiles.Schema, HubFiles.SchemaText, state.Exports);
+                HubFiles.Write(root, HubFiles.Context, context, state.Exports);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppValidationException or System.Data.Common.DbException)
+        catch (Exception ex) when (!ct.IsCancellationRequested && (ex is IOException or UnauthorizedAccessException or AppValidationException or System.Data.Common.DbException
+            || AIThread.Data.Memory.StoreErrors.IsUnreachable(ex)))
         {
             state.BridgeWarning = Lang.T("Pertukaran file tertahan. Periksa akses, tautan, pengecualian Git, dan perubahan manual di .aithread/context.",
                 "File exchange blocked. Check access, links, Git exclusions and manual edits under .aithread/context.");
         }
+        // A blocked file bridge need not prevent a linked desktop client from getting context.
+        if (prepare && safeRoot && !attempted && (state.CursorLinked || state.ClaudeLinked || state.CodexLinked))
+            await WarmAsync(session, ct);
         if (warning != state.BridgeWarning && state.BridgeWarning is not null)
             Notify(session, "warning", state.BridgeWarning);
         else Save(session);

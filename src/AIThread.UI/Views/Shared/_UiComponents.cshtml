@@ -1,0 +1,21 @@
+<dialog id="aitDialog" aria-labelledby="aitDialogTitle" aria-describedby="aitDialogMessage">
+    <header class="win-bar">
+        <win-controls disabled="min,max" close-label="@Lang.T("Batal", "Cancel")" />
+        <h2 class="fs-6 mb-0" id="aitDialogTitle"></h2>
+    </header>
+    <div class="ait-dialog-body">
+        <p id="aitDialogMessage" class="mb-0"></p>
+        <textarea aria-labelledby="aitDialogTitle" class="form-control mt-3" rows="5" hidden></textarea>
+        <label class="ait-dialog-option mt-3" hidden>
+            <input type="checkbox" class="form-check-input" autocomplete="off" />
+            <span></span>
+        </label>
+    </div>
+    <footer>
+        <button type="button" class="btn btn-outline-secondary" data-dismiss-dialog autofocus>@Lang.T("Batal", "Cancel")</button>
+        <button type="button" class="btn" data-accept-dialog></button>
+    </footer>
+</dialog>
+<script src="~/js/site.js" asp-append-version="true"></script>
+<script src="~/js/ui.js" asp-append-version="true"></script>
+<script src="~/js/select-search.js" asp-append-version="true"></script>

@@ -151,7 +151,7 @@
     if (edit) openAccount(data.accounts.find(a => a.id === edit.dataset.edit));
     if (remove) {
       const account = data.accounts.find(a => a.id === remove.dataset.delete);
-      if (!confirm((isEn ? `Delete test account ${account.username}? It disappears for every developer of the project.` : `Hapus akun uji ${account.username}? Akun ini hilang untuk semua developer project.`))) return;
+      if (!await window.AIThread.ui.confirmAction((isEn ? `Delete test account ${account.username}? It disappears for every developer of the project.` : `Hapus akun uji ${account.username}? Akun ini hilang untuk semua developer project.`), t('Hapus', 'Delete'), true)) return;
       try {
         await api.del(`${base}/test-accounts/${account.id}`);
         toast((isEn ? `Account ${account.username} deleted.` : `Akun ${account.username} dihapus.`));

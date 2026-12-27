@@ -1,3 +1,4 @@
+using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Data.Context;
@@ -182,6 +183,89 @@ public sealed class LongMemoryReplicaTests
         Assert.Equal("remote", await remote.ProjectModules.Where(m => m.Name == "Billing").Select(m => m.Description).SingleAsync());
         Assert.Equal("Local", await local.CodeMapEntries.Select(m => m.Module).SingleAsync());
         Assert.Equal("Remote", await remote.CodeMapEntries.Select(m => m.Module).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Registry_upgrades_old_catalog_and_reconciles_offline_replacement_and_deletion()
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        await using (var remote = await store.OpenCatalogAsync(store.Connection))
+        {
+            remote.ProjectModules.Add(new ProjectModule { ProjectKey = "git:shop", Name = "Checkout" });
+            await remote.SaveChangesAsync();
+            await ((DbContext)remote).Database.ExecuteSqlRawAsync("DROP TABLE RepositoryIntegrations");
+        }
+
+        store = await CreateStoreAsync(workspace);
+        var registry = new RepositoryRegistry(store);
+        var link = new TeamIntegration("git:shop", "example.org/team/orders", "Orders", "https://example.org/team/orders.git",
+            ["GET /api/orders/{id:int}", "OrderDto", "grpc Orders", "topic orders.created"], ["Orders"], "confirmed");
+        await registry.SaveAsync(link, default);
+        await registry.SaveAsync(link with { SourceKey = "other" }, default);
+        await SyncAsync(store);
+        await using var team = await store.OpenCatalogAsync(store.Connection);
+        Assert.Equal("Checkout", await team.ProjectModules.Select(x => x.Name).SingleAsync());
+        var uploaded = await team.RepositoryIntegrations.AsNoTracking().SingleAsync(x => x.SourceKey == link.SourceKey);
+        Assert.Equal(link.Remote, uploaded.Remote);
+
+        await registry.SaveAsync(link with { Name = "orders", TargetKey = "new-orders", Remote = null }, default);
+        store = await CreateStoreAsync(workspace);
+        await SyncAsync(store);
+        var replacement = await team.RepositoryIntegrations.AsNoTracking().SingleAsync(x => x.SourceKey == link.SourceKey);
+        Assert.Equal(uploaded.Id, replacement.Id);
+        Assert.Equal("new-orders", replacement.TargetKey);
+        Assert.Null(replacement.Remote);
+        await team.RepositoryIntegrations.Where(x => x.Id == uploaded.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Verification, "matched"));
+        await SyncAsync(store);
+        registry = new RepositoryRegistry(store);
+        var result = Assert.Single(await registry.ReadAsync(link.SourceKey, default));
+        Assert.Equal("matched", result.Verification);
+        Assert.Equal(link.Contracts, result.Contracts);
+        Assert.Equal(link.Modules, result.Modules);
+        await registry.RemoveAsync(link.SourceKey, "ORDERS", default);
+        await SyncAsync(store);
+        Assert.Equal("other", await team.RepositoryIntegrations.Select(x => x.SourceKey).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Registry_keeps_unresolved_concurrent_targets_and_skips_invalid_team_metadata()
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        var registry = new RepositoryRegistry(store);
+        await registry.SaveAsync(new TeamIntegration("shop", "ours", "Orders", null, [], [], "confirmed"), default);
+        await using var team = await store.OpenCatalogAsync(store.Connection);
+        team.RepositoryIntegrations.AddRange(
+            new RepositoryIntegration { SourceKey = "shop", TargetKey = "theirs", Name = "orders", Verification = "confirmed" },
+            new RepositoryIntegration { SourceKey = "shop", TargetKey = "local:abc", Name = "Billing", Verification = "matched" },
+            new RepositoryIntegration { SourceKey = "shop", TargetKey = "returns", Name = "Returns", Verification = "matched", ModulesJson = "{" });
+        await team.SaveChangesAsync();
+        await SyncAsync(store, conflicts: 1);
+        Assert.Equal("ours", Assert.Single(await registry.ReadAsync("shop", default)).TargetKey);
+        Assert.Equal("theirs", await team.RepositoryIntegrations.Where(x => x.Name == "orders").Select(x => x.TargetKey).SingleAsync());
+    }
+
+    [Fact]
+    public async Task Registry_refuses_machine_identifiers_paths_and_credentials_before_writing_the_replica()
+    {
+        using var workspace = new TempWorkspace();
+        var store = await CreateStoreAsync(workspace);
+        var registry = new RepositoryRegistry(store);
+        var link = new TeamIntegration("shop", "orders", "Orders", null, [], [], "confirmed");
+        TeamIntegration[] rejected =
+        [
+            link with { SourceKey = "LOCAL:abc" }, link with { TargetKey = "local:def" },
+            link with { TargetKey = "C:/dev/orders" }, link with { Name = "/home/developer" },
+            link with { Remote = "https://token@example.org/team/orders" },
+            link with { Remote = "https://example.org/team/orders?access_token=value" },
+            link with { Contracts = ["GET /api/orders?password=value"] },
+            link with { Modules = [@"C:\dev\orders"] }, link with { Verification = "file:///private" }
+        ];
+        foreach (var item in rejected)
+            await Assert.ThrowsAsync<InvalidOperationException>(() => registry.SaveAsync(item, default));
+        await using var local = await store.CreateCatalogAsync();
+        Assert.False(await local.RepositoryIntegrations.AnyAsync());
     }
 
     private static LongMemory Memory(string text) => new() { Label = "test", Type = MemoryType.Knowledge, Description = text };

@@ -47,17 +47,16 @@ public static class MemoryRanker
         var list = candidates.ToList();
         if (list.Count == 0) return [];
 
+        if (!narrowed && layer is null && kind is null && tokens.Count == 0)
+            return list.OrderBy(e => e.Level).ThenByDescending(e => e.CreatedAt).Take(take).Select(Recent).ToList();
+
         var tokenSets = list.ToDictionary(e => e.Id, e => EntryTokens(e));
         var idf = Idf(tokenSets.Values, list.Count);
         var scored = list.Select(e => (Entry: e, Score: Score(tokenSets[e.Id], idf, tokens) + LabelBonus(e, tokens))).ToList();
 
         // Narrowed by module (or layer/kind): the whole layer stays, best matches first. Otherwise only matches count.
         if (!narrowed && layer is null && kind is null)
-        {
-            if (tokens.Count == 0)
-                return list.OrderBy(e => e.Level).ThenByDescending(e => e.CreatedAt).Take(take).ToList();
             scored = scored.Where(x => x.Score > 0).ToList();
-        }
 
         return scored
             .OrderByDescending(x => x.Score)
@@ -65,7 +64,7 @@ public static class MemoryRanker
             .ThenBy(x => x.Entry.Level)
             .ThenByDescending(x => x.Entry.CreatedAt)
             .Take(take)
-            .Select(x => x.Entry)
+            .Select(x => Explain(x.Entry, x.Score, LabelBonus(x.Entry, tokens), tokenSets[x.Entry.Id], tokens, modules))
             .ToList();
     }
 
@@ -81,7 +80,7 @@ public static class MemoryRanker
             .ThenBy(x => x.Entry.Level)
             .ThenByDescending(x => x.Entry.CreatedAt)
             .Take(take)
-            .Select(x => x.Entry)
+            .Select(x => Explain(x.Entry, x.Score, 0, FreeTokens(x.Entry.Label), tokens, null))
             .ToList();
     }
 
@@ -90,7 +89,7 @@ public static class MemoryRanker
     {
         if (take <= 0) return [];
         if (tokens.Count == 0 && modules is not { Count: > 0 })
-            return pages.OrderByDescending(p => p.CreatedAt).Take(take).ToList();
+            return pages.OrderByDescending(p => p.CreatedAt).Take(take).Select(Recent).ToList();
 
         return pages
             .Select(p => (Entry: p, Score: Matches(FreeTokens(p.Label), tokens)
@@ -99,9 +98,19 @@ public static class MemoryRanker
             .OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Entry.CreatedAt)
             .Take(take)
-            .Select(x => x.Entry)
+            .Select(x => Explain(x.Entry, x.Score, modules?.Contains(x.Entry.Module ?? string.Empty, StringComparer.OrdinalIgnoreCase) == true ? 2 : 0,
+                FreeTokens(x.Entry.Label), tokens, modules))
             .ToList();
     }
+
+    private static MemoryIndexEntry Recent(MemoryIndexEntry entry) => entry with { Selection = new MemorySelection(0, 0, [], [], true) };
+
+    private static MemoryIndexEntry Explain(MemoryIndexEntry entry, double score, double bonus, HashSet<string> candidates,
+        IReadOnlyList<string> tokens, IReadOnlyCollection<string>? modules) => entry with
+    {
+        Selection = new MemorySelection(score, bonus, tokens.Where(t => candidates.Any(c => MemoryLabels.TokenMatches(t, c))).ToArray(),
+            modules is null ? [] : entry.Modules.Intersect(modules, StringComparer.OrdinalIgnoreCase).ToArray(), false)
+    };
 
     // Jaccard similarity of two memories' keyword tokens (duplicate candidates in Memory → Perlu review).
     public static double Similarity(MemoryIndexEntry a, MemoryIndexEntry b)

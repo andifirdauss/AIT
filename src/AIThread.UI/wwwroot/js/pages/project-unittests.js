@@ -2,7 +2,8 @@
 // settings, scans and manual runs, and the confirmation of tests a thread marked obsolete. Snapshots are never shown.
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, debounce, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, debounce } = window.AIThread;
+  const { pager } = window.AIThread.ui;
   const projectId = window.projectId;
   const el = id => document.getElementById(id);
   const base = `/api/projects/${projectId}/unit-tests`;
@@ -230,7 +231,7 @@
         await api.post(`${base}/${test.id}/reactivate`);
         toast((isEn ? `${test.displayNumber} active again.` : `${test.displayNumber} aktif lagi.`));
       } else {
-        if (!confirm((isEn ? `Delete ${test.displayNumber} "${test.title}" from the catalog?\n\nObsolete reason: ${test.obsoleteReason || '–'}\n\nThe test will not be restored any more, and a thread deletes its code (it can be rolled back from the thread page).` : `Hapus ${test.displayNumber} "${test.title}" dari katalog?\n\nAlasan obsolete: ${test.obsoleteReason || '–'}\n\nTest tidak akan dipulihkan lagi, dan sebuah thread menghapus kodenya (bisa di-rollback dari halaman thread).`))) return;
+        if (!await window.AIThread.ui.confirmAction((isEn ? `Delete ${test.displayNumber} "${test.title}" from the catalog?\n\nObsolete reason: ${test.obsoleteReason || '–'}\n\nThe test will not be restored any more, and a thread deletes its code (it can be rolled back from the thread page).` : `Hapus ${test.displayNumber} "${test.title}" dari katalog?\n\nAlasan obsolete: ${test.obsoleteReason || '–'}\n\nTest tidak akan dipulihkan lagi, dan sebuah thread menghapus kodenya (bisa di-rollback dari halaman thread).`), t('Hapus', 'Delete'), true)) return;
         const result = await api.post(`${base}/${test.id}/confirm-removal`, { removeCode: true });
         toast(result.threadId ? (isEn ? `${test.displayNumber} deleted from the catalog; a thread deleting its code is running.` : `${test.displayNumber} dihapus dari katalog; thread penghapus kode berjalan.`) : (isEn ? `${test.displayNumber} deleted from the catalog.` : `${test.displayNumber} dihapus dari katalog.`));
         if (result.threadId) setTimeout(() => { window.location.href = `/Thread/Detail/${result.threadId}`; }, 800);
@@ -241,9 +242,10 @@
     }
   });
 
-  el('btnUnitTestRunAll').addEventListener('click', event => {
-    if (!confirm(t('Jalankan semua unit test aktif sekarang? Ini bisa memakan waktu beberapa menit untuk project besar.', 'Run all active unit tests now? This can take a few minutes for a big project.'))) return;
-    run({ ids: [], all: true }, event.currentTarget);
+  el('btnUnitTestRunAll').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    if (!await window.AIThread.ui.confirmAction(t('Jalankan semua unit test aktif sekarang? Ini bisa memakan waktu beberapa menit untuk project besar.', 'Run all active unit tests now? This can take a few minutes for a big project.'), t('Jalankan', 'Run'))) return;
+    run({ ids: [], all: true }, button);
   });
 
   el('btnUnitTestScan').addEventListener('click', async () => {
@@ -274,7 +276,7 @@
   el('unitTestSettingsForm').addEventListener('submit', async event => {
     event.preventDefault();
     const keep = el('unitTestKeepSnapshots').checked;
-    if (catalog.settings.keepSnapshots && !keep && !confirm(t('Mematikan snapshot ikut menghapus snapshot yang sudah tersimpan. Test yang hilang hanya bisa ditulis ulang dari skenarionya. Lanjutkan?', 'Turning snapshots off also deletes the snapshots already stored. Missing tests can then only be rewritten from their scenario. Continue?'))) return;
+    if (catalog.settings.keepSnapshots && !keep && !await window.AIThread.ui.confirmAction(t('Mematikan snapshot ikut menghapus snapshot yang sudah tersimpan. Test yang hilang hanya bisa ditulis ulang dari skenarionya. Lanjutkan?', 'Turning snapshots off also deletes the snapshots already stored. Missing tests can then only be rewritten from their scenario. Continue?'), t('Matikan dan hapus', 'Disable and delete'), true)) return;
     try {
       await api.put(`${base}/settings`, {
         mode: el('unitTestMode').value,

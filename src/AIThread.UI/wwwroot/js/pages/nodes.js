@@ -607,7 +607,7 @@
       openModal(nodes.get(button.dataset.edit));
     } else if (button.dataset.delete) {
       const node = nodes.get(button.dataset.delete);
-      if (!confirm((isEn ? `Delete node "${node.name}"?` : `Hapus node "${node.name}"?`))) return;
+      if (!await window.AIThread.ui.confirmAction((isEn ? `Delete node "${node.name}"?` : `Hapus node "${node.name}"?`), t('Hapus', 'Delete'), true)) return;
       try {
         await api.del(`/api/nodes/${node.id}`);
         toast(t('Node dihapus.', 'Node deleted.'));

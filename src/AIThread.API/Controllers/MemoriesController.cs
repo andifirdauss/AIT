@@ -23,6 +23,17 @@ public class MemoriesController(IMemoryService memoryService, IMemoryTransferSer
     public async Task<ActionResult<ApiResponse<PagedResult<MemoryItemDto>>>> Query([FromQuery] MemoryQuery query, CancellationToken cancellationToken) =>
         ApiResponse<PagedResult<MemoryItemDto>>.Ok(await memoryService.QueryAsync(query, cancellationToken));
 
+    [HttpGet("smart")]
+    public async Task<ActionResult<ApiResponse<SmartMemoryReport>>> Smart([FromQuery] Guid projectId, [FromQuery] string? text,
+        CancellationToken cancellationToken) => ApiResponse<SmartMemoryReport>.Ok(await memoryService.InspectAsync(projectId, text, cancellationToken));
+
+    [HttpPost("smart/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<bool>>> Decide(Guid id, SmartMemoryDecision decision, CancellationToken cancellationToken)
+    {
+        await memoryService.DecideAsync(id, decision, cancellationToken);
+        return ApiResponse<bool>.Ok(true, Lang.T("Keputusan disimpan di mesin ini.", "Decision saved on this machine."));
+    }
+
     [HttpGet("stats")]
     public async Task<ActionResult<ApiResponse<MemoryStatsDto>>> Stats(CancellationToken cancellationToken) =>
         ApiResponse<MemoryStatsDto>.Ok(await memoryService.GetStatsAsync(cancellationToken));

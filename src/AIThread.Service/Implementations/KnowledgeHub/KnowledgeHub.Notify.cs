@@ -11,7 +11,7 @@ public sealed partial class KnowledgeHub
         state.LastActivity = text;
         state.LastActivityAt = now;
         // The Cursor hook, context retrieval and first save can belong to the same interaction.
-        var send = state.Options.Notifications && (kind == "report" || state.LastNotice is null || now - state.LastNotice >= Burst
+        var send = state.Options.Notifications && (kind is "report" or "reminder" || state.LastNotice is null || now - state.LastNotice >= Burst
             || kind == "prompt" && state.LastKind != "prompt");
         if (send)
         {

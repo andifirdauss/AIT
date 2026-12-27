@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/basic.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/discovery.css" asp-append-version="true" />
 </head>
 <body class="basic" data-local-cache="@(ViewData["LocalCache"] is true ? "yes" : "no")" data-local-db="@(ViewData["LocalDatabase"] is true ? "yes" : "no")">
     <svg class="d-none" aria-hidden="true">
@@ -84,11 +85,12 @@
     </div>
     <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
     <partial name="_ProjectBrowser" />
+    <partial name="_Discovery" />
     <partial name="_SecurityNotice" />
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    <script src="~/js/select-search.js" asp-append-version="true"></script>
+    <partial name="_UiComponents" />
     <script src="~/js/project-browser.js" asp-append-version="true"></script>
+    <script src="~/js/discovery.js" asp-append-version="true"></script>
     <script src="~/js/pages/basic-cli.js" asp-append-version="true"></script>
     <script src="~/js/pages/basic-dashboard.js" asp-append-version="true"></script>
     <script src="~/js/pages/basic.js" asp-append-version="true"></script>

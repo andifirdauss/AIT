@@ -14,11 +14,13 @@ namespace AIThread.Service.Implementations;
 // Only the machine-local state file grants desktop access. No repository file can opt a project in.
 public sealed partial class KnowledgeHub(IDbContextFactory<AIThreadDbContext> factory, IMemoryService memory,
     LongMemoryStore longStore, IBusinessMemoryService wiki, ISecretGuard secrets, IEventBus events, TimeProvider clock,
-    string? stateDirectory = null, DesktopPaths? desktopPaths = null) : IKnowledgeHub
+    string? stateDirectory = null, DesktopPaths? desktopPaths = null, IRepositoryDiscovery? discovery = null) : IKnowledgeHub
 {
     private readonly string _directory = stateDirectory ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "knowledge-hub");
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _gates = new();
+    private readonly ConcurrentDictionary<Guid, PreparedContext> _prepared = new();
+    private sealed record PreparedContext(DateTime At, string Text, string Language, Security.SecretPolicy Policy);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
     private static readonly TimeSpan Burst = TimeSpan.FromMinutes(2);
     private const int MaxFiles = 40;
@@ -38,12 +40,17 @@ public sealed partial class KnowledgeHub(IDbContextFactory<AIThreadDbContext> fa
         public List<HubChangeDto> Changes { get; set; } = [];
         public List<HubReportDto> Reports { get; set; } = [];
         public DateTime? LastActivityAt { get; set; }
+        public DateTime? LastPreparedAt { get; set; }
         public string? LastActivity { get; set; }
         public DateTime? LastNotice { get; set; }
         public string? LastKind { get; set; }
         public string? BridgeWarning { get; set; }
         public Dictionary<string, string> Exports { get; set; } = [];
+        public List<HubActivityDto> Activities { get; set; } = [];
+        public List<ObservedRequest> Requests { get; set; } = [];
     }
+
+    private sealed record ObservedRequest(string Client, string Operation, DateTime At, long Milliseconds);
 
     private sealed record Session(Project Project, State State, string Path);
 }

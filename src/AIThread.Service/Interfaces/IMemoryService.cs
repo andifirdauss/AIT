@@ -13,6 +13,9 @@ public sealed record BriefMemoryIndex(IReadOnlyList<MemoryModuleSummary> Summary
 // change log: one Change entry per thread plus one Summary per module (ModuleSummaryWriter).
 public interface IMemoryService
 {
+    Task<SmartMemoryReport> InspectAsync(Guid projectId, string? text, CancellationToken cancellationToken);
+    Task DecideAsync(Guid id, SmartMemoryDecision decision, CancellationToken cancellationToken);
+
     Task<MemoryItemDto> AddShortAsync(SaveMemoryRequest request, Guid? sourceThreadId = null, CancellationToken cancellationToken = default);
 
     Task<int> SaveLessonsAsync(Guid threadId, string projectKey, IReadOnlyList<SaveMemoryRequest> lessons, CancellationToken cancellationToken);

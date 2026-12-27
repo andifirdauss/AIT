@@ -15,6 +15,11 @@ public sealed partial class MemoryService
         var longs = await LongIndexAsync(scope, cancellationToken);
         if (shorts.Count > 0)
             foreach (var entry in longs) shorts.Remove(entry.Id);
+        if (scope is not null && longs.Count != 0)
+        {
+            var retired = await RetiredAsync(scope, cancellationToken);
+            if (retired.Count != 0) longs = longs.Where(e => !retired.Contains(e.Id)).ToList();
+        }
         IReadOnlyList<MemoryIndexEntry> entries = shorts.Count == 0 ? longs : [.. shorts.Values.Select(ToIndexEntry), .. longs];
 
         // A rollback must remain effective locally even when its external store was offline at the time.

@@ -89,6 +89,12 @@ Contoh laporan: `{"module":"Orders","summary":"Batasi pembatalan setelah persetu
 
 Hanya izinkan AI yang disetujui organisasi: konteks dapat diteruskan ke penyedia model. AIT tidak membaca riwayat chat atau sesi login. Berkas lokal tidak terenkripsi; jangan commit. Pada repo Git, AIT menambahkan pengecualian lokal dan menahan ekspor bila berkas konteks tidak diabaikan Git. **Nonaktifkan Hub** menghentikan akses dan pemantauan, serta melepas konfigurasi dan ekspor yang masih dikelola AIT. Periksa file yang sudah diedit sendiri. Laporan lokal tersimpan di `%LOCALAPPDATA%\AIThread\knowledge-hub`.
 
+### Aktivitas dan laporan Hub
+
+Atur persiapan konteks otomatis dan batas per proyek. Anggaran aplikasi desktop adalah perkiraan (empat karakter per token, 256–12.000 token). File dibatasi terpisah, 1.024–120.000 karakter. Di Dasbor Basic, **Dikonfigurasi** berarti pengaturan terpasang. Waktu permintaan konteks menunjukkan kapan aplikasi mengambil konteks, bukan sekadar memeriksa identitas.
+
+Cocokkan laporan, file, dan commit di ringkasan sesi dan lini masa. Bila setelah dua menit perubahan belum dilaporkan, AIT bisa mengingatkan sekali pada pemeriksaan berkala berikutnya. Perubahan file tidak membuktikan siapa yang mengeditnya. Periksa proyek dan bukti sebelum menyetujui laporan di kotak masuk lintas proyek.
+
 ## Penyiapan
 
 Semua langkah awal di satu halaman (`/Setup`), jadi tidak perlu berpindah antara Pengaturan, Node, Project, dan CLI. Status
@@ -158,7 +164,8 @@ Daftar codebase yang dikenal AIT. Satu project = satu folder root, yaitu folder 
 
 - **Registrasi otomatis**: prompt pertama dari sesi di dalam sebuah project mendaftarkan project-nya. Sesi di folder
   tanpa marker diabaikan (lihat [Penggunaan](04-penggunaan.md#sesi-di-luar-project)).
-- **Telusuri…**: membuka penelusur folder tanpa perlu menyalin path:
+- Cari berdasarkan nama, folder, kunci, atau stack. Klik nama untuk membuka detail atau **Integrasi** untuk meninjau repositori terkait.
+- **Tambah proyek**: membuka penelusur folder tanpa perlu menyalin path:
   - pintasan lokasi: drive, *Home*, `source\repos`, dan folder induk project yang baru dipakai;
   - daftar folder — klik untuk masuk, *↑ Naik* untuk kembali, atau ketik path lalu Enter. Folder project bertanda
     stack-nya (mis. <kbd>.NET</kbd>, <kbd>Java (Maven)</kbd>, <kbd>Node.js</kbd>) atau <kbd>git</kbd>;
@@ -168,7 +175,7 @@ Daftar codebase yang dikenal AIT. Satu project = satu folder root, yaitu folder 
     belum terdaftar* mencentang semua hasil baru;
   - centang satu atau beberapa project → **Daftarkan terpilih**.
   Folder terakhir yang dibuka diingat browser untuk kunjungan berikutnya.
-- **Daftarkan manual**: tempel path folder → *Daftarkan*. Folder dengan marker sendiri didaftarkan apa adanya; path di
+- **Masukkan lokasi folder**: tempel path folder → *Daftarkan*. Folder dengan marker sendiri didaftarkan apa adanya; path di
   dalam sebuah project mendaftarkan project itu; folder tanpa marker sama sekali tetap bisa didaftarkan (sesi di
   dalamnya lalu diorkestrasi dan punya memory). Drive, folder Home, dan folder sistem ditolak. Path file juga diterima
   (foldernya yang dipakai).
@@ -181,8 +188,7 @@ Daftar codebase yang dikenal AIT. Satu project = satu folder root, yaitu folder 
   saja, kunci lain di file tetap. Catatan *URL lain* berarti file mengarah ke alamat proxy lain (mis. port lama) —
   nyalakan ulang untuk memperbarui. Buka sesi Claude Code baru setelah mengubahnya.
 - **Hapus**: riwayat thread tetap ada (tanpa project). Memory yang hanya ada di mesin ini ikut terhapus. Memory di
-  store bersama (database eksternal) tetap disimpan untuk developer lain, kecuali Anda mengiyakan konfirmasi kedua
-  *hapus juga untuk SEMUA developer*. Bila clone lain dari repository yang sama masih terdaftar, memory-nya pindah ke
+  penyimpanan bersama tetap ada kecuali Anda mencentang opsi penghapusan untuk seluruh tim lalu memilih **Hapus untuk semua**. **Batal** pada dialog mana pun membatalkan seluruh penghapusan. Bila clone lain dari repository yang sama masih terdaftar, memory-nya pindah ke
   clone itu.
 
 **Detail project**: kartu **Izin AIT** (izin *selalu* yang diberikan di mesin ini: jenis, target, pemberi, terakhir
@@ -367,6 +373,22 @@ hasil terakhir, dan tautan ke thread asalnya.
   ditampilkan per nomor baris; username baru menjadi akun uji project).
 - **Jalankan** (aktif bila semua peran punya akun) meminta konfirmasi efek samping, lalu membuka halaman thread asalnya
   tempat kemajuannya tampil. **Hapus** menghapus skenario untuk semua developer project.
+
+### Integrasi proyek
+
+Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk di folder kerja lokal, termasuk perubahan yang belum di-commit. Buka **Integrasi proyek** di Dasbor Basic atau menu Proyek untuk meninjau ulang. Proyek lama diperiksa saat dibuka di sini. AIT mencocokkan konfigurasi layanan, pemanggilan HTTP, referensi proyek dan paket, OpenAPI, gRPC, topik pesan, Compose, submodule dan konfigurasi CI. Ini saran berbasis pola, bukan bukti koneksi langsung atau status server. Tidak perlu model AI untuk pencarian ini.
+
+- Tinjau sumber, kontrak dan kandidat. **Cari sekali** hanya memeriksa penanda repo di folder induk. **Izinkan dan cari** mengingat folder kerja untuk pencarian berikutnya pada mesin ini. Cabut izin lewat daftar lokasi. Pencarian dibatasi 3 tingkat, 512 folder dan 12.000 entri per lokasi. AIT tidak otomatis menghubungkan hasil, sekalipun hanya ada satu kandidat.
+- Pilih proyek terdaftar atau akar repo lokal dan konfirmasi sebelum AIT mendaftarkan serta memeriksa target. URL Git boleh disimpan tanpa mengunduh. Klon hanya untuk HTTPS publik dengan konfirmasi dan folder tujuan baru. Untuk repo privat gunakan Git perusahaan dan VPN bila perlu. **Tanpa akses**, **Layanan eksternal**, **Abaikan** dan **Ingatkan nanti** (8 jam) tidak mengunduh kode. Saat offline, gunakan checkout lokal atau tinjau kontrak tanpa menyimpulkan implementasinya.
+- AIT menelusuri tautan yang dikonfirmasi sampai tiga tingkat. Progres disimpan per proyek; siklus tidak dipindai berulang. Di bagian analisis kode, **Pilih proyek terhubung** memudahkan pemilihan sebelum menjalankan analisis.
+- **Izin konteks** berlaku satu arah, hanya untuk tautan langsung. Planner dan permintaan MCP langsung dapat menerima cuplikan long memory tujuan sesuai anggaran, tidak termasuk ekspor file. Memutus tautan mencabut izin untuk permintaan berikutnya, bukan menarik kembali data yang sudah diterima.
+- **Bagikan metadata** memerlukan penyimpanan long memory eksternal dan kunci nonlokal. Tim yang memakai penyimpanan sama mendapat saran berupa kunci, nama, remote bersih, kontrak, modul dan status verifikasi, bukan lokasi folder, kredensial atau izin. Sinkronisasi mengikuti replika memory. Memutus tautan lokal tidak menghapus pemetaan tim kecuali dipilih secara terpisah.
+
+### Analisis lintas repositori
+
+Di detail proyek, pilih juga repo yang memanggil atau menyediakan API terkait. Misalnya, pilih proyek kasir dan layanan pesanan. Jalankan analisis, lalu cari endpoint pesanan. Ikuti rujukan file dan baris untuk melihat alur dari pemanggil sampai layanan dan tabel. Untuk menilai dampak perubahan, lihat juga pemanggil yang bergantung pada bagian tersebut.
+
+Analisis ini membaca file lokal, termasuk perubahan yang belum di-commit. Hasil bergantung pada rute dan panggilan yang dikenali, bukan rekaman trafik. **Tidak ada pemanggil yang ditemukan** berarti perlu pemeriksaan, bukan izin menghapus fitur. Klien eksternal, panggilan dinamis, dan cakupan parsial bisa menyembunyikan pemanggil.
 
 ### Struktur kode
 

@@ -625,11 +625,15 @@ thread done (each developer) ──► waiting to be summarized (local)
 
 ### Baseline from a Git repository
 
-AIT shows a popup if a Git project has no scan, or its local branch or `HEAD` commit has changed since the last checkpoint. Select **Scan now** for one project, or check the projects you want (or **Select all**) and choose **Scan selected**. AIT scans the selection one at a time; blocked projects or scans already running cannot be selected. In a CLI connected to the project through AIT, reply `scan repo`. Ordinary prompts continue; AIT offers the scan at most once every eight hours per project on this machine, including after a restart. The scan requires an explicit request.
+AIT shows a popup if a Git project has no scan, or its local branch or `HEAD` commit has changed since the last checkpoint. Select **Quick scan** for one project, or check the projects you want (or **Select all**) and choose **Scan selected**. AIT scans the selection one at a time; blocked projects or scans already running cannot be selected. In a CLI connected to the project through AIT, reply `scan repo`. Ordinary prompts continue; AIT offers the scan at most once every eight hours per project on this machine, including after a restart. The scan requires an explicit request.
 
 AIT reads excerpts from up to 60 eligible files in the **local commit**, not uncommitted working changes. It sends excerpts to the configured model under AIT's secret-masking policy. Findings with file and line references are saved as a **Repository baseline** in long memory and as separate per-module, per-branch pages in the working business wiki. Manually edited pages are not overwritten. The scan does not run tests or prove deployment; scan pages are not shown as environment wiki pages.
 
 The checkpoint advances only after long memory and wiki writes finish. If the checkout or necessary Git objects are missing locally, AIT does not clone or fetch them: connect to your company VPN if needed, clone or sync the repository yourself, then select **Recheck** or retry the CLI command.
+
+To go beyond 60 files, open **Memory → Scan repositories** and choose a deep scan. AIT splits eligible file contents into excerpts after masking secrets. This can use more tokens. Ignored, protected, binary and oversized files (over 256,000 bytes) are excluded, as are Git LFS pointers.
+
+If interrupted, run the deep scan again for the same project. AIT resumes from completed groups of files; the unfinished group may run again. On subsequent commits, AIT compares files against prior results to reuse evidence that still applies. File progress is not a measure of business feature completion.
 
 ### Editing by hand
 
@@ -661,6 +665,14 @@ line diff, the pages on one side only, and the changes (threads/commits) on one 
 prod yet*.
 
 ## Managing from the Memory menu
+
+### Assessing and restoring knowledge
+
+Select a project in Memory. Compare pairs within the same module and area. Similar wording can indicate duplication; conflicting values or negation can indicate contradictions. Two approval thresholds might reflect a policy change or apply to different branches. Check the evidence before confirming or retiring a version on this machine. AIT does not automatically merge or delete these entries.
+
+Review entries after 180 days without an update or confirmation. The 0–100 score weighs file changes, test results, rollback, age and human confirmation. It measures evidence, not the probability of correctness. Enter a question to see why results were selected, including matching terms or labels. Search rank is separate from evidence strength.
+
+History retains previous content when long memory changes. Compare before restoring: a restore is another edit, not a rollback of code, commits or wiki pages. If the content changed, reload and compare again. History does not back up deleted entries or reconstruct versions from before this feature was enabled.
 
 - **Add memory**: write knowledge you want the planner to always remember, e.g. a change made outside AIT or a team
   decision. The default kind is `Change`; an empty description shows an example of its format. Fill in the module

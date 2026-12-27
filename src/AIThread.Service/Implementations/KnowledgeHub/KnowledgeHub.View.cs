@@ -18,6 +18,7 @@ public sealed partial class KnowledgeHub
             [.. s.Changes.Where(c => !s.Reports.Any(r => r.Status == "Pending" && r.ChangeId == c.Id)).Reverse()],
             [.. s.Reports.AsEnumerable().Reverse()], s.LastActivityAt, s.LastActivity, options.Codex,
             Linked(s.CursorLinked, DesktopPart.CursorMcp), Linked(s.ClaudeLinked, DesktopPart.ClaudeMcp), Linked(s.CodexLinked, DesktopPart.CodexMcp),
-            s.Enabled && options.Files && s.BridgeWarning is null && (justConfigured || HubFiles.Ready(p.RootPath, s.Exports)));
+            s.Enabled && options.Files && s.BridgeWarning is null && (justConfigured || HubFiles.Ready(p.RootPath, s.Exports)),
+            options.DesktopBudgetTokens, options.FileBudgetChars, options.AutoRefresh, s.LastPreparedAt);
     }
 }

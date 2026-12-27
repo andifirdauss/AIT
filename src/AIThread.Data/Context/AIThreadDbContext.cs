@@ -18,6 +18,20 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
     public DbSet<ThreadFileSnapshot> ThreadFileSnapshots => Set<ThreadFileSnapshot>();
     public DbSet<ThreadAttachment> ThreadAttachments => Set<ThreadAttachment>();
     public DbSet<LongMemory> LongMemories => Set<LongMemory>();
+    public DbSet<LongMemoryHistory> LongMemoryHistories => Set<LongMemoryHistory>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        MemoryHistoryCapture.Capture(this);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await MemoryHistoryCapture.CaptureAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
     public DbSet<TelegramChat> TelegramChats => Set<TelegramChat>();
     public DbSet<ApprovalGrant> ApprovalGrants => Set<ApprovalGrant>();
@@ -33,6 +47,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
     public DbSet<ProjectModule> ProjectModules => Set<ProjectModule>();
     public DbSet<CodeMapEntry> CodeMapEntries => Set<CodeMapEntry>();
     public DbSet<ModuleMergeLog> ModuleMergeLogs => Set<ModuleMergeLog>();
+    public DbSet<RepositoryIntegration> RepositoryIntegrations => Set<RepositoryIntegration>();
     public DbSet<CodeFunctionScan> CodeFunctionScans => Set<CodeFunctionScan>();
     public DbSet<CodeFunctionCall> CodeFunctionCalls => Set<CodeFunctionCall>();
     public DbSet<UnitTestCase> UnitTestCases => Set<UnitTestCase>();
@@ -186,6 +201,8 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.HasIndex(x => new { x.ProjectId, x.Type });
             e.HasIndex(x => new { x.ProjectKey, x.Type });
         });
+
+        MemoryHistoryCapture.Configure(modelBuilder);
 
         modelBuilder.Entity<ActivityLog>(e =>
         {

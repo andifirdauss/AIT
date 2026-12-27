@@ -12,6 +12,9 @@ public sealed partial class KnowledgeHub
         WithProjectAsync(projectId, false, async session =>
         {
             var (p, state, _) = session;
+            if (options.DesktopBudgetTokens is < 256 or > 12000 || options.FileBudgetChars is < 1024 or > 120000)
+                throw new AppValidationException(Lang.T("Batas konteks: 256–12000 token desktop dan 1024–120000 karakter file.",
+                    "Context limits: 256–12000 desktop tokens and 1024–120000 file characters."));
             DesktopStore.CheckPath(p.RootPath);
             if (!Directory.Exists(p.RootPath) || string.IsNullOrWhiteSpace(p.ProjectKey) || SecretPaths.IsProtected(p.RootPath, null, null)
                 || Path.GetPathRoot(p.RootPath) == p.RootPath || Path.TrimEndingDirectorySeparator(p.RootPath).Equals(
@@ -27,6 +30,8 @@ public sealed partial class KnowledgeHub
                 desktopPaths, codexWarning is null ? options.Codex : null);
             state.Enabled = true;
             state.Options = options;
+            _prepared.TryRemove(projectId, out _);
+            state.LastPreparedAt = null;
             state.Port = port;
             state.Root = p.RootPath;
             state.Key = p.ProjectKey;

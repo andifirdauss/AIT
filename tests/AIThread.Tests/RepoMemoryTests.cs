@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AIThread.Tests;
 
-public sealed class RepoMemoryTests
+public sealed partial class RepoMemoryTests
 {
     private static readonly CancellationToken Ct = CancellationToken.None;
 

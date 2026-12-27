@@ -68,12 +68,12 @@
     if (!scenario) return;
     try {
       if (run) {
-        if (!confirm((isEn ? `Run scenario "${scenario.title}" (${scenario.steps.length} steps)?\n\n${sideEffects}` : `Jalankan skenario "${scenario.title}" (${scenario.steps.length} langkah)?\n\n${sideEffects}`))) return;
+        if (!await window.AIThread.ui.confirmAction((isEn ? `Run scenario "${scenario.title}" (${scenario.steps.length} steps)?\n\n${sideEffects}` : `Jalankan skenario "${scenario.title}" (${scenario.steps.length} langkah)?\n\n${sideEffects}`), t('Jalankan', 'Run'))) return;
         run.disabled = true;
         const threadId = await api.post(`${base}/${scenario.id}/run`, { acknowledge: true });
         toast(t('Skenario dijalankan; kemajuannya tampil di halaman thread.', 'Scenario started; its progress shows on the thread page.'), 'info');
         window.location.href = `/Thread/Detail/${threadId}`;
-      } else if (confirm((isEn ? `Delete scenario "${scenario.title}"? It disappears for every developer of the project.` : `Hapus skenario "${scenario.title}"? Skenario hilang untuk semua developer project.`))) {
+      } else if (await window.AIThread.ui.confirmAction((isEn ? `Delete scenario "${scenario.title}"? It disappears for every developer of the project.` : `Hapus skenario "${scenario.title}"? Skenario hilang untuk semua developer project.`), t('Hapus', 'Delete'), true)) {
         await api.del(`${base}/${scenario.id}`);
         toast(t('Skenario dihapus.', 'Scenario deleted.'));
         await load();

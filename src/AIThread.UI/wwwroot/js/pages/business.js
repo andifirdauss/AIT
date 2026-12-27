@@ -14,6 +14,7 @@
   let current = null;        // BusinessPageDto on display
   let editing = null;        // { id, version } of the page in the editor; id null = new page
   let editorDirty = false;
+  let activeProject;
   let selectedRevision = null;
 
   const editKinds = { Ai: 'AI', Manual: 'manual', Restore: t('dipulihkan', 'restored'), RepoScan: t('scan repo', 'repository scan') };
@@ -44,6 +45,7 @@
         : t('<option value="">Belum ada project</option>', '<option value="">No project yet</option>');
       const wanted = [window.initialProjectId, storedProject()].find(id => id && projects.some(p => p.id === id));
       if (wanted) select.value = wanted;
+      activeProject = select.value;
       await loadOverview();
     } catch (error) {
       el('bizInfo').innerHTML = `<span class="text-danger">${escapeHtml(error.message)}</span>`;
@@ -106,16 +108,27 @@
         </button>`).join('')).join('');
   }
 
-  el('bizPages').addEventListener('click', event => {
+  el('bizPages').addEventListener('click', async event => {
     const item = event.target.closest('[data-page]');
-    if (item && confirmLeaveEditor()) openPage(item.dataset.page);
+    if (item && await confirmLeaveEditor()) openPage(item.dataset.page);
   });
 
   el('bizFilter').addEventListener('input', debounce(() => overview && renderPages(), 200));
 
-  el('bizProject').addEventListener('change', () => {
-    if (!confirmLeaveEditor()) return;
-    rememberProject(projectId());
+  el('bizProject').addEventListener('change', async event => {
+    if (editing && editorDirty) {
+      event.stopImmediatePropagation();
+      const select = event.target;
+      const requested = select.value;
+      select.value = activeProject;
+      if (!await confirmLeaveEditor()) return;
+      closeEditor();
+      select.value = requested;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    activeProject = projectId();
+    rememberProject(activeProject);
     showEmpty();
     loadOverview();
   });
@@ -172,7 +185,7 @@
 
   el('btnBizDelete').addEventListener('click', async () => {
     const p = current.page;
-    if (!confirm((isEn ? `Delete page "${p.module} — ${p.title}" with its history? The page disappears for every developer using the same business memory store.` : `Hapus halaman "${p.module} — ${p.title}" beserta riwayatnya? Halaman ini hilang untuk semua developer yang memakai store business memory yang sama.`))) return;
+    if (!await window.AIThread.ui.confirmAction((isEn ? `Delete page "${p.module} — ${p.title}" with its history? The page disappears for every developer using the same business memory store.` : `Hapus halaman "${p.module} — ${p.title}" beserta riwayatnya? Halaman ini hilang untuk semua developer yang memakai store business memory yang sama.`), t('Hapus', 'Delete'), true)) return;
     try {
       await api.del(`/api/business/pages/${p.id}`);
       toast(t('Halaman dihapus.', 'Page deleted.'));
@@ -209,8 +222,8 @@
     el('bizView').classList.remove('d-none');
   }
 
-  function confirmLeaveEditor() {
-    return !editing || !editorDirty || confirm(t('Perubahan di editor belum disimpan. Tinggalkan?', 'The editor has unsaved changes. Leave?'));
+  async function confirmLeaveEditor() {
+    return !editing || !editorDirty || await window.AIThread.ui.confirmAction(t('Perubahan di editor belum disimpan. Tinggalkan?', 'The editor has unsaved changes. Leave?'), t('Tinggalkan', 'Leave'), true);
   }
 
   function newPageTemplate() {
@@ -224,12 +237,12 @@
   }
 
   el('bizEditor').addEventListener('input', () => { editorDirty = true; });
-  el('btnBizNew').addEventListener('click', () => {
+  el('btnBizNew').addEventListener('click', async () => {
     if (!projectId()) return toast(t('Pilih project dulu.', 'Choose a project first.'), 'warning');
-    if (confirmLeaveEditor()) openEditor(null);
+    if (await confirmLeaveEditor()) openEditor(null);
   });
   el('btnBizEdit').addEventListener('click', () => openEditor(current));
-  el('btnBizCancel').addEventListener('click', () => { if (confirmLeaveEditor()) closeEditor(); });
+  el('btnBizCancel').addEventListener('click', async () => { if (await confirmLeaveEditor()) closeEditor(); });
 
   el('bizEditor').addEventListener('submit', async event => {
     event.preventDefault();
@@ -378,7 +391,7 @@
   });
 
   el('btnBizRestore').addEventListener('click', async () => {
-    if (selectedRevision === null || !confirm((isEn ? `Restore the page to version ${selectedRevision}? The current version stays in the history.` : `Pulihkan halaman ke versi ${selectedRevision}? Versi sekarang tetap ada di riwayat.`))) return;
+    if (selectedRevision === null || !await window.AIThread.ui.confirmAction((isEn ? `Restore the page to version ${selectedRevision}? The current version stays in the history.` : `Pulihkan halaman ke versi ${selectedRevision}? Versi sekarang tetap ada di riwayat.`), t('Pulihkan', 'Restore'))) return;
     try {
       current = await api.post(`/api/business/pages/${current.page.id}/revisions/${selectedRevision}/restore`);
       historyModal.hide();

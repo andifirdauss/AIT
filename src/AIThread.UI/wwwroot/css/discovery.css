@@ -1,0 +1,80 @@
+#discoveryModal {
+  overflow-wrap: anywhere;
+}
+
+#discoveryModal summary {
+  padding-block: .5rem;
+  cursor: pointer;
+}
+
+#discoveryModal summary:hover,
+#discoveryModal summary:focus-visible {
+  color: var(--bs-link-color);
+}
+
+.discovery-search {
+  padding-inline: .75rem;
+  background: var(--bs-tertiary-bg);
+  border-radius: var(--bs-border-radius);
+}
+
+.discovery-search[open] { padding-bottom: .75rem; }
+
+[data-discovery-row] {
+  border-top: 1px solid var(--bs-border-color);
+  padding-block: .25rem;
+}
+
+#discoveryModal [data-discovery-row] > summary {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+[data-discovery-row] > summary::before {
+  content: '';
+  flex: none;
+  width: .5rem;
+  height: .5rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+[data-discovery-row][open] > summary::before { transform: rotate(45deg); }
+[data-discovery-row] > summary::-webkit-details-marker { display: none; }
+.discovery-edge { flex: 1; min-width: 0; }
+.discovery-edge > span { display: block; }
+.discovery-editor { padding: 0 0 .75rem 1rem; }
+.discovery-editor label { display: block; }
+.discovery-editor input[type=checkbox] { margin-inline-end: .5rem; }
+.discovery-editor details { margin-top: .5rem; }
+
+.discovery-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.discovery-controls > :is(input, select, .mono) {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.discovery-picker {
+  margin-top: .5rem;
+  max-height: 14rem;
+  overflow: auto;
+}
+
+#discoveryStatus { max-height: 20vh; overflow: auto; }
+
+@media (max-width: 575.98px) {
+  #discoveryModal [data-discovery-row] > summary { flex-wrap: wrap; }
+  .discovery-edge { flex-basis: calc(100% - 1rem); }
+  [data-discovery-row] > summary > .badge { margin-inline-start: 1rem; }
+  .discovery-editor { padding-inline-start: 0; }
+  .discovery-controls > :is(input, select, .mono) { flex-basis: 100%; }
+  #discoveryModal .btn { min-height: 2.5rem; }
+}

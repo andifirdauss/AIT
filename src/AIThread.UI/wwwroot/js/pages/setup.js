@@ -390,7 +390,7 @@
     const enabled = input.checked;
 
     // Same rule as the CLI menu: a CLI with project files redirects every session, so it is confirmed.
-    if (enabled && cli.projectFile && !confirm((isEn ? `Every ${cli.name} session on this computer will go through AIT. Continue?` : `Semua sesi ${cli.name} di komputer ini akan melewati AIT. Lanjutkan?`))) {
+    if (enabled && cli.projectFile && !await window.AIThread.ui.confirmAction((isEn ? `Every ${cli.name} session on this computer will go through AIT. Continue?` : `Semua sesi ${cli.name} di komputer ini akan melewati AIT. Lanjutkan?`), t('Aktifkan', 'Enable'))) {
       input.checked = false;
       return;
     }

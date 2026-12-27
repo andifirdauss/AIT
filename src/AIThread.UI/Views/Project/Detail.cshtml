@@ -10,7 +10,10 @@
         <p class="page-subtitle mono mb-1" id="projectPath"></p>
         <div id="projectStacks"></div>
     </div>
-    <a class="btn btn-outline-secondary btn-sm" href="/Memory?projectId=@projectId">@Lang.T("Lihat memory project", "View project memory")</a>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-primary btn-sm" data-discovery-open="@projectId">@Lang.T("Integrasi proyek", "Project integrations")</button>
+        <a class="btn btn-outline-secondary btn-sm" href="/Memory?projectId=@projectId">@Lang.T("Lihat memory project", "View project memory")</a>
+    </div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -293,6 +296,8 @@
         </table>
     </div>
 </div>
+
+<partial name="_RepoIntelligence" />
 
 <div class="card win mt-3" id="structureWindow" data-win-id="project-structure" data-win-persist>
     <div class="card-header win-bar flex-wrap">
@@ -614,6 +619,7 @@
     <script src="~/js/pages/project-testaccounts.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-databases.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-scenarios.js" asp-append-version="true"></script>
+    <script src="~/js/pages/project-intelligence.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-structure.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-git.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-team.js" asp-append-version="true"></script>

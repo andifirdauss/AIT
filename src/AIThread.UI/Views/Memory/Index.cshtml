@@ -8,6 +8,7 @@
         <h1>@Lang.T("Memori", "Memory")</h1>
         <p class="page-subtitle">@Html.Raw(Lang.T("Pengetahuan yang disarikan dari thread. Planner menyaring lewat <strong>label</strong> (Modul · Layer · Jenis), memilih dengan <strong>keyword</strong>, lalu membaca deskripsi yang relevan saja. Memory project dibagi antar developer lewat <a href=\"/Project\">project key</a>.", "Knowledge distilled from threads. The planner narrows it by <strong>label</strong> (Module · Layer · Kind), picks by <strong>keyword</strong>, then reads only the relevant descriptions. Project memory is shared between developers through the <a href=\"/Project\">project key</a>."))</p>
     </div>
+    <button type="button" class="btn btn-outline-primary flex-shrink-0" data-repo-memory-open>@Lang.T("Pindai repositori", "Scan repositories")</button>
 </div>
 
 @* Hidden: the sidebar submenu picks the tab (site.js initNavGroups); the buttons stay for the page scripts. *@
@@ -34,6 +35,23 @@
 
 <div class="tab-content">
 <div class="tab-pane active" id="tab-memory-list" role="tabpanel" aria-labelledby="memory-list-tab" tabindex="0">
+<partial name="_MemoryHistory" />
+<details class="card mb-3 review-section" id="smartMemory">
+    <summary class="card-header fw-semibold">@Lang.T("Smart Memory · Tinjau long memory project", "Smart Memory · Review project long memory")</summary>
+    <div class="card-body">
+        <form id="smartForm" class="row g-2 align-items-end mb-3">
+            <div class="col-md-4"><label class="form-label" for="smartProject">Project</label><select id="smartProject" class="form-select" required></select></div>
+            <div class="col-md"><label class="form-label" for="smartText">@Lang.T("Prompt untuk simulasi planner (opsional)", "Prompt for planner preview (optional)")</label><input type="search" class="form-control" maxlength="500" id="smartText" /></div>
+            <div class="col-md-auto"><button type="submit" class="btn btn-primary">@Lang.T("Analisis", "Analyze")</button></div>
+        </form>
+        <p class="small text-secondary">@Lang.T("AIT membandingkan istilah, angka, dan negasi dalam satu modul dan area. Tinjau kedua pernyataan sebelum mengonfirmasi atau mengecualikan salah satunya. Keputusan hanya berlaku di mesin ini untuk versi tersebut. Memory tim tidak dihapus.", "AIT compares terms, numbers and negation within a module and area. Review both statements before confirming or excluding either. Decisions apply only on this machine to this version. Team memory is not deleted.")</p>
+        <details class="small mb-3">
+            <summary>@Lang.T("Cara membaca skor keyakinan", "How to read confidence scores")</summary>
+            @Lang.T("Skor awal 20. Bukti dari thread sumber di mesin ini: file berubah +20, unit test lulus +30 atau gagal −20. Konfirmasi +30, kedaluwarsa −15. Rollback atau pengecualian membuat skor 0. Skor bukan jaminan kebenaran dan tidak mengubah urutan pencarian.", "Start at 20. Evidence from the local source thread: changed files +20, passing unit tests +30 or failing tests −20. Confirmation +30, expiry −15. Rollback or exclusion sets the score to 0. The score does not guarantee correctness or change search order.")
+        </details>
+        <div id="smartResult" class="text-break" aria-live="polite"></div>
+    </div>
+</details>
 <div class="d-flex justify-content-end gap-2 mb-3">
     <button type="button" class="btn btn-outline-secondary btn-sm" id="btnExport" title="@Lang.T("Unduh memory sesuai filter di bawah sebagai file JSON", "Download the memory matching the filters below as a JSON file")">Export</button>
     <button type="button" class="btn btn-outline-secondary btn-sm" id="btnImport" title="@Lang.T("Masukkan memory dari file export AIT", "Bring in memory from an AIT export file")">Import</button>
@@ -492,6 +510,7 @@
 @section Scripts {
     <script>window.initialProjectId = '@(projectId?.ToString() ?? "")';</script>
     <script src="~/js/pages/memory.js" asp-append-version="true"></script>
+    <script src="~/js/pages/memory-history.js" asp-append-version="true"></script>
     <script src="~/js/pages/business.js" asp-append-version="true"></script>
     <script src="~/js/pages/business-env.js" asp-append-version="true"></script>
     <script src="~/js/pages/business-rules.js" asp-append-version="true"></script>

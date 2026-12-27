@@ -13,6 +13,8 @@ namespace AIThread.Data.Memory;
 // A different AIT database, account, or target must never see (or replay) another store's offline data.
 public sealed class MemoryReplicaPaths(string root)
 {
+    public string DiscoveryDirectory => Path.Combine(root, "repository-discovery");
+
     internal static MemoryReplicaPaths ForMainDatabase(string connectionString)
     {
         var main = new SqlConnectionStringBuilder(connectionString) { Password = string.Empty };

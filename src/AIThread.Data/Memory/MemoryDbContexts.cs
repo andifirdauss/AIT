@@ -9,6 +9,7 @@ namespace AIThread.Data.Memory;
 public interface ILongMemoryDb : IAsyncDisposable
 {
     DbSet<LongMemory> LongMemories { get; }
+    DbSet<LongMemoryHistory> LongMemoryHistories { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
@@ -18,6 +19,19 @@ public interface ILongMemoryDb : IAsyncDisposable
 public sealed class LongMemoryDbContext(DbContextOptions<LongMemoryDbContext> options) : DbContext(options), ILongMemoryDb
 {
     public DbSet<LongMemory> LongMemories => Set<LongMemory>();
+    public DbSet<LongMemoryHistory> LongMemoryHistories => Set<LongMemoryHistory>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        MemoryHistoryCapture.Capture(this);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await MemoryHistoryCapture.CaptureAsync(this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         configurationBuilder.Properties<DateTime>().HaveConversion<MemoryUtcDateTimeConverter>();
@@ -39,6 +53,7 @@ public sealed class LongMemoryDbContext(DbContextOptions<LongMemoryDbContext> op
             e.HasIndex(x => new { x.ProjectId, x.Type });
             e.HasIndex(x => new { x.ProjectKey, x.Type });
         });
+        MemoryHistoryCapture.Configure(modelBuilder);
     }
 }
 
@@ -98,13 +113,13 @@ public sealed class ShortMemoryRow
     public int? RelabelAttempts { get; set; }
 }
 
-// What the module registry, the code map and the merge log need, whether they live in the main database or in the
-// external long memory database (they follow long memory, so a shared store shares them too).
+// Module and repository registries, code map and merge log follow long memory, including its offline replica.
 public interface IMemoryCatalogDb : IAsyncDisposable
 {
     DbSet<ProjectModule> ProjectModules { get; }
     DbSet<CodeMapEntry> CodeMapEntries { get; }
     DbSet<ModuleMergeLog> ModuleMergeLogs { get; }
+    DbSet<RepositoryIntegration> RepositoryIntegrations { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
@@ -140,6 +155,16 @@ public static class MemoryCatalogModel
             e.HasIndex(x => new { x.ProjectKey, x.Module });
         });
 
+        modelBuilder.Entity<RepositoryIntegration>(e =>
+        {
+            e.ToTable("RepositoryIntegrations");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.SourceKey).HasMaxLength(MemorySchema.ProjectKeyLength).IsRequired();
+            e.Property(x => x.TargetKey).HasMaxLength(MemorySchema.ProjectKeyLength).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(RepositoryRegistry.MaxNameLength).IsRequired();
+            e.HasIndex(x => new { x.SourceKey, x.Name }).IsUnique();
+        });
+
         modelBuilder.Entity<ModuleMergeLog>(e =>
         {
             e.ToTable("ModuleMergeLogs");
@@ -155,12 +180,13 @@ public static class MemoryCatalogModel
     }
 }
 
-// The module registry, code map and merge log in an external database, next to LongMemories.
+// The shared catalog in an external database, next to LongMemories.
 public sealed class MemoryCatalogDbContext(DbContextOptions<MemoryCatalogDbContext> options) : DbContext(options), IMemoryCatalogDb
 {
     public DbSet<ProjectModule> ProjectModules => Set<ProjectModule>();
     public DbSet<CodeMapEntry> CodeMapEntries => Set<CodeMapEntry>();
     public DbSet<ModuleMergeLog> ModuleMergeLogs => Set<ModuleMergeLog>();
+    public DbSet<RepositoryIntegration> RepositoryIntegrations => Set<RepositoryIntegration>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
         configurationBuilder.Properties<DateTime>().HaveConversion<MemoryUtcDateTimeConverter>();

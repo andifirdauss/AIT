@@ -975,6 +975,44 @@ namespace AIThread.Data.Migrations
                     b.ToTable("LongMemories", (string)null);
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.LongMemoryHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("MemoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProjectKey")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("SnapshotHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectKey");
+
+                    b.HasIndex("MemoryId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("LongMemoryHistories", (string)null);
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.ModuleMergeLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1279,6 +1317,55 @@ namespace AIThread.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ProjectModules", (string)null);
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.RepositoryIntegration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContractsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ModulesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Remote")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("TargetKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Verification")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceKey", "Name")
+                        .IsUnique();
+
+                    b.ToTable("RepositoryIntegrations", (string)null);
                 });
 
             modelBuilder.Entity("AIThread.Common.Entities.SessionPack", b =>
@@ -2654,6 +2741,15 @@ namespace AIThread.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.LongMemoryHistory", b =>
+                {
+                    b.HasOne("AIThread.Common.Entities.LongMemory", null)
+                        .WithMany()
+                        .HasForeignKey("MemoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AIThread.Common.Entities.NodeSkill", b =>

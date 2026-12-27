@@ -60,10 +60,21 @@ public record MemoryIndexEntry(
     string? GitNote = null)
 {
     public bool Labeled => Module is not null && Kind is not null;
+    public MemorySelection? Selection { get; init; }
 
     // Main module first, then the extra ones.
     public IReadOnlyList<string> Modules => MemoryLabels.AllModules(Module, ExtraModules);
 }
+
+public record MemoryHistoryContent(string Label, string Description, string? Module, string? ExtraModules, string? Layers,
+    MemoryKind? Kind, string? Area, string? Keywords, int? LabelVersion, string? LegacyLabel, string? ReviewReason);
+
+public record MemoryHistoryDto(Guid Id, int Version, DateTime CreatedAt, MemoryHistoryContent Content, bool CanRestore);
+
+public record MemoryHistoryPage(Guid MemoryId, string CurrentHash, MemoryHistoryContent Current,
+    IReadOnlyList<MemoryHistoryDto> Versions, int? NextBefore);
+
+public record MemoryHistoryRestoreRequest(Guid? ProjectId, bool Knowledge, string ExpectedHash);
 
 public record MemoryQuery(
     MemoryLevel? Level,
@@ -83,7 +94,12 @@ public record MemoryQuery(
     bool IncludeTestAccounts = true,
     // With ProjectId: project memory from a change that has not reached this environment (ChangePresence) is left out;
     // memory without a source thread stays.
-    string? Environment = null);
+    string? Environment = null)
+{
+    // Project-scoped knowledge consumers only. The management list still includes excluded entries.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ActiveOnly { get; init; }
+}
 
 // Every memory is written with its full label. Module (the main one) and ExtraModules (other modules the same fact
 // concerns, at most 3) are resolved against the project's module list (a new name becomes a module); keywords are
@@ -128,6 +144,15 @@ public record MemoryStatsDto(
     int SyncConflicts = 0);
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+public record MemoryEvidence(int ChangedFiles, string? UnitTests, bool RolledBack, DateTime? ConfirmedAt, DateTime? RetiredAt,
+    DateTime ReferenceDate, bool Expired, int Confidence);
+public record MemorySelection(double Score, double LabelBonus, IReadOnlyList<string> Matches, IReadOnlyList<string> Modules, bool Recent);
+public record MemoryCandidate(Guid First, Guid Second, string Reason, double Similarity, string? FirstValue, string? SecondValue);
+public record MemoryAssessment(MemoryItemDto Item, string Version, MemoryEvidence Evidence);
+public record SmartMemoryReport(IReadOnlyList<MemoryAssessment> Items, IReadOnlyList<MemoryCandidate> Candidates,
+    IReadOnlyList<MemoryIndexEntry> Selected, int Total, int ExpiryDays);
+public record SmartMemoryDecision(Guid ProjectId, string Version, string Action);
 
 // One line of the planner's memory map: how many labeled memories a module has, per layer and per kind.
 public record MemoryModuleSummary(

@@ -53,8 +53,10 @@ public sealed partial class KnowledgeHub
             state.LastActivity = approve
                 ? Lang.T($"Laporan {report.Module} disetujui dan disimpan.", $"{report.Module} report approved and saved.")
                 : Lang.T($"Laporan {report.Module} ditolak.", $"{report.Module} report rejected.");
+            _prepared.TryRemove(projectId, out _);
+            Activity(session, HubActivityKind.Report, "web", state.LastActivity);
             Save(session);
-            if (approve && state.Options.Files) await ExchangeAsync(session, ct);
+            if (state.Options.AutoRefresh) await PrepareAsync(session, ct);
             return View(session);
         }, ct);
 }

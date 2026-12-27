@@ -7,14 +7,25 @@ public sealed record HubReportDto(Guid Id, string Module, string Summary, string
     string? Tests, bool Business, string? Commit, Guid? ChangeId, string Source, DateTime CreatedAt,
     string Status, bool CodeVerified, bool Committed, bool TestVerified);
 
-public sealed record HubChangeDto(Guid Id, string[] Files, string? Commit, DateTime CreatedAt);
+public sealed record HubChangeDto(Guid Id, string[] Files, string? Commit, DateTime CreatedAt, bool Reminded = false);
 
 public sealed record HubProjectDto(Guid ProjectId, string ProjectName, bool Enabled, bool Cursor, bool Claude, bool Files,
     bool Notifications, string[] Warnings, HubChangeDto[] Changes, HubReportDto[] Reports, DateTime? LastActivityAt, string? LastActivity,
-    bool Codex, bool CursorLinked, bool ClaudeLinked, bool CodexLinked, bool FilesReady);
+    bool Codex, bool CursorLinked, bool ClaudeLinked, bool CodexLinked, bool FilesReady,
+    int DesktopBudgetTokens, int FileBudgetChars, bool AutoRefresh, DateTime? LastPreparedAt);
 
-public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true, bool Codex = false);
+public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true, bool Codex = false,
+    int DesktopBudgetTokens = 12000, int FileBudgetChars = 120000, bool AutoRefresh = true);
 public sealed record HubPreviewDto(string[] Files, string[] Settings, bool BackupAvailable, bool CanTest, string[] Warnings);
 public sealed record HubConnectionTestDto(bool Success, string[] Warnings);
 public sealed record HubDisableRequest(bool Confirmed = false);
 public sealed record HubNoticeDto(Guid ProjectId, string ProjectName, string Kind, string Text);
+
+public enum HubActivityKind { File, Commit, Report, Refresh, Reminder, Request }
+public sealed record HubActivityDto(Guid Id, Guid ProjectId, HubActivityKind Kind, string Source, string Text, DateTime At);
+public sealed record HubRequestDiagnosticDto(string Client, string Operation, long Count, DateTime FirstAt, DateTime LastAt, long TotalMilliseconds);
+public sealed record HubProjectSummaryDto(Guid ProjectId, int Changes, int UnreportedChanges, int Reports, int PendingReports, int Commits, DateTime? LastActivityAt, string? LastActivity, string[] Files, string[] CommitsList, HubReportDto[] RecentReports);
+public sealed record HubInboxItemDto(Guid ProjectId, string ProjectName, HubReportDto Report);
+public sealed record HubInboxDto(HubInboxItemDto[] Items, int PendingCount, DateTime GeneratedAt);
+public sealed record HubTimelineDto(Guid ProjectId, HubActivityDto[] Items, int Total);
+public sealed record HubDiagnosticsDto(Guid ProjectId, HubRequestDiagnosticDto[] Requests, DateTime GeneratedAt);

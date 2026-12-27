@@ -114,6 +114,11 @@ public sealed partial class PlannerAgent
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MaxMemoryModules)
             .ToList();
+        if (discovery != null)
+        {
+            var related = await discovery.ContextAsync(project.ProjectId, project.Key, request.Prompt, memoryService, cancellationToken);
+            if (related.Length > 0) builder.AppendLine(related).AppendLine();
+        }
         var moduleMemory = await memoryService.GetModuleMemoryAsync(project.ProjectId, memoryModules, MemoryChangesPerModule, cancellationToken);
         if (moduleMemory.Count > 0)
         {

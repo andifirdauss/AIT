@@ -25,9 +25,9 @@ public sealed partial class RepoMemoryService
             {
                 Project = secrets.Redact(project.Name), snapshot.Commit, KnownModules = known,
                 Language = Lang.IsEnglish ? "English" : "Indonesian",
-                Files = batch.Select((item, index) => new { File = index + 1, Path = secrets.Redact(item.File.Path), item.Text })
+                Files = batch.Select((item, index) => new { File = index + 1, Path = secrets.Redact(item.File.Path), item.FirstLine, item.LastLine, item.Text })
             });
-            var (model, _) = await ai.AskJsonAsync(AnalysisPrompt, input, 5_000, cancellationToken);
+            var (model, _) = await ai.AskJsonAsync(AnalysisPrompt + "\nUse absolute source line numbers between FirstLine and LastLine inclusive for each excerpt, not offsets within the excerpt.", input, 5_000, cancellationToken);
             const string modelName = "unknown";
             if (model is not JsonObject answer || answer["modules"] is not JsonArray entries) throw InvalidAnalysis();
             foreach (var entry in entries)
@@ -43,7 +43,7 @@ public sealed partial class RepoMemoryService
                     if (finding is not JsonObject fact || Text(fact["text"]) is not { } text
                         || fact["file"] is not JsonValue file || !file.TryGetValue<int>(out var number) || number < 1 || number > batch.Length
                         || fact["line"] is not JsonValue sourceLine || !sourceLine.TryGetValue<int>(out var line)
-                        || line < 1 || line > batch[number - 1].LastLine) throw InvalidAnalysis();
+                        || line < batch[number - 1].FirstLine || line > batch[number - 1].LastLine) throw InvalidAnalysis();
                     var source = batch[number - 1].File;
                     sources.Add(source);
                     content.Add($"- {secrets.Redact(text)} (`{secrets.Redact(source.Path).Replace('`', '\'')}:{line}`)");

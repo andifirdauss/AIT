@@ -23,6 +23,11 @@ public sealed partial class KnowledgeHub
                 state.Enabled = false;
                 state.Changes.Clear();
                 state.Reports.Clear();
+                state.Requests.Clear();
+                state.Activities.Clear();
+                state.LastPreparedAt = state.LastActivityAt = null;
+                state.LastActivity = null;
+                _prepared.TryRemove(projectId, out _);
                 state.Warnings = [Lang.T("Identitas proyek berubah. Aktifkan kembali Knowledge Hub.",
                     "Project identity changed. Enable Knowledge Hub again.")];
             }

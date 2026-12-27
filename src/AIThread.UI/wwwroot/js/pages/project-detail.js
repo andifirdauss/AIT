@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, stream, debounce, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, stream, debounce } = window.AIThread;
+  const { pager } = window.AIThread.ui;
   const projectId = window.projectId;
   const el = id => document.getElementById(id);
   const sessionPager = pager('sessionPager', rows => {
@@ -214,7 +215,7 @@
   el('btnModuleMerge').addEventListener('click', async () => {
     const from = el('moduleName').value;
     const into = el('moduleMergeInto').value;
-    if (!into || !confirm((isEn ? `Merge module ${from} into ${into}? Memory, code map and wiki pages move along.` : `Gabungkan modul ${from} ke ${into}? Memory, peta kode, dan halaman wiki ikut pindah.`))) return;
+    if (!into || !await window.AIThread.ui.confirmAction((isEn ? `Merge module ${from} into ${into}? Memory, code map and wiki pages move along.` : `Gabungkan modul ${from} ke ${into}? Memory, peta kode, dan halaman wiki ikut pindah.`), t('Gabungkan', 'Merge'))) return;
     try {
       await api.post('/api/memory/modules/merge', { projectId, from, into });
       moduleModal.hide();
@@ -276,7 +277,7 @@
 
   el('mergeRows').addEventListener('click', async event => {
     const target = event.target.closest('button[data-undo]');
-    if (!target || !confirm(t('Batalkan gabung modul ini? Memory, peta kode, dan halaman wiki kembali ke modul asal.', 'Undo this module merge? Memory, code map and wiki pages go back to the original module.'))) return;
+    if (!target || !await window.AIThread.ui.confirmAction(t('Batalkan gabung modul ini? Memory, peta kode, dan halaman wiki kembali ke modul asal.', 'Undo this module merge? Memory, code map and wiki pages go back to the original module.'), t('Batalkan gabung', 'Undo merge'))) return;
     try {
       await api.post(`/api/memory/merges/${target.dataset.undo}/undo`);
       toast(t('Gabung modul dibatalkan.', 'Module merge undone.'));

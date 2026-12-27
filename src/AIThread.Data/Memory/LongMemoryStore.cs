@@ -22,6 +22,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
     public IReadOnlyList<string> ConflictDetails => _current.ConflictDetails;
 
     public MemoryStoreConnection Connection => _current.Connection;
+    public Guid BindingId => _current.Id;
 
     // False when long memory lives in the main database, where deleting a project cascades to its memories.
     public bool IsExternal => _current.Options is not null;
@@ -32,7 +33,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
 
     public Task<ILongMemoryDb> CreateAsync(CancellationToken cancellationToken = default) => _current.Live.OpenAsync(mainFactory, cancellationToken);
 
-    // The module registry, code map and merge log, kept in the same database as long memory.
+    // Module and repository registries, code map and merge log live alongside long memory.
     public Task<IMemoryCatalogDb> CreateCatalogAsync(CancellationToken cancellationToken = default) => _current.Live.OpenCatalogAsync(mainFactory, cancellationToken);
 
     // The unit test catalog of the projects, kept in the same database as long memory.
@@ -135,6 +136,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
         private volatile bool _gitReady;
 
         public MemoryStoreConnection Connection => connection;
+        public Guid Id { get; } = Guid.NewGuid();
         public DbContextOptions<LongMemoryDbContext>? Options => options;
         public Backend? Replica { get; set; }
         public Backend Live => Replica ?? this;
@@ -269,8 +271,8 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
             {
                 if (!_catalogReady)
                 {
-                    // The three tables are created together, so probing one tells whether they exist.
                     await EnsureAsync(db, (c, ct) => c.ProjectModules.AnyAsync(ct), cancellationToken);
+                    await MemorySchema.EnsureTablesAsync(db, cancellationToken, "RepositoryIntegrations");
                     _catalogReady = true;
                 }
                 return db;
@@ -299,6 +301,7 @@ public sealed class LongMemoryStore(IDbContextFactory<AIThreadDbContext> mainFac
                 if (!_schemaReady)
                 {
                     await EnsureAsync(db, (c, ct) => c.LongMemories.AnyAsync(ct), cancellationToken);
+                    await MemorySchema.EnsureTablesAsync(db, cancellationToken, "LongMemoryHistories");
                     await MemorySchema.EnsureColumnsAsync<LongMemory>(db, cancellationToken,
                         [nameof(LongMemory.ProjectKey), nameof(LongMemory.ProjectName), nameof(LongMemory.SummaryReplayJson),
                             .. MemorySchema.LabelColumns, .. MemorySchema.GitColumns]);

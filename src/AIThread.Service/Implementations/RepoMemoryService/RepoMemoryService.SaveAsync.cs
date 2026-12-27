@@ -12,9 +12,10 @@ namespace AIThread.Service.Implementations;
 public sealed partial class RepoMemoryService
 {
     private async Task SaveAsync(RepoProject project, Snapshot snapshot, IReadOnlyList<Observation> observations,
-        int inspected, int eligible, CancellationToken cancellationToken)
+        int inspected, int eligible, CancellationToken cancellationToken, string[]? reusableModules = null)
     {
         var canonical = new List<Observation>(observations.Count);
+        var reusable = reusableModules?.ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var group in observations.GroupBy(o => o.Module, StringComparer.OrdinalIgnoreCase))
         {
             var (name, _) = await modules.EnsureAsync(project.Key, group.Key, cancellationToken: cancellationToken);
@@ -36,6 +37,9 @@ public sealed partial class RepoMemoryService
         var managedPages = await wikiDb.BusinessPages.AsNoTracking().Where(p => p.ProjectKey == project.Key
             && wikiDb.BusinessPageRevisions.Any(r => r.PageId == p.Id && r.EditKind == BusinessEditKind.RepoScan && r.ChangeNote == branch))
             .ToListAsync(cancellationToken);
+        var existing = oldRows.ToDictionary(r => r.Id);
+        var byModule = managedPages.GroupBy(p => p.Module, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var written = new HashSet<Guid>();
         var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in canonical.GroupBy(o => o.Module, StringComparer.OrdinalIgnoreCase))
@@ -48,7 +52,20 @@ public sealed partial class RepoMemoryService
             var layers = paths.Select(p => p.Layer).OfType<MemoryLayer>().Distinct().Order().ToArray();
             var keywords = MemoryLabels.Keywords(paths.Select(p => Path.GetFileNameWithoutExtension(p.Path)).Append(group.Key));
             var id = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"repo-baseline\n{project.Key}\n{snapshot.Ref}\n{group.Key.ToUpperInvariant()}"))[..16]);
-            var row = oldRows.FirstOrDefault(r => r.Id == id);
+            existing.TryGetValue(id, out var row);
+            byModule.TryGetValue(group.Key, out var page);
+            // Preserve the last evidenced commit and wiki version of an unchanged module. If a quick scan,
+            // another clone or a storage switch changed the body, rebuild it from the full cached evidence.
+            if (reusable?.Contains(group.Key) == true && row is not null && page is not null)
+            {
+                var body = content.AsSpan(sourceNote.Length);
+                if (row.Description.AsSpan().EndsWith(body, StringComparison.Ordinal) &&
+                    (page.LastEditKind != BusinessEditKind.RepoScan || page.Content.AsSpan().EndsWith(body, StringComparison.Ordinal)))
+                {
+                    written.Add(id);
+                    continue;
+                }
+            }
             if (row is null)
             {
                 row = new LongMemory { Id = id, Type = MemoryType.Project, Kind = MemoryKind.RepoBaseline, ProjectKey = project.Key, CreatedAt = now };
@@ -68,7 +85,6 @@ public sealed partial class RepoMemoryService
             row.Label = MemoryLabels.Compose(MemoryLabels.Display(null, group.Key, layers, MemoryKind.RepoBaseline), keywords);
             row.Description = content;
 
-            var page = managedPages.FirstOrDefault(p => p.Module.Equals(group.Key, StringComparison.OrdinalIgnoreCase));
             if (page is not null && page.LastEditKind != BusinessEditKind.RepoScan) continue;
             if (page?.Content == content) continue;
             await pages.SaveAsync(new BusinessPageDraft(page?.Id, project.Key, project.Name, group.Key, page?.Title ?? title, summary,
@@ -79,7 +95,7 @@ public sealed partial class RepoMemoryService
         {
             var summary = Lang.T("Modul tidak terlihat dalam cuplikan pemindaian ini.", "This module was not observed in the excerpts from this scan.");
             var content = $"{sourceNote}\n\n{summary}";
-            if (page.Content == content) continue;
+            if (page.Content == content || (reusable is not null && page.Summary == summary && page.Content.EndsWith(summary, StringComparison.Ordinal))) continue;
             await pages.SaveAsync(new BusinessPageDraft(page.Id, project.Key, project.Name, page.Module, page.Title, summary, page.Labels,
                 content, false, page.Version, BusinessEditKind.RepoScan, "AIT", branch, []), cancellationToken);
         }

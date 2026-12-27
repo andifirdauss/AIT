@@ -40,6 +40,7 @@ public sealed partial class ProjectService
             return await db.Projects.FirstAsync(p => p.RootPath == rootPath, cancellationToken);
         }
 
+        discovery?.Schedule(project.Id);
         eventBus.Publish(AppEvent.Create(AppEventTypes.ProjectChanged, new { project.Id, action = "created" }));
         activityLog.Success("project", Lang.T($"Project baru terdaftar: {project.Name} ({rootPath}).", $"New project registered: {project.Name} ({rootPath})."), projectId: project.Id);
         return project;

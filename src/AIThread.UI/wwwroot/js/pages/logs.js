@@ -3,7 +3,8 @@
 // ?incident=<id> opens that incident.
 (() => {
   'use strict';
-  const { t, isEn, api, toast, escapeHtml, fmt, stream, debounce, pager } = window.AIThread;
+  const { t, isEn, api, toast, escapeHtml, fmt, stream, debounce } = window.AIThread;
+  const { pager } = window.AIThread.ui;
   const el = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const threadId = params.get('threadId') || '';
@@ -122,9 +123,10 @@
   });
 
   el('btnIncidentDelete').addEventListener('click', async () => {
-    if (!current || !confirm(t('Hapus insiden ini beserta file pendampingnya?', 'Delete this incident with its companion files?'))) return;
+    const incidentId = current?.id;
+    if (!current || !await window.AIThread.ui.confirmAction(t('Hapus insiden ini beserta file pendampingnya?', 'Delete this incident with its companion files?'), t('Hapus', 'Delete'), true)) return;
     try {
-      await api.del(`/api/diagnostics/incidents/${encodeURIComponent(current.id)}`);
+      await api.del(`/api/diagnostics/incidents/${encodeURIComponent(incidentId)}`);
       incidentModal.hide();
       loadIncidents();
     } catch (error) {
@@ -133,7 +135,7 @@
   });
 
   el('btnIncidentClear').addEventListener('click', async () => {
-    if (!confirm(t('Hapus semua insiden di mesin ini?', 'Delete every incident on this machine?'))) return;
+    if (!await window.AIThread.ui.confirmAction(t('Hapus semua insiden di mesin ini?', 'Delete every incident on this machine?'), t('Hapus semua', 'Delete all'), true)) return;
     try {
       const count = await api.del('/api/diagnostics/incidents');
       toast(isEn ? `${count} incident(s) deleted.` : `${count} insiden dihapus.`, 'success');

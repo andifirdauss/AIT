@@ -82,7 +82,7 @@ public sealed partial class PlannerAgent(
     IDeploymentService deployments,
     ISecretGuard secrets,
     ITestAccountStore accountStore,
-    IApprovalService approvals) : IPlannerAgent
+    IApprovalService approvals, IRepositoryDiscovery? discovery = null) : IPlannerAgent
 {
     private const int MaxRequestChars = 40_000;
     private const int MaxAttachedContextChars = 30_000;

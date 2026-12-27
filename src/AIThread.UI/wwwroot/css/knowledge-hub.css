@@ -1,3 +1,19 @@
+#knowledgeHub > .win-bar {
+    flex-wrap: wrap;
+    gap: .5rem .75rem;
+}
+
+#knowledgeHub .win-title {
+    flex-basis: 11rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+#knowledgeHub #hubRefresh {
+    white-space: nowrap;
+    margin-inline-start: auto;
+}
+
 #knowledgeHub .card-body {
     overflow-wrap: anywhere;
 }
@@ -7,6 +23,14 @@
     min-width: 0;
 }
 
+#knowledgeHub .badge {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#knowledgeHub .form-control[type="number"] {
+    margin-top: .25rem;
+}
 #knowledgeHub .hub-consent {
     padding: .625rem .875rem;
     border-inline-start: .2rem solid var(--bs-warning);
@@ -25,6 +49,9 @@
     border-radius: .5rem;
 }
 
+#knowledgeHub .hub-item:target {
+    border-color: var(--bs-primary);
+}
 #knowledgeHub .hub-item + .hub-item {
     margin-top: .5rem;
 }
@@ -40,4 +67,53 @@
 
 #knowledgeHub summary {
     cursor: pointer;
+}
+
+#knowledgeHub .hub-section {
+    margin-top: 1rem;
+    border-top: 1px solid var(--bs-border-color);
+    padding-top: .75rem;
+}
+
+#knowledgeHub .hub-item .d-flex > *,
+#knowledgeHub label,
+#knowledgeHub .hub-item > *,
+#knowledgeHub .hub-section > * {
+    min-width: 0;
+}
+
+#knowledgeHub .hub-item .btn {
+    max-width: 100%;
+    white-space: normal;
+}
+
+#knowledgeHub #hubSessionItems details {
+    margin-bottom: .5rem;
+}
+
+#knowledgeHub #hubTimeline {
+    padding-inline-start: .5rem;
+    list-style: none;
+}
+
+#knowledgeHub #hubTimeline li {
+    position: relative;
+    padding: 0 0 .75rem 1rem;
+    border-inline-start: 1px solid var(--bs-border-color);
+}
+
+#knowledgeHub #hubTimeline li::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(-.25rem - .5px);
+    top: .45rem;
+    width: .5rem;
+    height: .5rem;
+    background: var(--bs-primary);
+    border-radius: 50%;
+}
+
+#knowledgeHub time {
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
 }

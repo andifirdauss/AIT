@@ -1,0 +1,45 @@
+<div class="modal" id="discoveryModal" tabindex="-1" aria-labelledby="discoveryTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h5 class="modal-title" id="discoveryTitle" tabindex="-1">@Lang.T("Integrasi proyek", "Project integrations")</h5>
+            </div>
+            <div class="modal-body">
+                <label id="discoveryQueue" class="mb-3 w-100 small" hidden>
+                    @Lang.T("Proyek dengan integrasi untuk ditinjau", "Projects with integrations to review")
+                    <select id="discoveryPending" class="form-select form-select-sm mt-1"></select>
+                </label>
+                <div id="discoveryReport" hidden>
+                    <div class="d-flex align-items-start flex-wrap justify-content-between gap-2 mb-2">
+                        <div>
+                            <h6 class="mb-1" id="discoveryProject"></h6>
+                            <div class="small mono text-secondary" id="discoveryRoot"></div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="scan">@Lang.T("Pindai ulang", "Rescan")</button>
+                    </div>
+                    <p id="discoverySummary" class="small mb-1"></p>
+                    <p class="small text-secondary mb-2">@Lang.T("Berdasarkan file lokal, bukan versi terbaru di server. Repo kantor belum tersedia? Sambungkan VPN bila perlu, lalu pilih folder hasil klon. Tanpa akses, Anda tetap bisa meninjau kontrak yang terdeteksi.", "Based on local files, not the latest server version. Missing a company repository? Connect to VPN if needed, then choose your cloned folder. Without access you can still review detected contracts.")</p>
+                    <p id="discoveryPartial" class="small text-warning-emphasis mb-2" hidden>@Lang.T("Hasil belum lengkap. Beberapa folder atau integrasi mungkin belum diperiksa.", "Results are partial. Some folders or integrations may not have been checked.")</p>
+                    <details class="discovery-search small my-3" id="discoverySearch">
+                        <summary>@Lang.T("Cari repositori lokal dan kelola izin folder", "Find local repositories and manage folder access")</summary>
+                        <div id="discoveryLocations"></div>
+                        <p class="text-secondary mt-3 mb-1">@Lang.T("Izinkan AIT mencari otomatis di folder ini saat mendeteksi integrasi berikutnya. Pilih folder kerja, bukan seluruh drive.", "Allow AIT to search this folder automatically for future integrations. Choose a workspace, not an entire drive.")</p>
+                        <label for="discoveryWorkspace" class="form-label mb-1">@Lang.T("Folder kerja", "Workspace folder")</label>
+                        <div class="discovery-controls">
+                            <input id="discoveryWorkspace" name="workspace" class="form-control form-control-sm mono" autocomplete="off" />
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-browse>@Lang.T("Telusuri…", "Browse…")</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-action="workspace">@Lang.T("Izinkan dan cari", "Allow and search")</button>
+                        </div>
+                    </details>
+                    <div id="discoveryRows"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div class="small me-auto" role="status" id="discoveryStatus"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-action="later" hidden>@Lang.T("Ingatkan nanti", "Remind me later")</button>
+                <button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="modal">@Lang.T("Tutup", "Close")</button>
+            </div>
+        </div>
+    </div>
+</div>

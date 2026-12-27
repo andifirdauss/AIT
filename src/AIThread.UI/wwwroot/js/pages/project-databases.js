@@ -152,7 +152,7 @@
     const remove = event.target.closest('[data-delete]');
     if (!remove) return;
     const database = databases.find(d => d.id === remove.dataset.delete);
-    if (!confirm(isEn ? `Delete database ${database.name}? Its backups on this machine are deleted too; the database itself is not touched.` : `Hapus database ${database.name}? Backup-nya di mesin ini ikut dihapus; database-nya sendiri tidak disentuh.`)) return;
+    if (!await window.AIThread.ui.confirmAction(isEn ? `Delete database ${database.name}? Its backups on this machine are deleted too; the database itself is not touched.` : `Hapus database ${database.name}? Backup-nya di mesin ini ikut dihapus; database-nya sendiri tidak disentuh.`, t('Hapus', 'Delete'), true)) return;
     try {
       await api.del(`${base}/${database.id}`);
       toast(t('Database dihapus.', 'Database deleted.'), 'success');
@@ -169,8 +169,8 @@
     const warning = isEn
       ? `Restore table ${backup.table} on ${backup.databaseName} (${backup.environment}) to the backup of ${fmt.dateTime(backup.createdAt)}?\n\nRows changed, added or deleted since then — by AIT or by anyone else — go back to how they were. It commits only when the table then matches the backup exactly.`
       : `Pulihkan tabel ${backup.table} di ${backup.databaseName} (${backup.environment}) ke backup ${fmt.dateTime(backup.createdAt)}?\n\nBaris yang diubah, ditambah, atau dihapus sejak saat itu — oleh AIT maupun orang lain — dikembalikan seperti semula. Baru di-commit bila tabel lalu sama persis dengan backup.`;
-    if (!confirm(warning)) return;
-    if (backup.environment === 'Prod' && !confirm(t('Ini database PROD. Yakin memulihkan sekarang?', 'This is a PROD database. Restore it now?'))) return;
+    if (!await window.AIThread.ui.confirmAction(warning, t('Pulihkan', 'Restore'), true)) return;
+    if (backup.environment === 'Prod' && !await window.AIThread.ui.confirmAction(t('Ini database PROD. Yakin memulihkan sekarang?', 'This is a PROD database. Restore it now?'), t('Pulihkan di PROD', 'Restore in PROD'), true)) return;
     button.disabled = true;
     try {
       const result = await api.post(`${base}/backups/${backup.id}/restore`);

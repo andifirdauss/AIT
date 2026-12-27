@@ -117,7 +117,7 @@
     search.value = initial;
     select.setAttribute('aria-expanded', 'true');
     // Stay inside Bootstrap's focus trap, but outside forms so typing cannot submit or trigger field listeners.
-    (control.closest('.modal') || document.body).append(panel);
+    (control.closest('dialog, .modal') || document.body).append(panel);
     panel.showPopover?.();
     position();
     reload();
@@ -189,4 +189,5 @@
   window.addEventListener('resize', position);
   window.visualViewport?.addEventListener('resize', position);
   window.visualViewport?.addEventListener('scroll', position);
+  window.AIThread.ui.dropdown = { open, close };
 })();

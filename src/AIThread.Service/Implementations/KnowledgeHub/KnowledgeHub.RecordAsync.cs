@@ -33,7 +33,7 @@ public sealed partial class KnowledgeHub
         var commit = request.Commit?.ToLowerInvariant() ?? change?.Commit;
         var duplicate = state.Reports.LastOrDefault(r => r.Module == module && r.Summary == summary && r.Tests == tests
             && r.Business == request.Business && r.Files.SequenceEqual(paths) && r.Commit == commit && r.Keywords.SequenceEqual(keywords)
-            && (request.ChangeId is null || r.ChangeId == request.ChangeId));
+            && (change is null ? request.ChangeId is null || r.ChangeId == request.ChangeId : r.ChangeId == change.Id));
         if (duplicate is not null) return duplicate;
         if (request.ChangeId is not null && (change is null || (change.Commit is not null && change.Commit != commit)
             || !change.Files.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(paths)))
@@ -49,6 +49,8 @@ public sealed partial class KnowledgeHub
         var report = new HubReportDto(Guid.NewGuid(), module, summary, paths, keywords, tests, request.Business, commit, change?.Id,
             source, clock.GetUtcNow().UtcDateTime, "Pending", verified, verified && commit is not null, tested);
         state.Reports.Add(report);
+        _prepared.TryRemove(project.Id, out _);
+        Activity(session, HubActivityKind.Report, source, Lang.T($"Laporan {module} menunggu tinjauan.", $"{module} report awaiting review."));
         Notify(session, "report", Lang.T($"Laporan {module} menunggu tinjauan di Knowledge Hub.",
             $"{module} report awaiting review in Knowledge Hub."));
         return report;

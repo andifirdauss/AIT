@@ -25,13 +25,20 @@
   function healthView(snapshot, desktop, result) {
     const rows = [];
     const router = snapshot.router?.isOnline === true;
-    rows.push(healthItem(t('Penyedia AI', 'AI provider'), router ? t('Terhubung', 'Connected') : t('Belum terhubung', 'Not connected'), router, { url: '/Setup', label: t('Periksa', 'Check') }));
+    if (!desktop) rows.push(healthItem(t('Penyedia AI', 'AI provider'), router ? t('Terhubung', 'Connected') : t('Belum terhubung', 'Not connected'), router, { url: '/Setup', label: t('Periksa', 'Check') }));
     const storage = snapshot.storage;
     const storageOk = storage && ['shortMemoryStatus', 'longMemoryStatus', 'businessMemoryStatus'].every(k => storage[k]?.connected || storage[k]?.localReplica);
     rows.push(healthItem(t('Memori', 'Memory'), storageOk ? t('Tersedia', 'Available') : t('Perlu diperiksa', 'Needs attention'), !!storageOk, { url: '/Setting#memory', label: t('Detail', 'Details') }));
     if (desktop) {
-      const linked = result?.enabled && [result.cursor ? result.cursorLinked : true, result.claude ? result.claudeLinked : true, result.codex ? result.codexLinked : true].every(Boolean);
-      rows.push(healthItem(t('Aplikasi desktop', 'Desktop app'), linked ? t('Terhubung', 'Connected') : t('Belum diuji', 'Not checked'), !!linked, { url: '/Setup#knowledgeHub', label: t('Uji', 'Test') }));
+      const clients = ['cursor', 'claude', 'codex'].filter(key => result?.[key]);
+      const linked = result?.enabled && (clients.length || result.files) && clients.every(key => result[key + 'Linked']) && (!result.files || result.filesReady);
+      const details = { url: '/Setup#knowledgeHub', label: t('Detail', 'Details') };
+      rows.push(healthItem(t('Integrasi desktop', 'Desktop integration'), linked ? t('Dikonfigurasi', 'Configured') : t('Perlu diperiksa', 'Needs attention'), !!linked, details));
+      if (linked && clients.length && snapshot.diagnostics) {
+        const last = snapshot.diagnostics.requests.filter(r => clients.includes(r.client) && r.operation === 'ait_get_context')
+          .sort((a, b) => b.lastAt.localeCompare(a.lastAt))[0];
+        rows.push(healthItem(t('Permintaan konteks terakhir', 'Last context request'), last ? `${last.client} · ${fmt.dateTime(last.lastAt)}` : t('Belum ada', 'None yet'), !!last, details));
+      }
     } else {
       rows.push(healthItem('9router + CLI', snapshot.router?.isOnline ? t('Siap diperiksa', 'Ready to check') : t('Perlu login', 'Sign-in needed'), router, { url: '/Setup', label: t('Buka', 'Open') }));
     }
@@ -100,7 +107,8 @@
     const url = desktop ? hubUrl : `/api/threads?projectId=${project.id}&take=25`;
     const memoryLabel = !memory.live ? t('Salinan lokal', 'Offline copy') : memory.local ? t('Memori lokal', 'Local memory') : t('Penyimpanan khusus', 'Custom storage');
     host.innerHTML = `<div class="step-header"><div><div class="eyebrow">${t('Dasbor', 'Dashboard')}</div><h1>${esc(project.name)}</h1></div>
-      <button class="btn btn-outline-secondary" id="basicSettings">${t('Ubah penyiapan', 'Edit setup')}</button></div>
+      <div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-secondary" data-discovery-open="${esc(project.id)}">${t('Integrasi proyek', 'Project integrations')}</button>
+      <button class="btn btn-outline-secondary" id="basicSettings">${t('Ubah penyiapan', 'Edit setup')}</button></div></div>
       <div class="basic-status" role="status"></div><div class="pending-reports"></div><div id="healthHost"></div>
       <div class="basic-surface activity"><div class="step-header"><h2>${t('Aktivitas terbaru', 'Recent activity')}</h2>
       <button id="reloadActivity" class="text-action">${t('Perbarui', 'Refresh')}</button></div><div class="activity-list"></div></div>`;
@@ -142,9 +150,14 @@
       if (disposed || saving || document.hidden) return;
       const request = ++sequence;
       try {
-        const [result, router, storage] = await Promise.all([api.get(url), api.get('/api/router/status?refresh=false').catch(() => null), api.get('/api/settings/memory-storage').catch(() => null)]);
-        healthSnapshot = { router, storage };
-        if (!disposed && request === sequence) render(result);
+        const [result, router, storage, diagnostics] = await Promise.all([
+          api.get(url), desktop ? null : api.get('/api/router/status?refresh=false').catch(() => null),
+          api.get('/api/settings/memory-storage').catch(() => null),
+          desktop ? api.get(`${hubUrl}/diagnostics`).catch(() => null) : null
+        ]);
+        if (disposed || request !== sequence) return;
+        healthSnapshot = { router, storage, diagnostics };
+        render(result);
       } catch {
         if (disposed || request !== sequence) return;
         status.dataset.tone = 'warning';
@@ -156,7 +169,7 @@
       if (!button || saving) return;
       const id = button.closest('details').dataset.report;
       const action = button.dataset.action;
-      if (!confirm(action === 'approve' ? t('Simpan laporan ini sebagai pengetahuan proyek?', 'Save this report as project knowledge?') : t('Tolak laporan ini?', 'Reject this report?'))) return;
+      if (!await window.AIThread.ui.confirmAction(action === 'approve' ? t('Simpan laporan ini sebagai pengetahuan proyek?', 'Save this report as project knowledge?') : t('Tolak laporan ini?', 'Reject this report?'), action === 'approve' ? t('Setujui', 'Approve') : t('Tolak', 'Reject'))) return;
       ++sequence;
       saving = reports.inert = true;
       try {
@@ -186,6 +199,7 @@
       document.addEventListener('visibilitychange', notify);
       subscribed = true;
     }
+    document.dispatchEvent(new CustomEvent('aithread:discovery-dashboard', { detail: project.id }));
     const timer = setInterval(refresh, 30000);
     return () => { disposed = true; update = null; clearInterval(timer); };
   }

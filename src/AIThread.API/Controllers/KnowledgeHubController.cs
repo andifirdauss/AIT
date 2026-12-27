@@ -35,6 +35,10 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
         await next();
     }
 
+    [HttpGet("~/api/hub/inbox")]
+    public async Task<ApiResponse<HubInboxDto>> Inbox(CancellationToken ct) =>
+        ApiResponse<HubInboxDto>.Ok(await hub.InboxAsync(ct));
+
     [HttpGet]
     public async Task<ApiResponse<HubProjectDto>> Get(Guid projectId, CancellationToken ct) =>
         ApiResponse<HubProjectDto>.Ok(await hub.GetAsync(projectId, ct));
@@ -54,6 +58,22 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
     [HttpPost("test")]
     public async Task<ApiResponse<HubConnectionTestDto>> Test(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
         ApiResponse<HubConnectionTestDto>.Ok(await hub.TestAsync(projectId, options, ct));
+
+    [HttpPost("prepare")]
+    public async Task<ApiResponse<HubProjectDto>> Prepare(Guid projectId, CancellationToken ct) =>
+        ApiResponse<HubProjectDto>.Ok(await hub.PrepareAsync(projectId, ct));
+
+    [HttpGet("summary")]
+    public async Task<ApiResponse<HubProjectSummaryDto>> Summary(Guid projectId, CancellationToken ct) =>
+        ApiResponse<HubProjectSummaryDto>.Ok(await hub.SummaryAsync(projectId, ct));
+
+    [HttpGet("timeline")]
+    public async Task<ApiResponse<HubTimelineDto>> Timeline(Guid projectId, [FromQuery] int take = 100, CancellationToken ct = default) =>
+        ApiResponse<HubTimelineDto>.Ok(await hub.TimelineAsync(projectId, take, ct));
+
+    [HttpGet("diagnostics")]
+    public async Task<ApiResponse<HubDiagnosticsDto>> Diagnostics(Guid projectId, [FromQuery] string? client, CancellationToken ct) =>
+        ApiResponse<HubDiagnosticsDto>.Ok(await hub.DiagnosticsAsync(projectId, client, ct));
 
     [HttpGet("context")]
     public async Task<ApiResponse<string>> Context(Guid projectId, [FromQuery] string? query, CancellationToken ct) =>

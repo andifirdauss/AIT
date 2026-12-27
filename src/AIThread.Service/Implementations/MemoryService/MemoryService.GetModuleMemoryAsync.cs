@@ -43,7 +43,12 @@ public sealed partial class MemoryService
             foreach (var row in longs) shorts.Remove(row.Id);
         var items = new List<MemoryItemDto>(shorts.Count + longs.Count);
         foreach (var record in shorts.Values) items.Add(ToDto(record, projects));
-        foreach (var row in longs) items.Add(ToDto(row, projects));
+        if (longs.Count != 0)
+        {
+            var reviews = await _reviews.ReadAsync(scope.Key, scope.Id, cancellationToken);
+            foreach (var row in longs)
+                if (!reviews.IsRetired(row)) items.Add(ToDto(row, projects));
+        }
 
         var entries = items.Where(i => i.Kind == MemoryKind.Change).OrderByDescending(i => i.CreatedAt).ToList();
         // Git is asked only about the entries that can be shown (a few more per module, for those that drop out because

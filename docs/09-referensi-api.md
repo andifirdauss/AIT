@@ -83,6 +83,10 @@ Hanya loopback. Awalan `/api/hub/{projectId}`. Mutasi web memerlukan `X-AIT-Hub-
 |---|---|---|
 | GET, PUT, DELETE | `/` | Status, aktifkan atau ubah `{cursor, claude, files, notifications}` (boolean), nonaktifkan. Status berisi `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
 | GET | `/context?query=` | Teks konteks proyek untuk disalin. |
+| POST | `/prepare` | Siapkan ulang konteks. `PUT /` menerima `desktopBudgetTokens`, `fileBudgetChars`, `autoRefresh`. |
+| GET | `/summary`, `/timeline?take=100` | Ringkasan sesi dan aktivitas proyek, terbaru dahulu. |
+| GET | `/diagnostics?client=cursor` | Statistik dari 500 permintaan desktop berhasil terakhir; filter klien opsional. |
+| GET | `/api/hub/inbox` (absolut) | Antrean lintas proyek aktif. Gunakan ID proyek masing-masing saat meninjau. |
 | POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Status awal `Pending`. |
 | POST | `/reports/{id}/approve` atau `/reports/{id}/reject` | Tinjauan manusia. Hasil `Approved` atau `Rejected`. |
 | GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Khusus konektor lokal `cursor` atau `claude` dengan `X-AIT-Desktop: 1`, tanpa Origin. Tidak menyediakan persetujuan. |
@@ -211,6 +215,9 @@ punya key). Respons **tidak pernah** memuat snapshot isi file test; hanya `hasSn
 
 ### Memory
 
+- `GET /api/memory/smart?projectId=…&text=…`: bukti, kandidat duplikat atau konflik dan alasan pemilihan. `POST /api/memory/smart/{id}` dengan `{projectId, version, action}` (`confirm` atau `retire`) untuk versi yang diperiksa.
+- `GET /api/memory/long/{id}/history` dengan `projectId` atau `knowledge=true`, opsional `before`. `POST /api/memory/long/{id}/history/{revisionId}/restore` dengan cakupan yang sama dan `expectedHash` dari riwayat. Jika `409`, baca lagi sebelum memutuskan.
+
 `GET /api/memory?kind=Lesson` menampilkan pelajaran regresi. `POST` dan `PUT` manual tidak dapat membuat atau mengubah `Lesson`; `DELETE` tetap tersedia.
 
 | Method | Path | Body / query |
@@ -243,7 +250,17 @@ Item memory membawa `projectKey`; `projectId`/`projectName` menunjuk project di 
 sama bila memory ditulis developer lain). Label berstruktur: `label` (tampilan `Modul · Layer · Jenis`, atau label lama
 bila belum berlabel), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `labeled`, `legacyLabel`, `reviewReason`.
 
+### Integrasi proyek
+
+Hanya loopback. `GET /api/discovery` mengembalikan ID proyek yang menunggu tinjauan. `GET /api/discovery/{id}` memberi graf, bukti, kandidat dan izin lokal. `POST /api/discovery/{id}` membutuhkan `X-AIT-Discovery: 1`, `{action, sourceId, name}`. Aksi: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Kirim `path`, `targetId` atau `remote` sesuai pilihan. Pencarian, pemberian izin folder, klon, penyambungan dan pemutusan memerlukan `confirm: true`. `shareContext` dan `shareTeam` terpisah dan bawaan mati. Pada `unlink`, `shareTeam: true` juga menghapus metadata tim.
+
+### Analisis lintas repositori
+
+Hanya loopback. `GET /api/projects/{id}/repo-intelligence/projects` memberi pilihan proyek. Kirim `POST /api/projects/{id}/repo-intelligence` dengan `{ "projectIds": ["…"] }`, termasuk proyek utama dan maksimal empat proyek lain, tanpa duplikasi. Periksa `coverage` dan `limited` sebelum menafsirkan `sites`, `edges`, `flows`, atau `candidates`. Indeks merujuk ke `sites` dalam respons yang sama.
+
 ### Baseline repo
+
+`POST /api/repo-memory/{projectId}/deep-scan` memulai atau melanjutkan pemindaian mendalam. Baca status lewat `GET /api/repo-memory`: `isDeepScanning`, `deepScanEligible`, `deepScanCompleted`, `deepScanReused`, `deepScanPublished`. Jangan menafsirkan jumlah file selesai sebagai bukti kedua penyimpanan sudah diperbarui.
 
 | Method | Path | Keterangan |
 |---|---|---|

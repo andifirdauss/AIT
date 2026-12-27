@@ -13,6 +13,7 @@
   async function api(method, url, body) {
     const options = { method, headers: { Accept: 'application/json' } };
     if (method !== 'GET' && String(url).startsWith('/api/hub/')) options.headers['X-AIT-Hub-UI'] = '1';
+    if (method === 'POST' && String(url).startsWith('/api/discovery/')) options.headers['X-AIT-Discovery'] = '1';
     if (body instanceof FormData) {
       // A file upload: the browser sets the multipart boundary itself.
       options.body = body;
@@ -321,6 +322,14 @@
     if (!hubSubscribed && (!query || query.startsWith('types='))) {
       if (query && query !== 'types=hub.notice') query += ',hub.notice';
       handlers = { ...handlers, 'hub.notice': hubNotice };
+      if (window.AIThread.discovery) {
+        if (query && !query.slice(6).split(',').some(prefix => 'project.changed'.startsWith(prefix))) query += ',project.changed';
+        const changed = handlers['project.changed'];
+        handlers['project.changed'] = payload => {
+          if (payload.data?.action === 'discovery') document.dispatchEvent(new Event('aithread:discovery'));
+          changed?.(payload);
+        };
+      }
       hubSubscribed = true;
     }
     const source = new EventSource(`/api/stream${query ? `?${query}` : ''}`);
@@ -358,48 +367,7 @@
     };
   }
 
-  // Client-side pager: the list is kept whole, only one page of rows is rendered.
-  // The page survives refreshes (clamped when the list shrinks); `reset` jumps back to page 1.
-  function pager(footerId, render, pageSize = 10) {
-    const footer = document.getElementById(footerId);
-    footer.innerHTML = t(`<span class="text-secondary"></span>
-      <div class="btn-group btn-group-sm">
-        <button type="button" class="btn btn-outline-secondary" data-page="-1">‹ Sebelumnya</button>
-        <button type="button" class="btn btn-outline-secondary" data-page="1">Berikutnya ›</button>
-      </div>`, `<span class="text-secondary"></span>
-      <div class="btn-group btn-group-sm">\n        <button type="button" class="btn btn-outline-secondary" data-page="-1">‹ Previous</button>
-        <button type="button" class="btn btn-outline-secondary" data-page="1">Next ›</button>
-      </div>`);
-    const [prev, next] = footer.querySelectorAll('button');
-    let items = [];
-    let page = 1;
 
-    function draw() {
-      const pages = Math.max(1, Math.ceil(items.length / pageSize));
-      page = Math.min(Math.max(1, page), pages);
-      const start = (page - 1) * pageSize;
-      render(items.slice(start, start + pageSize));
-      footer.classList.toggle('d-none', items.length <= pageSize);
-      footer.firstElementChild.textContent = (isEn ? `${start + 1}–${Math.min(start + pageSize, items.length)} of ${fmt.number(items.length)}` : `${start + 1}–${Math.min(start + pageSize, items.length)} dari ${fmt.number(items.length)}`);
-      prev.disabled = page <= 1;
-      next.disabled = page >= pages;
-    }
-
-    footer.addEventListener('click', event => {
-      const target = event.target.closest('button[data-page]');
-      if (!target) return;
-      page += Number(target.dataset.page);
-      draw();
-    });
-
-    return {
-      set(list, reset = false) {
-        items = list || [];
-        if (reset) page = 1;
-        draw();
-      }
-    };
-  }
 
   // Deliberately small Markdown renderer for wrapper output: escape first, then add a few safe tags.
   function md(text) {
@@ -472,7 +440,8 @@
     let live = true;
     let error = null;
 
-    const pages = pager('threadPager', rows => {
+    const pages = window.AIThread.ui.dataTable({ body: tbody, footer: 'threadPager', rowLinks: true, render: drawThreads });
+    function drawThreads(rows) {
       const focusedHref = tbody.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
       tbody.innerHTML = rows.map(row => threadRow(row, live)).join('');
       table.hidden = rows.length === 0;
@@ -485,7 +454,7 @@
         const link = [...tbody.querySelectorAll('.thread-id[href]')].find(a => a.getAttribute('href') === focusedHref);
         (link || input).focus({ preventScroll: !!link });
       }
-    });
+    }
 
     async function refresh(reset = false) {
       const seq = ++request;
@@ -506,17 +475,11 @@
       }
     }
 
-    bindRowLinks(tbody);
     input.addEventListener('input', debounce(() => refresh(), 300));
     return refresh;
   }
 
-  function bindRowLinks(tbody) {
-    tbody.addEventListener('click', event => {
-      const row = event.target.closest('tr[data-href]');
-      if (row && !event.target.closest('button, a, input')) window.location.href = row.dataset.href;
-    });
-  }
+
 
   function renderRouterPill(status) {
     const pill = document.getElementById('routerPill');
@@ -921,5 +884,5 @@
     setInterval(refreshRouterPill, 20000);
   });
 
-  window.AIThread = { lang, isEn, locale, t, api, toast, recoveryError, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, initThreadList, bindRowLinks, renderRouterPill, routerKeyState, pager, renderSetupStatus, securityStatusText };
+  window.AIThread = { lang, isEn, locale, t, api, toast, recoveryError, escapeHtml, winControls, winFrame, fmt, toDate, statusBadge, isActiveStatus, sourceLabel, statusDot, stream, memoryToast, debounce, md, diffHtml, initThreadList, renderRouterPill, routerKeyState, renderSetupStatus, securityStatusText };
 })();

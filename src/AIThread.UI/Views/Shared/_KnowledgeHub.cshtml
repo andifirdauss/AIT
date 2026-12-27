@@ -2,16 +2,22 @@
 <section class="card win mb-3" id="knowledgeHub" data-win-id="knowledge-hub" aria-labelledby="hubTitle">
     <div class="card-header win-bar">
         <win-controls disabled="close" />
-        <span class="win-title" id="hubTitle">AIT Knowledge Hub</span>
+        <span class="win-title" id="hubTitle">AIT Knowledge Hub 2.0</span>
         <span class="badge text-bg-secondary" id="hubState" role="status">@Lang.T("Memuat…", "Loading…")</span>
         <button class="btn btn-outline-secondary btn-sm" type="button" id="hubRefresh">@Lang.T("Muat ulang", "Refresh")</button>
     </div>
     <div class="card-body small">
         <p class="mb-2">@Lang.T("Gunakan memory dan wiki bisnis project di Cursor, Claude Desktop, atau Codex Desktop. Tidak perlu CLI, 9router, atau akun model tambahan untuk AIT.", "Use project memory and the business wiki in Cursor, Claude Desktop or Codex Desktop. No CLI, 9router or additional model account for AIT required.")</p>
+        <details id="hubInbox" class="hub-section mb-3">
+            <summary class="fw-semibold" id="hubInboxLabel">@Lang.T("Kotak masuk semua project", "All projects inbox") <span id="hubInboxCount" class="badge text-bg-secondary"></span></summary>
+            <p class="my-2">@Lang.T("Periksa project, tujuan, dan isi laporan sebelum menyetujui. Bukti perubahan file tidak membuktikan kebenaran ringkasan atau hasil test.", "Check the project, destination and report before approving. File change evidence does not prove the summary or test results are accurate.")</p>
+            <div id="hubInboxStatus" role="status" class="text-secondary"></div>
+            <fieldset id="hubInboxItems" class="hub-list mt-2" aria-labelledby="hubInboxLabel"></fieldset>
+        </details>
         @if (ViewData["ProjectId"] is null)
         {
             <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-                <label class="fw-semibold" for="hubProject">Project</label>
+                <label class="fw-semibold" for="hubProject">@Lang.T("Project", "Project")</label>
                 <select class="form-select form-select-sm" id="hubProject" disabled></select>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="hubBrowse">@Lang.T("Daftarkan folder…", "Register folder…")</button>
             </div>
@@ -27,6 +33,16 @@
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubFiles" />@Lang.T("File konteks dan kotak masuk", "Context files and inbox")</label>
                 <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="hubNotifications" />@Lang.T("Notifikasi web dan Windows", "Web and Windows notifications")</label>
             </div>
+            <div class="d-flex flex-wrap gap-3 align-items-end mb-1">
+                <label>@Lang.T("Batas konteks desktop (token)", "Desktop context limit (tokens)")
+                    <input id="hubDesktopBudget" type="number" class="form-control form-control-sm" min="256" max="12000" aria-describedby="hubBudgetHelp" required />
+                </label>
+                <label>@Lang.T("Batas konteks file (karakter)", "File context limit (characters)")
+                    <input id="hubFileBudget" type="number" class="form-control form-control-sm" min="1024" max="120000" aria-describedby="hubBudgetHelp" required />
+                </label>
+                <label class="form-check"><input type="checkbox" class="form-check-input" id="hubAutoRefresh" />@Lang.T("Siapkan konteks otomatis", "Prepare context automatically")</label>
+            </div>
+            <p class="form-text mb-3" id="hubBudgetHelp">@Lang.T("Desktop: 256–12.000 token (perkiraan 4 karakter per token). File: 1.024–120.000 karakter.", "Desktop: 256–12,000 tokens (estimated at 4 characters per token). File: 1,024–120,000 characters.")</p>
             <div class="hub-consent mb-2" id="hubConsent">
                 <p class="mb-1">@Lang.T("Dengan mengaktifkan Hub, Anda mengizinkan AIT memantau perubahan file dan Git project ini, mengubah konfigurasi MCP klien pilihan, serta menulis aturan dan hook project untuk Cursor bila dipilih. Opsi file menulis konteks lokal tanpa enkripsi dan membaca laporan JSON dari kotak masuk. Jangan commit file tersebut.", "Enabling the Hub allows AIT to watch file and Git changes in this project, edit the selected clients’ MCP settings, and write project rules and hooks for Cursor if selected. The files option writes unencrypted local context and reads JSON reports from the inbox. Do not commit these files.")</p>
                 <p class="mb-1" id="hubCodexHelp">@Lang.T("Codex Desktop memakai", "Codex Desktop uses") <code>.codex/config.toml</code> @Lang.T("di project tepercaya. Klien lain di host Codex yang sama juga dapat memakai koneksi ini. AIT tidak mengubah login atau penyedia model. Setelah memulai ulang, periksa", "in trusted projects. Other clients on the same Codex host can also use this connection. AIT does not change sign-in or model provider settings. After restarting, check") <code>/mcp</code>.</p>
@@ -35,15 +51,26 @@
             </div>
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 <button class="btn btn-primary btn-sm" type="button" id="hubSave" aria-describedby="hubConsent"></button>
-                <button class="btn btn-outline-secondary btn-sm" type="button" id="hubTest">@Lang.T("Uji koneksi", "Test connection")</button>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="hubTest">@Lang.T("Periksa konfigurasi", "Check configuration")</button>
                 <button class="btn btn-outline-secondary btn-sm" type="button" id="hubPreview">@Lang.T("Pratinjau perubahan", "Preview changes")</button>
                 <button class="btn btn-outline-danger btn-sm" type="button" id="hubDisable" hidden>@Lang.T("Nonaktifkan Hub", "Disable Hub")</button>
                 <span class="text-secondary" id="hubActivity"></span>
                 <div id="hubPreviewResult" class="hub-consent mt-2" role="status" hidden></div>
+                <div id="hubCheckResult" class="w-100" role="status" hidden></div>
             </div>
             <p class="mt-2 mb-0 text-secondary">@Lang.T("AIT tidak membaca kredensial atau riwayat chat. Aktivitas prompt hanya bisa diperkirakan dari hook atau panggilan MCP, bukan dari setiap pesan desktop.", "AIT does not read credentials or chat history. Prompt activity can only be inferred from hooks or MCP calls, not detected for every desktop message.")</p>
             <div id="hubWorkspace" hidden>
+                <div class="hub-section">
+                    <h3 class="fs-6 mb-1">@Lang.T("Persiapan konteks otomatis", "Automatic context preparation")</h3>
+                    <div id="hubPreparation" role="status"></div>
+                    <button type="button" id="hubPrepare" class="btn btn-sm btn-outline-primary mt-2">@Lang.T("Siapkan sekarang", "Prepare now")</button>
+                </div>
                 <p id="hubLinks" class="mt-2 mb-0" role="status" hidden></p>
+                <details class="hub-section" id="hubConnections">
+                    <summary class="fw-semibold">@Lang.T("Diagnostik koneksi per klien", "Connection diagnostics by client")</summary>
+                    <p class="text-secondary mb-1">@Lang.T("Konfigurasi tidak membuktikan koneksi. Jalankan permintaan dari klien, lalu muat ulang untuk melihat aktivitas yang diterima AIT.", "Configuration does not prove connectivity. Send a request from the client, then refresh to see what AIT received.")</p>
+                    <div id="hubDiagnostics" class="hub-list mt-2"></div>
+                </details>
                 <p id="hubFileHelp" class="mt-2 mb-0" hidden>
                     @Lang.T("Tanpa MCP, minta AI membuka", "Without MCP, ask the AI to open") <code>.aithread/context/CONTEXT.md</code>
                     @Lang.T("lalu menulis laporan sesuai", "and write a report following") <code>.aithread/context/report.schema.json</code>
@@ -52,6 +79,7 @@
                 <div class="row g-3 mt-0">
                     <div class="col-lg-4">
                         <h3 class="fs-6">@Lang.T("Perubahan menunggu laporan", "Changes awaiting reports") <span id="hubChangeCount" class="badge text-bg-secondary"></span></h3>
+                        <p id="hubReminder" class="text-warning-emphasis mb-2" role="status" hidden></p>
                         <div id="hubChanges" class="hub-list"></div>
                     </div>
                     <div class="col-lg-8">
@@ -60,6 +88,15 @@
                         <div id="hubReports" class="hub-list"></div>
                     </div>
                 </div>
+                <details class="hub-section" id="hubSessions">
+                    <summary class="fw-semibold">@Lang.T("Ringkasan sesi", "Session summary")</summary>
+                    <p class="text-secondary my-2">@Lang.T("Sesi terbaru mencakup perubahan file, commit, dan laporan sejak jeda terakhir selama 30 menit. Daftar perubahan yang belum dilaporkan dan kotak masuk mencakup semua sesi.", "The latest session includes file changes, commits and reports since the last 30-minute break. Unreported changes and the inbox cover all sessions.")</p>
+                    <div class="hub-list mt-2" id="hubSessionItems"></div>
+                </details>
+                <details class="hub-section" id="hubHistory">
+                    <summary class="fw-semibold">@Lang.T("Linimasa aktivitas", "Activity timeline")</summary>
+                    <ol class="hub-list mt-2 mb-0" id="hubTimeline"></ol>
+                </details>
                 <details class="mt-3" id="hubManual">
                     <summary class="fw-semibold">@Lang.T("Tanpa integrasi: salin konteks atau tempel laporan JSON", "Without integration: copy context or paste a JSON report")</summary>
                     <div class="row g-3 mt-0">

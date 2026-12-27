@@ -88,6 +88,8 @@ public static class DependencyInjection
         services.AddSingleton<INodeBenchmarkService, NodeBenchmarkService>();
         services.AddSingleton<IProjectMemoryKeys, ProjectMemoryKeys>();
         services.AddSingleton<IProjectService, ProjectService>();
+        services.AddSingleton<AIThread.Data.Memory.RepositoryRegistry>();
+        services.AddSingleton<IRepositoryDiscovery, Discovery.RepositoryDiscovery>();
         services.AddSingleton<IMemoryService, MemoryService>();
         services.AddSingleton<IModuleRegistry, ModuleRegistry>();
         services.AddSingleton<IMemoryAi, MemoryAi>();
@@ -209,6 +211,7 @@ public static class DependencyInjection
         services.AddHostedService<MemoryStorageInitializer>();
         services.AddHostedService<MemoryReplicaWorker>();
         services.AddHostedService<ProjectKeyBackfill>();
+        services.AddHostedService<DiscoveryWorker>();
         services.AddHostedService<ActivityLogWriter>();
         services.AddHostedService<NineRouterAutoStartWorker>();
         services.AddHostedService<RouterMonitorWorker>();

@@ -605,11 +605,15 @@ thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
 
 ### Baseline dari repo Git
 
-AIT menampilkan popup jika proyek Git belum dipindai atau branch/commit `HEAD` lokal berubah sejak checkpoint terakhir. Klik **Pindai sekarang** untuk satu proyek, atau centang proyek yang diinginkan (atau **Pilih semua**) lalu klik **Periksa yang dipilih**. AIT memindai pilihan satu per satu; repo yang tertahan atau sedang dipindai tidak bisa dipilih. Di CLI yang terhubung ke proyek melalui AIT, balas `pindai repo`. Prompt biasa tetap dijalankan; tawaran muncul paling banyak sekali tiap delapan jam per proyek di mesin ini, termasuk setelah AIT dimulai ulang. Pemindaian baru berjalan setelah diperintahkan.
+AIT menampilkan popup jika proyek Git belum dipindai atau branch/commit `HEAD` lokal berubah sejak checkpoint terakhir. Klik **Pindai cepat** untuk satu proyek, atau centang proyek yang diinginkan (atau **Pilih semua**) lalu klik **Pindai pilihan**. AIT memindai pilihan satu per satu; repo yang tertahan atau sedang dipindai tidak bisa dipilih. Di CLI yang terhubung ke proyek melalui AIT, balas `pindai repo`. Prompt biasa tetap dijalankan; tawaran muncul paling banyak sekali tiap delapan jam per proyek di mesin ini, termasuk setelah AIT dimulai ulang. Pemindaian baru berjalan setelah diperintahkan.
 
 AIT membaca cuplikan hingga 60 file yang memenuhi syarat dari **commit lokal**, bukan perubahan kerja yang belum di-commit. Cuplikan dikirim ke model yang dikonfigurasi, dengan kebijakan penyamaran secret AIT. Hasil berdasarkan rujukan file/baris disimpan sebagai **Baseline repo** di long memory dan sebagai halaman terpisah per modul dan branch di wiki bisnis kerja. Halaman yang sudah diedit manual tidak ditimpa. Pemindaian tidak menjalankan tes atau membuktikan deployment; hasilnya tidak ditampilkan sebagai wiki environment.
 
 Checkpoint hanya maju setelah long memory dan wiki selesai ditulis. Jika checkout atau objek Git belum ada di lokal, AIT tidak menjalankan clone/fetch: sambungkan VPN perusahaan jika diperlukan, clone atau sinkronkan repo sendiri, lalu klik **Periksa lagi** atau ulangi perintah CLI.
+
+Untuk melampaui 60 file, buka **Memori → Pindai repositori** dan pilih pemindaian mendalam. AIT membagi isi file yang memenuhi syarat menjadi beberapa cuplikan setelah menyamarkan rahasia. Pemindaian ini dapat memakai lebih banyak token. File yang diabaikan, dilindungi, berupa biner atau melebihi 256.000 byte tidak dianalisis. File Git LFS yang hanya berisi penunjuk juga dilewati.
+
+Jika proses terputus, jalankan lagi pemindaian mendalam pada proyek tersebut. AIT melanjutkan dari kelompok file yang sudah selesai; kelompok yang belum selesai dapat diproses ulang. Pada commit berikutnya, AIT membandingkan file dengan hasil sebelumnya untuk menggunakan ulang bukti yang masih berlaku. Jumlah file yang diproses bukan persentase penyelesaian fitur bisnis.
 
 ### Mengedit manual
 
@@ -640,6 +644,14 @@ baris, halaman yang hanya ada di satu sisi, dan perubahan (thread/commit) yang h
 staging, belum di prod*.
 
 ## Mengelola dari menu Memori
+
+### Menilai dan memulihkan pengetahuan
+
+Pilih proyek di Memori. Bandingkan pasangan catatan dalam modul dan area yang sama. Kata yang mirip bisa menandakan duplikasi; perbedaan nilai atau negasi bisa menandakan pertentangan. Misalnya, dua batas persetujuan bisa berbeda karena kebijakan berubah atau karena keduanya berlaku untuk cabang berbeda. Periksa bukti sebelum mengonfirmasi atau menonaktifkan versi pada mesin ini. AIT tidak otomatis menggabungkan atau menghapus catatan tersebut.
+
+Setelah 180 hari tanpa pembaruan atau konfirmasi, periksa kembali relevansi catatan. Skor 0–100 menimbang perubahan file, hasil tes, pembatalan, usia dan konfirmasi pengguna. Ini indikator bukti, bukan probabilitas kebenaran. Masukkan pertanyaan untuk melihat alasan pemilihan hasil, termasuk kata atau label yang cocok. Skor pencarian berbeda dari skor bukti.
+
+Riwayat menyimpan isi sebelumnya saat long memory berubah. Periksa versi sebelum memulihkan: pemulihan menjadi perubahan baru, bukan pembatalan kode, commit atau wiki. Jika isi sudah berubah, muat ulang dan bandingkan lagi. Riwayat bukan cadangan entri yang dihapus dan tidak menyediakan versi sebelum fitur ini diaktifkan.
 
 - **Tambah memory**: tulis pengetahuan yang ingin selalu diingat planner, mis. perubahan yang dikerjakan di luar AIT
   atau keputusan tim. Jenis bawaan `Change`; deskripsi kosong menampilkan contoh formatnya. Isi modul (saran dari daftar

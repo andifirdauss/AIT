@@ -127,7 +127,8 @@ public sealed class HubWatchWorker(IKnowledgeHub hub, ILogger<HubWatchWorker> lo
             watch.Poll = RunAsync(watch, ct => watch.Head.PollAsync(target.RootPath,
                 (files, sha) => hub.ObserveAsync(target.ProjectId, files, sha, ct), ct));
         }
-        if (target.Files && watch.Refresh.IsCompleted && (watch.Batch.TakeRefresh() || now >= watch.NextRefresh))
+        // Reminders also run for MCP-only projects; inbox polling remains opt-in.
+        if (watch.Refresh.IsCompleted && (watch.Batch.TakeRefresh() || now >= watch.NextRefresh))
         {
             watch.NextRefresh = now + RefreshEvery;
             watch.Refresh = RunAsync(watch, ct => hub.RefreshAsync(target.ProjectId, ct));

@@ -23,6 +23,7 @@
     <link rel="alternate icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/discovery.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/AIThread.UI.styles.css" asp-append-version="true" />
 </head>
 <body>
@@ -136,6 +137,7 @@
     <partial name="_SecurityNotice" />
 
     <partial name="_RepoMemoryNotice" />
+    <partial name="_Discovery" />
 
     @* Asked once, the first time AIThread is opened, when no developer name is saved and git has no user.name (site.js). *@
     <div class="modal fade" id="developerNameModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="developerNameTitle" aria-hidden="true">
@@ -160,9 +162,9 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    <script src="~/js/select-search.js" asp-append-version="true"></script>
+    <partial name="_UiComponents" />
     <script src="~/js/repo-memory-notice.js" asp-append-version="true"></script>
+    <script src="~/js/discovery.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

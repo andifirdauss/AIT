@@ -1,0 +1,107 @@
+using System.Text.Json;
+using AIThread.Service.Discovery;
+
+namespace AIThread.Tests;
+
+public sealed class IntegrationDetectorTests : IDisposable
+{
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    private string Root => Path.Combine(folder.FullName, "Sales.Web");
+
+    private void Put(string file, string contents)
+    {
+        var path = Path.Combine(Root, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, contents);
+    }
+
+    public void Dispose() => folder.Delete(true);
+
+    [Fact]
+    public void ConfigAndHttpMergeWithoutRetainingCredentialsOrUrlComponents()
+    {
+        Put(".env", "INVENTORY_API_URL=https://hidden:hideMe@private.example/path\nPAYMENT_API_KEY=hideMe\nAPI_URL=http://shipping-api:8080/hideMe\n");
+        Put("appsettings.json", """{"PaymentService":{"BaseUrl":"https://hideMe.example/path"},"ConnectionStrings":{"Db":"hideMe"}}""");
+        Put("src/index.ts", """
+            axios.post('/api/payment/process?key=hideMe', data);
+            fetch(`http://inventory-api:8080/api/items/${itemId}?key=hideMe`, { method: 'DELETE' });
+            fetch('https://john:hideMe@bad-api/api/hideMe');
+            """);
+        Put(".gitmodules", "[submodule \"ops\"]\n url = https://john:hideMe@git.example.org/org/operations.git?sig=hideMe\n");
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Contains(profile.Hints, h => h.Name == "PaymentService" && h.Contracts.Contains("POST /api/payment/process"));
+        Assert.Contains(profile.Hints, h => h.Name == "INVENTORY_API" && h.Contracts.Contains("DELETE /api/items/{id}"));
+        Assert.Contains(profile.Hints, h => h.Name == "shipping-api");
+        Assert.Contains(profile.Hints, h => h.Remote == "https://git.example.org/org/operations.git");
+        var json = JsonSerializer.Serialize(profile);
+        Assert.DoesNotContain("hideMe", json);
+        Assert.DoesNotContain("private.example", json);
+        Assert.DoesNotContain(folder.FullName, json);
+    }
+
+    [Fact]
+    public void ServedContractsAndLocalProjectsAreNotDependencies()
+    {
+        Put("src/Sales.csproj", """
+            <Project><AssemblyName>Shop.Web</AssemblyName>
+            <ProjectReference Include="../Local/Local.csproj" />
+            <ProjectReference Include="../../Warehouse/Warehouse.csproj" />
+            <PackageReference Include="Acme.Billing.Contracts" />
+            <PackageReference Include="Microsoft.Extensions.Http" /></Project>
+            """);
+        Put("src/HomeController.cs", """
+            namespace Acme.Store;
+            [Route("api/orders")] public class HomeController : ControllerBase {
+                [HttpGet] public IActionResult List() => Ok();
+            }
+            public record OrderResponse(string Reference);
+            """);
+        Put("src/app.js", "fetch('/api/orders');");
+        Put("package.json", """{"name":"shop-web","dependencies":{"@acme/stock-client":"1","axios":"1"}}""");
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Contains("Acme.Store", profile.Names);
+        Assert.Contains("Shop.Web", profile.Names);
+        Assert.Contains("OrderResponse", profile.Contracts);
+        Assert.Contains("GET /api/orders", profile.Contracts);
+        Assert.Contains("orders", profile.Modules);
+        Assert.Equal(new[] { "Acme.Billing.Contracts", "stock-client", "Warehouse" }, profile.Hints.Select(h => h.Name));
+    }
+
+    [Fact]
+    public void DeniedNestedAndOversizeFilesAreNotEvidence()
+    {
+        Put(".aithread/project.json", """{"secrets":{"deny":["private/**",".env"]}}""");
+        Put("private/app.ts", "axios.post('/api/hidden');");
+        Put(".env", "PAYMENT_API_URL=https://example.org");
+        Put("child/.git", "gitdir: anywhere");
+        Put("child/index.ts", "fetch('/api/orders');");
+        Put("big.js", "fetch('/api/huge');" + new string(' ', 512 * 1024));
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.True(profile.Partial);
+        Assert.Empty(profile.Hints);
+        Assert.Throws<OperationCanceledException>(() => IntegrationDetector.Read(Root, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void SchemasClientsAndInfrastructureExposeOnlyDeclaredSignals()
+    {
+        Put("openapi.yaml", "paths:\n  /api/catalog:\n    get:\n      description: example\ncomponents:\n  schemas:\n    BookDto:\n      type: object");
+        Put("billing.proto", "service BillingService { rpc Get (InvoiceRequest) returns (Invoice); }\nmessage InvoiceRequest {} ");
+        Put("src/Proxy.cs", """
+            var client = factory.CreateClient("Pricing");
+            await client.GetFromJsonAsync<QuoteResponse>("/api/quotes");
+            producer.ProduceAsync("orders.created", msg);
+            """);
+        Put("compose.yml", "services:\n  sales-web:\n    depends_on: [shipping, redis]\n  shipping:\n    image: local\n  redis:\n    image: redis");
+        Put(".github/workflows/build.yml", "  uses: actions/checkout@v4\n    repository: org/pipelines\n");
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Contains("BookDto", profile.Contracts);
+        Assert.Contains("InvoiceRequest", profile.Contracts);
+        Assert.Contains(profile.Hints, h => h.Kind == "openapi" && h.Contracts.Contains("GET /api/catalog"));
+        Assert.Contains(profile.Hints, h => h.Kind == "grpc" && h.Contracts.Contains("grpc BillingService"));
+        Assert.Contains(profile.Hints, h => h.Name == "Pricing" && h.Contracts.Contains("GET /api/quotes") && h.Contracts.Contains("QuoteResponse"));
+        Assert.Contains(profile.Hints, h => h.Kind == "topic" && h.Contracts.Contains("topic orders.created"));
+        Assert.Equal("shipping", Assert.Single(profile.Hints, h => h.Kind == "compose").Name);
+        Assert.Equal("pipelines", Assert.Single(profile.Hints, h => h.Kind == "ci").Name);
+    }
+}

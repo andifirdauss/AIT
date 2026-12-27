@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const { locale, isEn, t, api, toast, escapeHtml, fmt, stream, debounce, renderRouterPill, routerKeyState, pager } = window.AIThread;
+  const { locale, isEn, t, api, toast, escapeHtml, fmt, stream, debounce, renderRouterPill, routerKeyState } = window.AIThread;
+  const { pager } = window.AIThread.ui;
   const el = id => document.getElementById(id);
   let settings = null;
 
@@ -411,7 +412,7 @@
         row.querySelector('[data-secret-value]').textContent = shown.value;
         event.target.closest('[data-secret-reveal]').remove();
       } else if (event.target.closest('[data-secret-allow]')) {
-        if (!confirm(t('Tandai nilai ini bukan secret? Nilai ini akan dikirim ke model apa adanya di mesin ini.', 'Mark this value as not secret? It will be sent to the model as it is on this machine.'))) return;
+        if (!await window.AIThread.ui.confirmAction(t('Tandai nilai ini bukan secret? Nilai ini akan dikirim ke model apa adanya di mesin ini.', 'Mark this value as not secret? It will be sent to the model as it is on this machine.'), t('Izinkan', 'Allow'), true)) return;
         await api.post(`/api/security/secrets/${id}/allow`);
         toast(t('Ditandai bukan secret: nilai ini tidak disamarkan lagi.', 'Marked as not secret: this value is no longer masked.'));
         await loadSecrets();
@@ -430,7 +431,7 @@
   el('securityForm').addEventListener('submit', async event => {
     event.preventDefault();
     const body = { maskingEnabled: el('secMasking').checked, passthroughMasking: el('secPassthrough').checked };
-    if (!body.maskingEnabled && !confirm(t('Matikan penyamaran secret? Isi file, prompt, dan output tool akan dikirim ke model apa adanya, termasuk password dan API key.', 'Turn secret masking off? File contents, prompts and tool output will be sent to the model as they are, passwords and API keys included.'))) return;
+    if (!body.maskingEnabled && !await window.AIThread.ui.confirmAction(t('Matikan penyamaran secret? Isi file, prompt, dan output tool akan dikirim ke model apa adanya, termasuk password dan API key.', 'Turn secret masking off? File contents, prompts and tool output will be sent to the model as they are, passwords and API keys included.'), t('Nonaktifkan', 'Disable'), true)) return;
     try {
       fillSecurity(await api.put('/api/security', body));
       toast(t('Pengaturan keamanan tersimpan.', 'Security settings saved.'));
@@ -529,7 +530,7 @@
     const button = event.target.closest('button[data-tg-allow], button[data-tg-delete], button[data-tg-revoke]');
     if (!button) return;
     const { tgAllow, tgDelete, tgRevoke } = button.dataset;
-    if (tgRevoke && !confirm(t('Cabut akses chat ini? Chat tidak bisa lagi mengirim prompt ke AIT.', 'Revoke the access of this chat? It can no longer send prompts to AIT.'))) return;
+    if (tgRevoke && !await window.AIThread.ui.confirmAction(t('Cabut akses chat ini? Chat tidak bisa lagi mengirim prompt ke AIT.', 'Revoke the access of this chat? It can no longer send prompts to AIT.'), t('Cabut akses', 'Revoke'), true)) return;
     button.disabled = true;
     try {
       if (tgAllow) {

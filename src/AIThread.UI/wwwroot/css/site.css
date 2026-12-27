@@ -345,6 +345,69 @@ body {
   cursor: pointer;
 }
 
+.project-list { container: projects / inline-size; }
+.project-toolbar, .project-actions, .project-stacks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.project-toolbar { padding: 1rem; gap: .75rem; }
+.project-toolbar input { width: min(100%, 24rem); }
+.project-toolbar button { margin-left: auto; padding-inline: 0; }
+.project-table { table-layout: fixed; font-size: .9rem; }
+.project-table :is(th, td) { padding: .7rem .5rem; overflow-wrap: anywhere; }
+.project-table :is(th, td):first-child { padding-left: 1rem; }
+.project-table :is(th, td):last-child { padding-right: 1rem; text-align: right; }
+.project-table th { background: var(--bs-tertiary-bg); font-size: .8125rem; font-weight: 600; }
+.project-table th:nth-child(2) { width: 14%; }
+.project-table th:nth-child(n+3):nth-child(-n+5) { width: 5rem; }
+.project-table th:nth-child(6) { width: 9rem; }
+.project-table th:last-child { width: 12rem; }
+.project-table :is(th, td):nth-child(n+3):nth-child(-n+5) { text-align: right; font-variant-numeric: tabular-nums; }
+.project-table :is(th, td):nth-child(6) { padding-left: 1.25rem; }
+.project-table tr:focus-within td { background: var(--bs-tertiary-bg); }
+.project-identity .text-truncate { color: var(--bs-secondary-color); font-size: .8rem; }
+.project-identity a, .project-actions .btn-link { text-decoration: none; }
+.project-identity a:hover, .project-actions .btn-link:hover { text-decoration: underline; }
+.project-actions { justify-content: flex-end; gap: .25rem; }
+.project-actions button { white-space: nowrap; }
+.project-actions .btn-outline-secondary { --bs-btn-color: var(--bs-body-color); --bs-btn-border-color: var(--bs-border-color-translucent); }
+.project-actions .link-danger { color: var(--bs-danger-text-emphasis) !important; }
+.project-stacks { gap: .25rem; }
+.project-stacks span { background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: .375rem; padding: .1rem .4rem; font-size: .75rem; }
+@container projects (min-width: 44rem) and (max-width: 63rem) {
+  .project-table th:nth-child(2) { width: 6rem; }
+  .project-table th:nth-child(n+3):nth-child(-n+5) { width: 4.5rem; }
+  .project-table th:nth-child(6) { width: 8rem; }
+  .project-table th:last-child { width: 11rem; }
+  .project-table :is(th, td):nth-child(6) { padding-left: .65rem; }
+}
+@container projects (width < 44rem) {
+  .project-table, .project-table tbody { display: block; }
+  .project-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .project-table tr[data-href] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem .5rem;
+    border-top: 1px solid var(--bs-border-color);
+    padding: 1rem;
+    align-items: center;
+  }
+  .project-table tr[data-href] > td:nth-child(n) { min-width: 0; padding: 0; border: 0; text-align: left; }
+  .project-identity, .project-table td:nth-child(2) { grid-column: 1 / -1; }
+  .project-table td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--bs-secondary-color); }
+  .project-table td:nth-child(6) { font-size: .8rem; color: var(--bs-secondary-color); }
+  .project-table td:last-child { grid-column: 2 / -1; }
+  .project-table td.empty-state { display: block; text-align: center; }
+}
+@container projects (max-width: 32rem) {
+  .project-toolbar input { width: 100%; }
+  .project-toolbar { gap: .25rem .5rem; }
+  .project-table tr[data-href] { padding: .75rem; }
+  .project-actions button { padding-inline: .35rem; }
+}
+
 /* The thread list also lives in a nested Project column. Adapt to the card, not the viewport. */
 .thread-list { container: thread-list / inline-size; }
 .thread-search { width: min(100%, 16rem); }
@@ -718,19 +781,23 @@ body {
   font-size: .8rem;
 }
 
-.cli-global-status > .form-switch {
-  flex: none;
-}
-
-.cli-global-status > .flex-grow-1 {
+.cli-global-status .mono,
+.cli-card .card-header > span:nth-child(2) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.cli-global-status > .badge {
-  max-width: 45%;
+.cli-global-status .badge,
+.cli-card .card-header > .small {
+  flex: none;
+  white-space: nowrap;
+}
+
+.cli-global-status .badge.text-bg-warning {
+  max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
 /* Each CLI card is tinted with its tool's logo color (data-cli-brand = the integration id) so the cards no longer blend
@@ -1125,6 +1192,39 @@ body {
 /* Window controls, macOS style — the project standard for close / minimize / maximize (TagHelpers/WinControls,
    site.js winControls / winFrame). Red closes, yellow folds the window to its title bar (a modal docks at the
    bottom of the screen), green fills the screen; the symbols show on hover, an inactive button is grey. */
+#aitDialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: .875rem;
+  box-shadow: 0 16px 48px rgb(0 0 0 / .24);
+  overflow-wrap: anywhere;
+}
+#aitDialog[open] { display: flex; flex-direction: column; }
+#aitDialog::backdrop { background: rgb(0 0 0 / .48); }
+html:has(#aitDialog[open]) { overflow: hidden; }
+html:has(#aitDialog.preserve-scrollbar-gutter[open]) { scrollbar-gutter: stable; }
+#aitDialog .win-bar { padding: .875rem 1.25rem; flex: none; }
+.ait-dialog-body { padding: 1.25rem; overflow-y: auto; overscroll-behavior: contain; }
+#aitDialogMessage { white-space: pre-line; }
+#aitDialogMessage:empty + textarea { margin-top: 0 !important; }
+.ait-dialog-option:not([hidden]) {
+  display: flex;
+  gap: .625rem;
+  align-items: flex-start;
+  padding: .75rem;
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  border-radius: .5rem;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.ait-dialog-option input { flex: none; }
+#aitDialog footer { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; padding: 0 1.25rem 1.25rem; }
+
 .win-controls {
   display: inline-flex;
   align-items: center;
@@ -1254,6 +1354,27 @@ body.win-has-max { overflow: hidden; }
 }
 
 .modal-header.win-bar .modal-title { flex: 1; min-width: 0; }
+
+.repo-scan-body { container: repo-scan / inline-size; }
+.repo-scan-body summary { cursor: pointer; width: fit-content; }
+.repo-scan-row { padding: .75rem; overflow-wrap: anywhere; }
+.repo-scan-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .5rem;
+}
+.repo-scan-line > input { grid-column: 1; }
+.repo-scan-info { grid-column: 2; }
+.repo-scan-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; }
+.repo-scan-row [data-repo-commits] span { display: inline-block; margin-inline-end: .5rem; }
+.repo-scan-row [data-repo-commits] span[hidden] { display: none; }
+.repo-scan-row code { color: inherit; }
+.repo-scan-footer { gap: .5rem; }
+.repo-scan-footer > * { margin: 0; }
+@container repo-scan (width < 34rem) {
+  .repo-scan-actions { grid-column: 2; }
+}
 
 /* A minimized modal docks at the bottom center (clear of the toasts on the right) as its title bar; the page behind
    it stays usable. */

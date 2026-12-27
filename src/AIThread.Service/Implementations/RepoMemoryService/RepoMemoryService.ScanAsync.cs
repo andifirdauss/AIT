@@ -14,8 +14,7 @@ public sealed partial class RepoMemoryService
         var project = await GetProjectAsync(projectId, cancellationToken)
             ?? throw new AppValidationException(Lang.T("Proyek tidak ditemukan.", "Project not found."));
         var slot = _slots.GetOrAdd(projectId, static _ => new ScanSlot());
-        if (Interlocked.CompareExchange(ref slot.Scanning, 1, 0) != 0)
-            throw new AppValidationException(Lang.T("Pemindaian repo ini sedang berjalan.", "This repository scan is already running."));
+        if (Interlocked.CompareExchange(ref slot.Scanning, QuickScan, 0) != 0) throw ScanBusy;
 
         try
         {
@@ -56,7 +55,8 @@ public sealed partial class RepoMemoryService
                     Commit = snapshot.Commit,
                     Ref = snapshot.Ref,
                     ScannedAt = clock.GetUtcNow().UtcDateTime,
-                    Findings = observations.SelectMany(o => o.Findings).ToArray()
+                    Findings = observations.SelectMany(o => o.Findings).ToArray(),
+                    Deep = state.Deep is { Published: true } deep ? deep with { Published = false } : state.Deep
                 };
                 await WriteStateAsync(projectId, state, cancellationToken);
             }

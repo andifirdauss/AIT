@@ -633,6 +633,83 @@ public class MemoryLabelTests
         Assert.StartsWith("Gagal dilabeli otomatis", row.ReviewReason);
     }
 
+    [Fact]
+    public async Task Smart_memory_separates_equivalent_amounts_changed_thresholds_and_opposite_rules()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await SetKeyAsync(harness, "k");
+        using var shortDb = new TempWorkspace();
+        var memory = CreateMemoryService(harness, shortDb);
+        Task<Guid> Rule(string description, string module = "Payment") =>
+            AddLabeledLongAsync(harness, "k", module, MemoryKind.Rule, ["Approval"], description: description);
+        var first = await Rule("Approval transaksi di atas Rp10 juta membutuhkan Manager.");
+        var same = await Rule("Transactions over 10,000,000 require manager approval.");
+        var changed = await Rule("Approval transaksi di atas Rp25 juta membutuhkan Manager.");
+        var allow = await Rule("Users can delete invoices.");
+        var deny = await Rule("Pengguna tidak boleh menghapus tagihan.");
+        var other = await Rule("Users can delete invoices.", "Billing");
+        await AddLabeledLongAsync(harness, "foreign", "Payment", MemoryKind.Rule, ["Approval"], description: "Users can delete invoices.");
+        var report = await memory.InspectAsync(harness.ProjectId, "approval", default);
+        string Reason(Guid left, Guid right) => Assert.Single(report.Candidates, c =>
+            c.First == left && c.Second == right || c.First == right && c.Second == left).Reason;
+        Assert.Equal("duplicate", Reason(first, same));
+        Assert.Contains(report.Candidates, c => c.Reason == "numeric" && (c.First == changed && (c.Second == first || c.Second == same)
+            || c.Second == changed && (c.First == first || c.First == same)));
+        Assert.Equal("polarity", Reason(allow, deny));
+        Assert.DoesNotContain(report.Candidates, c => c.First == other || c.Second == other);
+        Assert.DoesNotContain(report.Items, a => a.Item.ProjectKey == "foreign");
+        var search = await memory.GetIndexAsync(harness.ProjectId, "approval", 20);
+        Assert.Equal(search.Select(e => e.Id), report.Selected.Select(e => e.Id));
+        Assert.Contains(report.Selected, e => e.Id == changed && e.Selection!.Matches.Contains("approval") && e.Selection.Score > 0);
+    }
+
+    [Fact]
+    public async Task Smart_memory_reviews_expire_with_content_and_exclude_from_planner_but_not_management()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        await SetKeyAsync(harness, "k");
+        using var shortDb = new TempWorkspace();
+        var memory = CreateMemoryService(harness, shortDb);
+        var id = await AddLabeledLongAsync(harness, "k", "User", MemoryKind.Change, ["Password"], description: "Password wajib 10 karakter.");
+        var thread = new ThreadRun { ProjectId = harness.ProjectId, Status = ThreadStatus.Completed,
+            UnitTestJson = new UnitTestReport { Outcome = UnitTestReport.Passed, Tests = [new() { After = "passed", Verdict = UnitTestReportItem.Ok }] }.ToJson() };
+        await using (var db = await harness.CreateDbAsync())
+        {
+            db.Threads.Add(thread);
+            db.ThreadFileSnapshots.AddRange(new ThreadFileSnapshot { ThreadRunId = thread.Id, FilePath = "Account.cs", AfterHash = "new" },
+                new ThreadFileSnapshot { ThreadRunId = thread.Id, FilePath = "Same.cs", Existed = true, OriginalHash = "same", AfterHash = "same" });
+            await db.SaveChangesAsync();
+            await db.LongMemories.Where(m => m.Id == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.SourceThreadId, thread.Id)
+                .SetProperty(m => m.CreatedAt, new DateTime(2001, 1, 1)).SetProperty(m => m.UpdatedAt, (DateTime?)null));
+        }
+        async Task<MemoryAssessment> Inspect() => Assert.Single((await memory.InspectAsync(harness.ProjectId, "password", default)).Items);
+        var old = await Inspect();
+        Assert.True(old.Evidence.Expired);
+        Assert.Equal(1, old.Evidence.ChangedFiles);
+        Assert.Equal("passed", old.Evidence.UnitTests);
+        await memory.DecideAsync(id, new(harness.ProjectId, old.Version, "confirm"), default);
+        var confirmed = await Inspect();
+        Assert.False(confirmed.Evidence.Expired);
+        Assert.True(confirmed.Evidence.Confidence > old.Evidence.Confidence);
+        await Assert.ThrowsAsync<AppValidationException>(() => memory.DecideAsync(id, new(harness.ProjectId, old.Version, "retire"), default));
+        await memory.DecideAsync(id, new(harness.ProjectId, confirmed.Version, "retire"), default);
+        var query = new MemoryQuery(null, MemoryType.Project, harness.ProjectId, null);
+        Assert.Empty((await memory.QueryAsync(query with { ActiveOnly = true })).Items);
+        Assert.Single((await memory.QueryAsync(query)).Items);
+        Assert.Empty(await memory.GetIndexAsync(harness.ProjectId, "password", 20));
+        Assert.Empty(await memory.GetModuleMemoryAsync(harness.ProjectId, ["User"], 2));
+        Assert.Empty(await memory.GetManyAsync([id]));
+        await using (var db = await harness.CreateDbAsync())
+        {
+            await db.LongMemories.Where(m => m.Id == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.Description, "Password wajib 12 karakter."));
+            await db.Threads.Where(t => t.Id == thread.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.RolledBackAt, DateTime.UtcNow));
+        }
+        var edited = await Inspect();
+        Assert.Null(edited.Evidence.RetiredAt);
+        Assert.Equal(0, edited.Evidence.Confidence);
+        Assert.Single(await memory.GetIndexAsync(harness.ProjectId, "password", 20));
+    }
+
     private static MemoryIndexEntry Entry(string module, MemoryKind kind, IReadOnlyList<string> keywords) =>
         new(Guid.NewGuid(), MemoryLevel.Long, MemoryType.Project, module, DateTime.UtcNow, module, [MemoryLayer.Logic], kind, null, keywords);
 
@@ -651,7 +728,7 @@ public class MemoryLabelTests
             harness.Service<IEventBus>(),
             harness.Service<IActivityLogService>(),
             Options.Create(new AIThreadOptions()),
-            NullLogger<MemoryService>.Instance);
+            NullLogger<MemoryService>.Instance, Path.Combine(shortDb.Root, "reviews"));
     }
 
     private static async Task SetKeyAsync(OrchestrationHarness harness, string key)

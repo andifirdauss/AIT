@@ -296,7 +296,10 @@
     return async () => {
       const selected = Object.fromEntries(Object.keys(appLabels).map(id => [id, form.elements[id].checked]));
       if (!Object.values(selected).some(Boolean)) throw new Error(t('Pilih aplikasi atau file proyek.', 'Choose an app or project files.'));
-      const result = await api.put(`/api/hub/${project.id}`, { ...selected, notifications: !hub.enabled || hub.notifications });
+      const result = await api.put(`/api/hub/${project.id}`, {
+        ...selected, notifications: !hub.enabled || hub.notifications,
+        desktopBudgetTokens: hub.desktopBudgetTokens, fileBudgetChars: hub.fileBudgetChars, autoRefresh: hub.autoRefresh
+      });
       if (!Object.keys(selected).every(k => !selected[k] || result[k === 'files' ? 'filesReady' : k + 'Linked'])) {
         throw new Error(result.warnings.join(' ') || t('Satu atau beberapa koneksi belum siap.', 'One or more connections are not ready.'));
       }

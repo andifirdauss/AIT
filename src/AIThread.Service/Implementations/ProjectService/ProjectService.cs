@@ -17,7 +17,7 @@ public sealed partial class ProjectService(
     IKnowledgeHub hub,
     IEventBus eventBus,
     IActivityLogService activityLog,
-    ILogger<ProjectService> logger) : IProjectService
+    ILogger<ProjectService> logger, IRepositoryDiscovery? discovery = null) : IProjectService
 {
     // A session keeps its decision for a while so every prompt does not rescan the disk; ignored sessions are
     // re-checked after a few seconds, in case a marker (.git, a manifest) was added in the meantime.

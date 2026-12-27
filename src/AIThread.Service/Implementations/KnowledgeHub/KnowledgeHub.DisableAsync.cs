@@ -16,6 +16,8 @@ public sealed partial class KnowledgeHub
             var (project, state, _) = session;
             if (!File.Exists(session.Path)) return Task.FromResult(View(session));
             state.Enabled = false;
+            _prepared.TryRemove(projectId, out _);
+            state.LastPreparedAt = null;
             state.CursorLinked = state.ClaudeLinked = state.CodexLinked = false;
             Save(session); // Revoke access even when a client config is read-only or the checkout has disappeared.
             HubHeadCheckpoint.For(projectId).Clear();

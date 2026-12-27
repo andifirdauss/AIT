@@ -112,6 +112,7 @@
   }
 
   function row(m) {
+    const history = m.level === 'Long' ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-memory-history="${m.id}" data-project-id="${m.projectId || ''}" data-memory-type="${m.type}">${t('Riwayat', 'History')}</button>` : '';
     return (isEn ? `<tr>
       <td>${levelCell(m)}</td>
       <td><span class="badge ${m.type === 'Project' ? 'text-bg-primary' : 'text-bg-success'}">${m.type}</span></td>
@@ -121,6 +122,7 @@
       <td>${m.level === 'Long' ? fmt.number(m.hitCount) : '–'}</td>
       <td class="text-end text-nowrap">
         <button type="button" class="btn btn-sm btn-outline-secondary" data-edit="${m.id}">Open</button>
+        ${history}
         ${m.level === 'Short' ? `<button type="button" class="btn btn-sm btn-outline-info" data-promote="${m.id}" title="Move to long memory now">→ DB</button>` : ''}
         <button type="button" class="btn btn-sm btn-outline-danger" data-delete="${m.id}">Delete</button>
       </td>
@@ -133,6 +135,7 @@
       <td>${m.level === 'Long' ? fmt.number(m.hitCount) : '–'}</td>
       <td class="text-end text-nowrap">
         <button type="button" class="btn btn-sm btn-outline-secondary" data-edit="${m.id}">Buka</button>
+        ${history}
         ${m.level === 'Short' ? `<button type="button" class="btn btn-sm btn-outline-info" data-promote="${m.id}" title="Pindahkan ke long memory sekarang">→ DB</button>` : ''}
         <button type="button" class="btn btn-sm btn-outline-danger" data-delete="${m.id}">Hapus</button>
       </td>
@@ -236,9 +239,11 @@
     el('filterProject').innerHTML = (isEn ? `<option value="">All projects</option>${options}` : `<option value="">Semua project</option>${options}`);
     el('reviewProject').innerHTML = (isEn ? `<option value="">All projects (memory only)</option>${options}` : `<option value="">Semua project (memory saja)</option>${options}`);
     el('memoryProject').innerHTML = options || t('<option value="">(belum ada project)</option>', '<option value="">(no project yet)</option>');
+    el('smartProject').innerHTML = el('memoryProject').innerHTML;
     if (window.initialProjectId) {
       el('filterProject').value = window.initialProjectId;
       el('reviewProject').value = window.initialProjectId;
+      el('smartProject').value = window.initialProjectId;
     }
   }
 
@@ -541,7 +546,7 @@
   }
 
   async function remove(memory) {
-    if (!confirm((isEn ? `Delete memory "${memory.label}"?` : `Hapus memory "${memory.label}"?`))) return;
+    if (!await window.AIThread.ui.confirmAction((isEn ? `Delete memory "${memory.label}"?` : `Hapus memory "${memory.label}"?`), t('Hapus', 'Delete'), true)) return;
     try {
       await api.del(`/api/memory/${memory.level}/${memory.id}`);
       toast(t('Memory dihapus.', 'Memory deleted.'));
@@ -576,6 +581,116 @@
       setTimeout(loadRelabel, 800);
     } catch (error) {
       toast(recoveryError(error, t('Migrasi label tidak dapat dijalankan.', 'Label migration could not start.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')), 'error');
+    }
+  });
+
+  const smartResult = el('smartResult');
+  let smartRequest = 0;
+  let smartItems = new Map();
+  let smartPairs = [];
+  let smartGroups = [];
+
+  function renderAssessments(group, offset) {
+    const rows = smartGroups[group];
+    el(`smartGroup${group}`).innerHTML = rows.slice(offset, offset + 10).map(a => `<div class="border-top">${smartEvidence(a)}</div>`).join('')
+      + (rows.length > 10 ? `<div class="d-flex flex-wrap align-items-center gap-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-group="${group}" data-offset="${offset - 10}" ${offset === 0 ? 'disabled' : ''}>${t('Sebelumnya', 'Previous')}</button>
+        ${offset + 1}–${Math.min(offset + 10, rows.length)} / ${rows.length}
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-group="${group}" data-offset="${offset + 10}" ${offset + 10 >= rows.length ? 'disabled' : ''}>${t('Berikutnya', 'Next')}</button></div>` : '');
+  }
+
+  function smartEvidence({ item, evidence: e, version }, quote) {
+    const test = e.unitTests === 'passed' ? t('lulus', 'passed') : e.unitTests === 'failed' ? t('gagal', 'failed') : t('tanpa bukti', 'no evidence');
+    const details = [fmt.dateTime(item.createdAt), `${t('Keyakinan', 'Confidence')} ${e.confidence}/100`,
+      `${t('File berubah', 'Changed files')}: ${e.changedFiles}`, `Unit test: ${test}`];
+    if (e.rolledBack) details.push(t('Dibatalkan', 'Rolled back'));
+    if (e.confirmedAt) details.push(`${t('Dikonfirmasi', 'Confirmed')} ${fmt.dateTime(e.confirmedAt)}`);
+    if (e.retiredAt) details.push(`${t('Dikecualikan', 'Excluded')} ${fmt.dateTime(e.retiredAt)}`);
+    else if (e.expired) details.push(`${t('Perlu dicek ulang. Acuan', 'Check validity. Reference date')}: ${fmt.dateTime(e.referenceDate)}`);
+    const action = (value, name) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-smart-id="${item.id}" data-smart-action="${value}" data-version="${escapeHtml(version)}">${name}</button>`;
+    return `<article class="py-2"><strong>${escapeHtml(item.label)}</strong>
+      <div class="small text-secondary mb-1">${escapeHtml(details.join(' · '))}</div>
+      ${quote ? `<blockquote class="mb-2">${escapeHtml(quote)}</blockquote>` : ''}
+      <details class="small"><summary>${t('Isi lengkap', 'Full text')}</summary><div style="white-space:pre-wrap">${escapeHtml(item.description)}</div></details>
+      <div class="d-flex flex-wrap gap-2 mt-2">${action('confirm', e.retiredAt ? t('Konfirmasi dan gunakan lagi', 'Confirm and use again') : t('Konfirmasi', 'Confirm'))}
+      ${e.retiredAt ? '' : action('retire', t('Kecualikan dari planner', 'Exclude from planner'))}</div></article>`;
+  }
+
+  function smartSelection(entry) {
+    const s = entry.selection;
+    const why = [entry.level, entry.type];
+    if (s.recent) why.push(t('Terbaru', 'Most recent'));
+    else {
+      why.push(`${t('Skor', 'Score')} ${s.score.toFixed(2)}`);
+      if (s.modules.length) why.push(`${t('Modul', 'Module')}: ${s.modules.join(', ')}`);
+      if (s.matches.length) why.push(`${t('Kata cocok', 'Matched terms')}: ${s.matches.join(', ')}`);
+      if (s.labelBonus) why.push(`${t('Bonus label', 'Label bonus')} +${s.labelBonus}`);
+      if (entry.labeled) why.push(`${t('Dibaca', 'Reads')}: ${entry.hitCount}`);
+    }
+    if (entry.gitNote) why.push(entry.gitNote);
+    return `<li class="mb-2">${escapeHtml(entry.title || entry.label)}<div class="small text-secondary">${escapeHtml(why.join(' · '))}</div></li>`;
+  }
+
+  function renderPairs(offset = 0) {
+    const reasons = { numeric: t('Nilai berbeda', 'Different values'), polarity: t('Aturan berlawanan', 'Opposite rules'), duplicate: t('Kemungkinan duplikat', 'Possible duplicate') };
+    el('smartPairs').innerHTML = smartPairs.slice(offset, offset + 5).map(p => `<section class="border-top py-2">
+        <strong>${reasons[p.reason]}</strong> · ${t('Kemiripan istilah', 'Term similarity')} ${Math.round(p.similarity * 100)}%
+        <div class="row g-3"><div class="col-md-6">${smartEvidence(smartItems.get(p.first), p.firstValue)}</div>
+        <div class="col-md-6">${smartEvidence(smartItems.get(p.second), p.secondValue)}</div></div></section>`).join('')
+      + (smartPairs.length > 5 ? `<div class="d-flex flex-wrap gap-2 align-items-center"><button type="button" class="btn btn-sm btn-outline-secondary" data-pairs="${offset - 5}" ${offset === 0 ? 'disabled' : ''}>${t('Sebelumnya', 'Previous')}</button>
+        ${offset + 1}–${Math.min(offset + 5, smartPairs.length)} / ${smartPairs.length}
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-pairs="${offset + 5}" ${offset + 5 >= smartPairs.length ? 'disabled' : ''}>${t('Berikutnya', 'Next')}</button></div>` : '');
+  }
+
+  async function analyzeSmart() {
+    const request = ++smartRequest;
+    const params = new URLSearchParams({ projectId: el('smartProject').value, text: el('smartText').value.trim() });
+    smartResult.textContent = t('Menganalisis memory…', 'Analyzing memory…');
+    try {
+      const report = await api.get(`/api/memory/smart?${params}`);
+      if (request !== smartRequest) return;
+      smartItems = new Map(report.items.map(a => [a.item.id, a]));
+      smartPairs = report.candidates;
+      const expired = report.items.filter(a => a.evidence.expired && !a.evidence.retiredAt);
+      const retired = report.items.filter(a => a.evidence.retiredAt);
+      smartGroups = [expired, retired, report.items];
+      const group = (label, index) => `<details class="mt-3"><summary>${label} (${smartGroups[index].length})</summary><div id="smartGroup${index}"></div></details>`;
+      smartResult.innerHTML = `<p class="small text-secondary">${isEn ? `Reviewed ${report.items.length} of ${report.total} entries, newest first. Check entries after ${report.expiryDays} days without an update or confirmation.` : `Ditinjau ${report.items.length} dari ${report.total} entri, terbaru dahulu. Periksa entri setelah ${report.expiryDays} hari tanpa pembaruan atau konfirmasi.`}</p>
+        <details class="mb-3" open><summary class="fw-semibold">${t('Mengapa planner memilih ini?', 'Why did the planner select these?')} (${report.selected.length})</summary>
+        <p class="small text-secondary">${t('Simulasi pencarian, tanpa konteks sesi. Wiki, label terstruktur, dan label lama punya kuota sendiri. Istilah langka lebih berbobot pada label terstruktur. Jika skor sama, jumlah baca, jenis penyimpanan, lalu waktu menjadi penentu. Catatan Git dapat menurunkan urutan.', 'Search preview without session context. Wiki, structured labels and legacy labels have separate quotas. Rare terms weigh more for structured labels. Read count, storage level and date break ties for these labels. Git notes can lower priority.')}</p>
+        ${report.selected.length ? `<ol>${report.selected.map(smartSelection).join('')}</ol>` : t('Tidak ada hasil.', 'No matches.')}</details>
+        <div class="fw-semibold">${t('Pasangan untuk ditinjau', 'Pairs to review')} (${smartPairs.length})</div><div id="smartPairs"></div>
+        ${group(t('Perlu dicek ulang', 'Check validity'), 0)}${group(t('Dikecualikan', 'Excluded'), 1)}${group(t('Semua yang dianalisis', 'All reviewed entries'), 2)}`;
+      renderPairs();
+      smartGroups.forEach((_, index) => renderAssessments(index, 0));
+    } catch (error) {
+      if (request === smartRequest) smartResult.textContent = recoveryError(error, t('Analisis gagal.', 'Analysis failed.'), t('Coba lagi.', 'Try again.'));
+    }
+  }
+
+  el('smartForm').addEventListener('submit', event => { event.preventDefault(); analyzeSmart(); });
+  el('smartForm').addEventListener('input', () => {
+    smartRequest++;
+    smartItems.clear();
+    smartPairs = [];
+    smartGroups = [];
+    smartResult.replaceChildren();
+  });
+  smartResult.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.pairs !== undefined) return renderPairs(Number(button.dataset.pairs));
+    if (button.dataset.group !== undefined) return renderAssessments(Number(button.dataset.group), Number(button.dataset.offset));
+    const { smartId, smartAction, version } = button.dataset;
+    if (!smartId) return;
+    const request = smartRequest;
+    button.disabled = true;
+    try {
+      await api.post(`/api/memory/smart/${smartId}`, { projectId: el('smartProject').value, version, action: smartAction });
+      toast(t('Keputusan disimpan di mesin ini.', 'Decision saved on this machine.'), 'success');
+      if (request === smartRequest) await analyzeSmart();
+    } catch (error) {
+      toast(recoveryError(error, t('Keputusan gagal disimpan.', 'Decision not saved.'), t('Jalankan analisis lagi.', 'Analyze again.')), 'error');
+      button.disabled = false;
     }
   });
 
@@ -691,7 +806,7 @@
     try {
       const params = filterParams();
       if (longOffline) {
-        if (!confirm(t('Database eksternal belum tersinkron. Ekspor memori lokal tanpa katalog unit test dan akun uji?', 'The external database is not in sync. Export local memory without the unit-test catalog and test accounts?'))) return;
+        if (!await window.AIThread.ui.confirmAction(t('Database eksternal belum tersinkron. Ekspor memori lokal tanpa katalog unit test dan akun uji?', 'The external database is not in sync. Export local memory without the unit-test catalog and test accounts?'), t('Ekspor', 'Export'))) return;
         params.set('includeUnitTests', 'false');
         params.set('includeTestAccounts', 'false');
       }

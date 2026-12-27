@@ -236,6 +236,9 @@ public sealed class RecordingObserver : IThreadObserver
 // Memory as the planner and the extractor see it: an empty index, and every saved memory recorded.
 public sealed class RecordingMemoryService : IMemoryService
 {
+    public Task<SmartMemoryReport> InspectAsync(Guid projectId, string? text, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task DecideAsync(Guid id, SmartMemoryDecision decision, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     private readonly ConcurrentQueue<(SaveMemoryRequest Request, Guid? ThreadId)> _saved = new();
     private readonly TaskCompletionSource _firstSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

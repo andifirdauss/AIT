@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, stream, debounce, pager } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, stream, debounce } = window.AIThread;
+  const { pager } = window.AIThread.ui;
   const el = id => document.getElementById(id);
 
   const skillStates = {
@@ -201,7 +202,7 @@
     const button = event.target.closest('button[data-skill-sync], button[data-skill-delete]');
     if (!button) return;
     const { skillSync, skillDelete, name } = button.dataset;
-    if (skillDelete && !confirm((isEn ? `Delete source "${name}" with all its skills? They are also detached from the nodes using them.` : `Hapus sumber "${name}" beserta semua skill-nya? Skill ini juga dilepas dari node yang memakainya.`))) return;
+    if (skillDelete && !await window.AIThread.ui.confirmAction((isEn ? `Delete source "${name}" with all its skills? They are also detached from the nodes using them.` : `Hapus sumber "${name}" beserta semua skill-nya? Skill ini juga dilepas dari node yang memakainya.`), t('Hapus', 'Delete'), true)) return;
     button.disabled = true;
     try {
       if (skillSync) {

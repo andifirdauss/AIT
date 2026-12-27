@@ -83,6 +83,10 @@ Loopback only. Prefix `/api/hub/{projectId}`. Web writes require `X-AIT-Hub-UI: 
 |---|---|---|
 | GET, PUT, DELETE | `/` | Status, enable or update `{cursor, claude, files, notifications}` (boolean), disable. Status includes `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
 | GET | `/context?query=` | Project context text to copy. |
+| POST | `/prepare` | Prepare context again. `PUT /` accepts `desktopBudgetTokens`, `fileBudgetChars`, `autoRefresh`. |
+| GET | `/summary`, `/timeline?take=100` | Session summary and project activity, latest first. |
+| GET | `/diagnostics?client=cursor` | Statistics from the last 500 successful desktop requests; client filter optional. |
+| GET | `/api/hub/inbox` (absolute) | Queue across enabled projects. Use each report’s project ID for review. |
 | POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Initial status `Pending`. |
 | POST | `/reports/{id}/approve` or `/reports/{id}/reject` | Human review. Result `Approved` or `Rejected`. |
 | GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Local `cursor` or `claude` connector only, with `X-AIT-Desktop: 1`, no Origin. Cannot approve. |
@@ -211,6 +215,9 @@ no key yet). Responses **never** hold the snapshot of a test file's content; onl
 
 ### Memory
 
+- `GET /api/memory/smart?projectId=…&text=…`: evidence, potential duplicates or conflicts and selection reasons. `POST /api/memory/smart/{id}` with `{projectId, version, action}` (`confirm` or `retire`) for the reviewed version.
+- `GET /api/memory/long/{id}/history` with `projectId` or `knowledge=true`, optional `before`. `POST /api/memory/long/{id}/history/{revisionId}/restore` with the same scope and `expectedHash` from history. On `409`, reload before deciding.
+
 `GET /api/memory?kind=Lesson` lists regression lessons. Manual `POST` and `PUT` cannot create or edit a `Lesson`; `DELETE` remains available.
 
 | Method | Path | Body / query |
@@ -244,7 +251,17 @@ same project when the memory was written by another developer). Structured label
 Kind`, or the old label when unlabeled), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `labeled`, `legacyLabel`,
 `reviewReason`.
 
+### Project integrations
+
+Loopback only. `GET /api/discovery` returns project IDs awaiting review. `GET /api/discovery/{id}` returns the graph, evidence, candidates and local permissions. `POST /api/discovery/{id}` requires `X-AIT-Discovery: 1` and `{action, sourceId, name}`. Actions: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Supply `path`, `targetId` or `remote` as appropriate. Search, workspace approval, clone, link and unlink require `confirm: true`. `shareContext` and `shareTeam` are independent, defaulting to false. On `unlink`, `shareTeam: true` removes team metadata too.
+
+### Cross-repository analysis
+
+Loopback only. `GET /api/projects/{id}/repo-intelligence/projects` lists available projects. Send `POST /api/projects/{id}/repo-intelligence` with `{ "projectIds": ["…"] }`, including the current project and up to four others, without duplicates. Check `coverage` and `limited` before interpreting `sites`, `edges`, `flows` or `candidates`. Indices refer to `sites` in that response.
+
 ### Repository baseline
+
+`POST /api/repo-memory/{projectId}/deep-scan` starts or resumes a deep scan. Check `GET /api/repo-memory` for `isDeepScanning`, `deepScanEligible`, `deepScanCompleted`, `deepScanReused`, `deepScanPublished`. Completed files alone do not indicate that both stores were updated.
 
 | Method | Path | Description |
 |---|---|---|

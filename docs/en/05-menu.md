@@ -90,6 +90,12 @@ Example: `{"module":"Orders","summary":"Restrict cancellation after approval","f
 
 Only authorize company-approved AI: the model provider may receive context. AIT does not read chat history or account sessions. Keep unencrypted local files out of commits. In Git projects, AIT adds local exclusions and blocks export if context files are not ignored. **Disable Hub** revokes access and monitoring and removes unchanged managed configuration and exports. Check any manually changed files. Local reports are kept under `%LOCALAPPDATA%\AIThread\knowledge-hub`.
 
+### Hub activity and reports
+
+Control automatic context preparation and limits per project. The desktop budget is an estimate (four characters per token, 256–12,000 tokens). Files have a separate limit of 1,024–120,000 characters. On the Basic dashboard, **Configured** describes installed settings. The last context request shows when an app retrieved context, not merely checked its identity.
+
+Match reports to files and commits in the session summary and timeline. When a change has gone unreported for two minutes, AIT can remind you once at the next periodic check. File changes do not prove who made them. Check the project and evidence before approving a report in the cross-project inbox.
+
 ## Setup
 
 Every first step on one page (`/Setup`), so there is no need to move between Setting, Node, Project and CLI. The status
@@ -161,7 +167,8 @@ The list of codebases AIT knows. One project = one root folder, i.e. a folder ho
 
 - **Automatic registration**: the first prompt from a session inside a project registers its project. Sessions in a
   folder without a marker are ignored (see [Usage](04-penggunaan.md#sessions-outside-a-project)).
-- **Browse…**: opens a folder browser without copying paths:
+- Search by name, folder, key or stack. Select the name to open details or **Integrations** to review related repositories.
+- **Add project**: opens a folder browser without copying paths:
   - location shortcuts: drives, *Home*, `source\repos`, and the parent folders of recently used projects;
   - the folder list — click to enter, *↑ Up* to go back, or type a path and press Enter. Project folders are marked with
     their stack (e.g. <kbd>.NET</kbd>, <kbd>Java (Maven)</kbd>, <kbd>Node.js</kbd>) or <kbd>git</kbd>;
@@ -171,7 +178,7 @@ The list of codebases AIT knows. One project = one root folder, i.e. a folder ho
     result;
   - tick one or several projects → **Register selected**.
   The last opened folder is remembered by the browser for the next visit.
-- **Register manually**: paste a folder path → *Register*. A folder with its own marker is registered as it is; a path
+- **Enter folder path**: paste a folder path → *Register*. A folder with its own marker is registered as it is; a path
   inside a project registers that project; a folder with no marker at all can still be registered (sessions inside it
   are then orchestrated and have memory). Drives, the Home folder and system folders are refused. A file path is
   accepted too (its folder is used).
@@ -185,8 +192,7 @@ The list of codebases AIT knows. One project = one root folder, i.e. a folder ho
   keys only, other keys in the file stay. An *other URL* note means the file points to another proxy address (e.g. an
   old port) — turn it on again to update it. Open a new Claude Code session after changing it.
 - **Delete**: the thread history stays (without a project). Memory that only exists on this machine is deleted too.
-  Memory in a shared store (an external database) is kept for other developers, unless you agree to the second
-  confirmation *also delete it for ALL developers*. When another clone of the same repository is still registered, its
+  Shared memory stays unless you select the team-wide deletion option and then **Delete for everyone**. **Cancel** in either dialog stops the entire deletion. When another clone of the same repository is still registered, its
   memory moves to that clone.
 
 **Project detail**: the **AIT permissions** card (the *always* permissions given on this machine: kind, target, given
@@ -378,6 +384,22 @@ number of steps, roles with their accounts (missing ones are marked), the last r
   number; new usernames become project test accounts).
 - **Run** (active when every role has an account) asks to confirm the side effects, then opens the origin thread page
   where its progress shows. **Delete** deletes the scenario for every developer of the project.
+
+### Project integrations
+
+When you register a project or start a deep scan, AIT looks for signals in its local working directory, including uncommitted changes. Open **Project integrations** on the Basic dashboard or in Projects to review them. Existing projects are inspected when opened here. Signals include service configuration, HTTP calls, project and package references, OpenAPI, gRPC, message topics, Compose, submodules and CI configuration. Pattern matches are suggestions, not proof of live connectivity or remote freshness. Discovery does not require an AI model.
+
+- Review sources, contracts and candidates. **Search once** checks repository markers under the parent folder. **Allow and search** remembers a workspace for future searches on this machine. Revoke permission from the locations list. Searches cover up to three levels, 512 folders and 12,000 entries per location. Even a single candidate is never automatically linked.
+- Choose a registered project or a local repository root and confirm before AIT registers and inspects the target. Save a Git address without downloading, or confirm a public HTTPS clone into a new directory. For private repositories, use your company Git client and VPN if needed. **No access**, **External service**, **Ignore** and **Remind me later** (eight hours) do not download code. Offline, use local checkouts or inspect contracts without assuming implementation details.
+- AIT follows confirmed links up to three levels, checkpoints each project and avoids repeated traversal of cycles. Use **Select linked projects** before running code analysis.
+- **Context permission** is directional and direct only. The planner and live MCP requests may receive budgeted excerpts of the target’s long memory, not file exports. Unlinking revokes future access but cannot recall existing copies.
+- **Share metadata** requires external long memory and non-local keys. Teammates using the same store get suggestions with keys, names, sanitized remotes, contracts, modules and verification status, not local paths, credentials or access grants. Sync follows the memory replica. Unlinking locally does not remove a team mapping unless explicitly selected.
+
+### Cross-repository analysis
+
+In project details, include repositories that call or provide the relevant API. For example, select both the checkout project and the orders service. Run the analysis and look up the orders endpoint. Follow file and line references from the caller to the service and table. To estimate the impact of a change, check callers that depend on that code.
+
+This analysis reads local files, including uncommitted changes. It follows recognized routes and calls, not live traffic. **No caller found** is a reason to investigate, not permission to remove a feature. External clients, dynamic calls and partial coverage can hide callers.
 
 ### Code structure
 

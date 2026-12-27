@@ -186,6 +186,7 @@ public class RepoMemoryProxyTests
             return OfferFails ? Task.FromException<string?>(new IOException("Offer unavailable")) : Task.FromResult<string?>("Localized offer");
         }
 
+        public Task<RepoMemoryStatusDto> DeepScanAsync(Guid projectId, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<RepoMemoryStatusDto>> StatusesAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<RepoMemoryFindingDto> ReviewFindingAsync(Guid projectId, Guid findingId, RepoMemoryFindingReviewRequest request,
             CancellationToken cancellationToken) => throw new NotSupportedException();

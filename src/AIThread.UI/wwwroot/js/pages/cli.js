@@ -118,17 +118,18 @@
         }).join('')
       : t('<tr><td colspan="3" class="text-secondary small">Belum ada project terdaftar — daftarkan di menu Proyek.</td></tr>', '<tr><td colspan="3" class="text-secondary small">No project registered yet — register one in the Project menu.</td></tr>');
 
-    return (isEn ? `
+    const globalPanel = `
       <p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
-
-      <div class="cli-global-status d-flex align-items-center gap-2 border rounded p-2 mb-2">
-        ${switchHtml(cli, 'Global', null, global.enabled, false)}
-        <div class="flex-grow-1">
-          <div>Global <span class="text-secondary small">— every ${escapeHtml(cli.name)} session on this computer</span></div>
-          <div class="small text-secondary mono">${escapeHtml(global.path)}</div>
+      <div class="cli-global-status border rounded p-2 mb-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          ${switchHtml(cli, 'Global', null, global.enabled, false)}
+          <label class="me-auto" for="sw-${cli.id}-global">Global</label>
+          ${stateHtml(global.enabled, global.currentBaseUrl)}
         </div>
-        ${stateHtml(global.enabled, global.currentBaseUrl)}
-      </div>
+        <div class="small text-secondary mt-1">${t('Berlaku untuk semua sesi di komputer ini.', 'Applies to all sessions on this computer.')}</div>
+        <div class="small text-secondary mono">${escapeHtml(global.path)}</div>
+      </div>`;
+    return (isEn ? `${globalPanel}
 
       ${cli.projectFile
         ? sectionHtml(`cli-projects-${cli.id}`, `Per project <span class="fw-normal text-secondary">· ${activeCount} of ${projects.length} on</span>`, `<div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>${rows}</tbody></table></div>`)
@@ -142,17 +143,7 @@
         body: `<pre class="code-block">${escapeHtml(global.preview)}</pre>`
       })}
       ${cli.note ? `<p class="small text-secondary mb-0">${escapeHtml(cli.note)}</p>` : ''}
-      ${cli.id === CLAUDE ? sectionHtml('cli-hooks', 'Hooks: Context Keeper <span class="mono">/clear</span> &amp; secret restorer', hooksShell()) : ''}` : `
-      <p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
-
-      <div class="cli-global-status d-flex align-items-center gap-2 border rounded p-2 mb-2">
-        ${switchHtml(cli, 'Global', null, global.enabled, false)}
-        <div class="flex-grow-1">
-          <div>Global <span class="text-secondary small">— semua sesi ${escapeHtml(cli.name)} di komputer ini</span></div>
-          <div class="small text-secondary mono">${escapeHtml(global.path)}</div>
-        </div>
-        ${stateHtml(global.enabled, global.currentBaseUrl)}
-      </div>
+      ${cli.id === CLAUDE ? sectionHtml('cli-hooks', 'Hooks: Context Keeper <span class="mono">/clear</span> &amp; secret restorer', hooksShell()) : ''}` : `${globalPanel}
 
       ${cli.projectFile
         ? sectionHtml(`cli-projects-${cli.id}`, `Per project <span class="fw-normal text-secondary">· ${activeCount} aktif dari ${projects.length}</span>`, `<div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>${rows}</tbody></table></div>`)
@@ -183,7 +174,7 @@
 
     // A CLI without project files only gains an extra provider; nothing is redirected, so no confirmation.
     if (input.dataset.scope === 'Global' && enabled && cli.projectFile
-        && !confirm((isEn ? `Every ${cli.name} session on this computer will go through AIT. Continue?` : `Semua sesi ${cli.name} di komputer ini akan melewati AIT. Lanjutkan?`))) {
+        && !await window.AIThread.ui.confirmAction((isEn ? `Every ${cli.name} session on this computer will go through AIT. Continue?` : `Semua sesi ${cli.name} di komputer ini akan melewati AIT. Lanjutkan?`), t('Aktifkan', 'Enable'))) {
       input.checked = false;
       return;
     }

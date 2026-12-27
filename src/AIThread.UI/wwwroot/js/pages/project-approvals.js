@@ -45,7 +45,7 @@
   el('approvalRows').addEventListener('click', async event => {
     const button = event.target.closest('[data-revoke]');
     if (!button) return;
-    if (!confirm(t('Cabut izin ini? AIT akan bertanya lagi sebelum aksi tersebut.', 'Revoke this permission? AIT will ask again before that action.'))) return;
+    if (!await window.AIThread.ui.confirmAction(t('Cabut izin ini? AIT akan bertanya lagi sebelum aksi tersebut.', 'Revoke this permission? AIT will ask again before that action.'), t('Cabut izin', 'Revoke'), true)) return;
     button.disabled = true;
     try {
       await api.del(`/api/projects/${projectId}/approvals/${button.dataset.revoke}`);

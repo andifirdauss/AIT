@@ -20,6 +20,7 @@ public sealed partial class RepoMemoryService
         await slot.StateLock.WaitAsync(cancellationToken);
         try
         {
+            if (Volatile.Read(ref slot.Scanning) != 0) throw ScanBusy;
             var state = await ReadStateAsync(project, cancellationToken);
             var finding = state.Findings?.FirstOrDefault(f => f.Id == findingId)
                 ?? throw new AppValidationException(Lang.T("Temuan tidak ditemukan.", "Finding not found."));

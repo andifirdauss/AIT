@@ -27,6 +27,7 @@ internal static class LongMemoryReplica
 
         var conflicts = await SyncTableAsync<ProjectModule>(local, remote, cancellationToken);
         conflicts += await SyncTableAsync<CodeMapEntry>(local, remote, cancellationToken);
+        conflicts += await SyncTableAsync<RepositoryIntegration>(local, remote, cancellationToken);
         return conflicts + await SyncTableAsync<ModuleMergeLog>(local, remote, cancellationToken);
     }
 
@@ -87,15 +88,10 @@ internal static class LongMemoryReplica
                     collisions.Add(key);
                     continue;
                 }
-                if (source is LongMemory memory)
-                {
-                    memory.HitCount = next!.Hits;
-                    memory.LastAccessedAt = next.Accessed < 0 ? null : new DateTime(next.Accessed, DateTimeKind.Utc);
-                }
-                if (a != next) Apply(local, localKeys, left, source);
+                if (a != next) Apply(local, localKeys, left, source, next);
                 if (b != next)
                 {
-                    Apply(remote, remoteKeys, right, source);
+                    Apply(remote, remoteKeys, right, source, next);
                     (uploads ??= []).Add((id, next));
                 }
                 // First persist what we actually observed upstream, including any hits just folded in.
@@ -143,18 +139,28 @@ internal static class LongMemoryReplica
     {
         ProjectModule module => module.ProjectKey + "\0" + module.Name,
         CodeMapEntry entry => entry.ProjectKey + "\0" + entry.Path,
+        RepositoryIntegration link => link.SourceKey + "\0" + link.Name,
         _ => null
     };
 
     private static bool Occupied(Dictionary<string, Guid> keys, string key, Guid id) =>
         keys.TryGetValue(key, out var owner) && owner != id;
 
-    private static void Apply<T>(DbContext db, Dictionary<string, Guid> keys, T? old, T? next) where T : BaseEntity
+    private static void Apply<T>(DbContext db, Dictionary<string, Guid> keys, T? old, T? next, Stamp? merged) where T : BaseEntity
     {
         if (NaturalKey(old) is { } previous) keys.Remove(previous);
         if (NaturalKey(next) is { } current) keys[current] = next!.Id;
         if (next is null) db.Remove(old!);
         else if (old is null) db.Add(next);
+        // Preserve original values for automatic revision capture, including downloads into the local replica.
+        else if (old is LongMemory memory)
+        {
+            // The content source may be this very row. Attach before changing its counters so EF sees the delta.
+            var entry = db.Attach(old);
+            if (!ReferenceEquals(old, next)) entry.CurrentValues.SetValues(next);
+            memory.HitCount = merged!.Hits;
+            memory.LastAccessedAt = merged.Accessed < 0 ? null : new DateTime(merged.Accessed, DateTimeKind.Utc);
+        }
         else db.Update(next);
     }
 

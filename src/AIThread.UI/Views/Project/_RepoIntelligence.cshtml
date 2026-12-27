@@ -1,0 +1,47 @@
+<section class="card win mt-3" id="repoIntelligence" data-win-id="project-intelligence" data-win-persist aria-labelledby="repoGraphTitle">
+    <div class="card-header win-bar flex-wrap">
+        <win-controls disabled="close" />
+        <span class="win-title" id="repoGraphTitle">@Lang.T("Alur bisnis dan dampak perubahan", "Business flows and change impact")</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-secondary mb-2">@Lang.T("Telusuri panggilan dari UI ke API ASP.NET, layanan C#, dan database. Analisis lokal ini hanya membaca kode saat diminta, tanpa menjalankan aplikasi atau menghubungi database project.", "Trace calls from the UI to ASP.NET APIs, C# services and the database. Local analysis reads code on demand without running the app or contacting the project database.")</p>
+        <fieldset id="repoScope">
+            <details id="repoChoices" class="mb-2">
+                <summary class="small">@Lang.T("Sertakan project lain (maksimal 4)", "Include other projects (up to 4)")</summary>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="repoLinked">@Lang.T("Pilih proyek terhubung", "Select linked projects")</button>
+                <div class="small overflow-auto mt-2" style="max-height: 14rem" id="repoProjects"></div>
+            </details>
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <button class="btn btn-primary btn-sm" type="button" id="repoAnalyze">@Lang.T("Analisis kode", "Analyze code")</button>
+                <span class="small text-secondary text-break" id="repoSelection">@Lang.T("Hanya project ini", "This project only")</span>
+            </div>
+        </fieldset>
+        <div class="small text-break" role="status" id="repoStatus"></div>
+        <div id="repoReport" hidden>
+            <div class="small text-break mt-3" id="repoCoverage"></div>
+            <div class="row g-2 my-2">
+                <div class="col-md-5">
+                    <label for="repoView" class="form-label small">@Lang.T("Tampilan", "View")</label>
+                    <select id="repoView" class="form-select form-select-sm">
+                        <option value="flows">@Lang.T("Alur bisnis", "Business flows")</option>
+                        <option value="impact">@Lang.T("Dampak perubahan", "Change impact")</option>
+                        <option value="candidates">@Lang.T("Kemungkinan tidak dipakai", "Possibly unused")</option>
+                        <option value="cross">@Lang.T("Panggilan lintas project", "Cross-project calls")</option>
+                    </select>
+                </div>
+                <div class="col-md-7">
+                    <label for="repoSearch" class="form-label small">@Lang.T("Cari simbol, rute, file, atau project", "Search symbols, routes, files or projects")</label>
+                    <input id="repoSearch" type="search" class="form-control form-control-sm" />
+                </div>
+            </div>
+            <p class="small text-secondary mb-2" id="repoExplanation"></p>
+            <div id="repoFocus" class="small text-break"></div>
+            <div class="d-flex flex-wrap align-items-center gap-2 py-2">
+                <span class="small me-auto" role="status" id="repoCount"></span>
+                <button id="repoPrevious" type="button" class="btn btn-sm btn-outline-secondary">@Lang.T("Sebelumnya", "Previous")</button>
+                <button id="repoNext" type="button" class="btn btn-sm btn-outline-secondary">@Lang.T("Berikutnya", "Next")</button>
+            </div>
+            <div class="small text-break overflow-auto" style="max-height: 32rem" id="repoResults"></div>
+        </div>
+    </div>
+</section>

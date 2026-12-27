@@ -202,7 +202,7 @@
   }
 
   el('btnIngestSave').addEventListener('click', () => run(el('btnIngestSave'), async () => {
-    if (el('ingestEnabled').checked && !confirm(t('Setiap commit di luar AIT akan dirangkum model (memakai token). Lanjut?', 'Every commit made outside AIT will be summarized by a model (costs tokens). Continue?'))) return;
+    if (el('ingestEnabled').checked && !await window.AIThread.ui.confirmAction(t('Setiap commit di luar AIT akan dirangkum model (memakai token). Lanjut?', 'Every commit made outside AIT will be summarized by a model (costs tokens). Continue?'), t('Aktifkan', 'Enable'))) return;
     const max = el('ingestMax').value.trim();
     renderIngest(await api.put(`/api/projects/${projectId}/git/ingest`, {
       enabled: el('ingestEnabled').checked, ref: el('ingestRef').value.trim() || null, since: null, maxPerRun: max === '' ? null : Number(max),
@@ -215,9 +215,9 @@
   el('btnIngestSuggest').addEventListener('click', () => run(el('btnIngestSuggest'), async () => {
     if (!lastIngest) return;
     const count = lastIngest.outside;
-    if (!confirm(isEn
+    if (!await window.AIThread.ui.confirmAction(isEn
       ? `${count} commit(s) made outside AIT will be summarized by a model (costs tokens), ${lastIngest.maxPerRun} per pass, and new ones from now on. Continue?`
-      : `${count} commit di luar AIT akan dirangkum model (memakai token), ${lastIngest.maxPerRun} per putaran, begitu juga commit baru berikutnya. Lanjut?`)) return;
+      : `${count} commit di luar AIT akan dirangkum model (memakai token), ${lastIngest.maxPerRun} per putaran, begitu juga commit baru berikutnya. Lanjut?`, t('Aktifkan', 'Enable'))) return;
     const since = new Date(Date.now() - lastIngest.outsideDays * 24 * 3600 * 1000).toISOString();
     renderIngest(await api.put(`/api/projects/${projectId}/git/ingest`, {
       enabled: true, ref: lastIngest.ref, since, maxPerRun: lastIngest.maxPerRun, workingBranch: lastIngest.workingBranch

@@ -20,10 +20,11 @@ public sealed partial class MemoryService
         // id still filters (to its own legacy rows) rather than showing everything.
         var scope = query.ProjectId is { } filterId ? projects.Find(filterId) ?? ProjectScope.Unknown(filterId) : null;
 
+        var retired = query.ActiveOnly && scope is not null ? await RetiredAsync(scope, cancellationToken) : null;
         if (query.Level is null or MemoryLevel.Short)
         {
             var shorts = (await SafeShortAsync()).Where(r =>
-                (query.Type is null || r.Type == query.Type)
+                retired?.Contains(r.Id) != true && (query.Type is null || r.Type == query.Type)
                 && (scope is null || scope.Owns(r.ProjectKey, r.ProjectId))
                 && (module is null || MemoryLabels.HasModule(r.Module, r.ExtraModules, module))
                 && (query.Kind is null || r.Kind == query.Kind)
@@ -40,6 +41,7 @@ public sealed partial class MemoryService
         {
             await using var db = await longStore.CreateAsync(cancellationToken);
             var longQuery = db.LongMemories.AsNoTracking().AsQueryable();
+            if (retired is { Count: > 0 }) longQuery = longQuery.Where(m => !retired.Contains(m.Id));
             if (query.Type is { } type) longQuery = longQuery.Where(m => m.Type == type);
             if (scope is not null) longQuery = WhereVisible(longQuery, scope, includeKnowledge: false);
             if (module is not null)
