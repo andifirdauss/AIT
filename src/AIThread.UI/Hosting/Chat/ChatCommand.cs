@@ -104,7 +104,7 @@ public static class ChatCommand
             if (scanLanguage is not null)
             {
                 var status = await api.ScanRepoAsync(project.Id, scanLanguage, quit.Token);
-                var message = RepoScanReply.Success(status.ProjectName);
+                var message = RepoScanReply.Success(status);
                 if (options.Json) AgentOutput.Write(new { project = status.ProjectName, status.ScannedCommit, message });
                 else renderer.Success(message);
                 return Ok;

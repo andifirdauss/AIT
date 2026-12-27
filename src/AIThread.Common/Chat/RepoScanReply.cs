@@ -11,9 +11,11 @@ public static class RepoScanReply
         _ => null
     };
 
-    public static string Success(string projectName) => Lang.T(
-        $"AIT: Pemindaian {projectName} selesai. Tinjau dan terbitkan draf yang tersedia di Memori → Pindai repositori.",
-        $"AIT: Scan complete for {projectName}. Review and publish any draft in Memory → Scan repositories.");
+    public static string Success(DTOs.RepoMemoryStatusDto status) => status.TechnicalOnly
+        ? Lang.T($"AIT: Indeks teknis lokal {status.ProjectName} diperbarui. Aktifkan node AI untuk analisis bisnis.",
+            $"AIT: Updated the local technical index for {status.ProjectName}. Enable an AI node for business analysis.")
+        : Lang.T($"AIT: Pemindaian {status.ProjectName} selesai. Tinjau dan terbitkan draf yang tersedia di Memori → Pindai repositori.",
+            $"AIT: Scan complete for {status.ProjectName}. Review and publish any draft in Memory → Scan repositories.");
 
     public static string Failure => Lang.T("AIT: Pemindaian repo gagal.", "AIT: Repository scan failed.");
 

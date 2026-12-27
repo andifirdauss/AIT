@@ -299,6 +299,22 @@
 
 <partial name="_RepoIntelligence" />
 
+<div class="card win mt-3" id="technicalMemoryWindow" data-win-id="project-technical-memory" data-win-persist>
+    <div class="card-header win-bar flex-wrap">
+        <win-controls disabled="close" />
+        <span class="win-title flex-fill text-wrap">@Lang.T("Memori teknis lokal", "Local technical memory")</span>
+        <div class="win-actions flex-wrap mw-100">
+            <input type="search" class="form-control form-control-sm structure-search" id="technicalSearch" disabled
+                   placeholder="@Lang.T("Cari deklarasi, rute, atau file", "Search declarations, routes or files")"
+                   aria-label="@Lang.T("Cari di memori teknis", "Search technical memory")" />
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="technicalRefresh">@Lang.T("Muat ulang", "Refresh")</button>
+        </div>
+    </div>
+    <div class="card-body py-2 small text-secondary" id="technicalStatus" role="status">@Lang.T("Memuat…", "Loading…")</div>
+    <ul class="list-group list-group-flush small" id="technicalRows"></ul>
+    <div class="card-footer d-flex flex-wrap gap-2 justify-content-between align-items-center small d-none" id="technicalPager"></div>
+</div>
+
 <div class="card win mt-3" id="structureWindow" data-win-id="project-structure" data-win-persist>
     <div class="card-header win-bar flex-wrap">
         <win-controls disabled="close" />
@@ -620,6 +636,7 @@
     <script src="~/js/pages/project-databases.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-scenarios.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-intelligence.js" asp-append-version="true"></script>
+    <script src="~/js/pages/project-technical-memory.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-structure.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-git.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-team.js" asp-append-version="true"></script>

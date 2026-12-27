@@ -84,7 +84,7 @@ public sealed class ChatSession
                 {
                     using var language = Lang.Use(scanLanguage);
                     var status = await _api.ScanRepoAsync(_project.Id, scanLanguage, cancellationToken);
-                    _renderer.Success(RepoScanReply.Success(status.ProjectName));
+                    _renderer.Success(RepoScanReply.Success(status));
                     continue;
                 }
 

@@ -224,6 +224,17 @@ Below both columns, across the page:
   module into another module; *Check duplicate modules* looks for modules split by accident. See
   [Module list & merging modules](06-memory.md#module-list--merging-modules).
 
+### Local technical memory
+
+Under **Project → Detail**, search declarations, HTTP routes or table mappings by name or file. Each result cites
+`file:line` in the scanned commit, not uncommitted edits. **Refresh** checks the index without starting a new scan.
+If the branch, commit, project key or secret rules change, scan the repository again.
+
+In *Balanced* or *Automatic* mode, AIT extracts declarations directly from C# and JavaScript/TypeScript syntax,
+without a model. It skips sensitive excerpts. The planner and Knowledge Hub can use results only for this project.
+They are not included in the business wiki, Hub file exports or team storage. *Manual* and *Observe Only* disable
+use of the index.
+
 ### Unit tests
 
 The **Unit tests** card (below Modules) shows this project's [unit test catalog](07-cara-kerja.md#unit-tests). The

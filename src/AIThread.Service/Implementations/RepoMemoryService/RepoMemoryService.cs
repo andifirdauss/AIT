@@ -39,7 +39,7 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     private sealed record Checkpoint(string Key, string? Commit, string? Ref, DateTime? ScannedAt, DateTime? LastOfferAt,
         IReadOnlyList<RepoMemoryFindingState>? Findings = null, DeepProgress? Deep = null, string? Target = null,
         Draft? Draft = null, DeepProgress? Sample = null, string? EvidencePolicy = null, bool LastDeep = false,
-        int UnchangedCount = 0);
+        int UnchangedCount = 0, Snapshot? TechnicalOnly = null);
     private sealed record Draft(Guid Id, string Language, int Inspected, int Eligible, bool Deep, string Policy);
     private sealed record DeepProgress(Snapshot Snapshot, int Eligible, Dictionary<string, string> Processed,
         List<Observation> Observations, HashSet<string> Skipped, int Reused, string Policy,

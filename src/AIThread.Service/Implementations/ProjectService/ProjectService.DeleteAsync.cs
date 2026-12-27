@@ -35,6 +35,8 @@ public sealed partial class ProjectService
 
         db.Projects.Remove(project);
         await db.SaveChangesAsync(cancellationToken);
+        Memory.TechnicalMemory.Remove(id);
+        learning?.Reset(id);
 
         foreach (var (sessionKey, decision) in _sessions)
             if (decision.ProjectId == id) _sessions.TryRemove(sessionKey, out _);

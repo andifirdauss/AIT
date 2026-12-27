@@ -140,6 +140,26 @@ internal static class TreeSitterSymbols
         return content.AsSpan(start, node.EndIndex - start);
     }
 
+    // Index only identifiers from a complete syntax tree. Never copy an initializer, comment or string key.
+    internal static void VisitDeclarations(string extension, string text, Action<string, string, int> visit)
+    {
+        if (GrammarOf(extension, typescript: true) is not { } grammar || LanguageFor(grammar) is not { } language) return;
+        using var parser = new Parser(language);
+        using var tree = parser.Parse(text);
+        if (tree is null || tree.RootNode.HasError) return;
+        using var cursor = tree.Walk();
+        do
+        {
+            var node = cursor.CurrentNode;
+            if (node.GetChildForField("name") is { Type: "identifier" or "type_identifier" or "property_identifier" } name)
+            {
+                var kind = Declaration(node, name.Text);
+                if (kind is "function" or "class" or "interface" or "method" or "enum" or "type alias")
+                    visit(kind, name.Text, name.StartPosition.Row);
+            }
+        } while (cursor.GotoFirstChild() || MoveToNextBranch(cursor));
+    }
+
     private static string? GrammarOf(string extension, bool typescript) => extension.ToLowerInvariant() switch
     {
         ".js" or ".mjs" or ".cjs" or ".jsx" => "JavaScript",

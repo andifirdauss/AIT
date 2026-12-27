@@ -60,7 +60,7 @@ public sealed partial class RepoMemoryService
         {
             Commit = snapshot.Commit, Ref = snapshot.Ref, ScannedAt = clock.GetUtcNow().UtcDateTime,
             Findings = findings.Values.ToArray(),
-            LastDeep = deep, EvidencePolicy = policy, UnchangedCount = reused,
+            LastDeep = deep, EvidencePolicy = policy, UnchangedCount = reused, TechnicalOnly = null,
             Sample = deep ? state.Sample : state.Sample! with { Complete = true },
             Draft = findings.Count == 0 || unchanged ? null : new Draft(Guid.NewGuid(), Lang.Current, inspected, sources.Count, deep, policy),
             Deep = deep ? state.Deep! with { Complete = true, Published = unchanged && findings.Values.Any(f => f.State == "approve") } : state.Deep

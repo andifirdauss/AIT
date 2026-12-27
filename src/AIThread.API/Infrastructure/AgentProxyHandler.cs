@@ -215,7 +215,7 @@ public sealed class AgentProxyHandler(
         try
         {
             var status = await repoMemory.ScanAsync(id, cancellationToken);
-            return RepoScanReply.Success(status.ProjectName);
+            return RepoScanReply.Success(status);
         }
         catch (AppValidationException ex)
         {

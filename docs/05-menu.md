@@ -218,6 +218,17 @@ Di bawah kedua kolom, selebar halaman:
   besar/kecil), mengubah deskripsi/alias, atau menggabungkan modul ke modul lain; *Cek modul ganda* mencari modul yang terpisah tidak sengaja. Lihat
   [Daftar modul & gabung modul](06-memory.md#daftar-modul--gabung-modul).
 
+### Memori teknis lokal
+
+Di **Proyek → Detail**, cari deklarasi, rute HTTP atau pemetaan tabel berdasarkan nama atau file. Setiap hasil
+menyertakan `file:baris` dari commit yang dipindai, bukan perubahan yang belum di-commit. **Muat ulang** memeriksa
+indeks tanpa memindai ulang. Jika branch, commit, kunci proyek atau aturan secret berubah, pindai repo lagi.
+
+Dalam mode *Balanced* atau *Automatic*, AIT mengambil deklarasi yang bisa dibuktikan dari sintaks C# dan
+JavaScript/TypeScript, tanpa model. AIT melewati cuplikan sensitif. Planner dan Knowledge Hub dapat memakai
+hasilnya untuk proyek ini saja, bukan untuk wiki bisnis, file ekspor Hub atau penyimpanan tim. *Manual* dan
+*Observe Only* menonaktifkan penggunaan indeks.
+
 ### Unit test
 
 Kartu **Unit test** (di bawah Modul) menampilkan [katalog unit test](07-cara-kerja.md#unit-test) project ini. Katalog

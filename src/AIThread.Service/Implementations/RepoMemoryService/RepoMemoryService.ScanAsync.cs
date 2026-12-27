@@ -40,6 +40,11 @@ public sealed partial class RepoMemoryService
                     .Select((file, index) => (file, index)))
                 .OrderBy(f => f.index).Take(60).Select(f => f.file).ToArray();
             var policy = PolicyHash(scope);
+            if (await IndexTechnicalAsync(project, snapshot, selected, scope, cancellationToken) && !await ai.IsAvailableAsync(cancellationToken))
+            {
+                await PersistAsync(state with { TechnicalOnly = snapshot });
+                return status with { IsScanning = false, TechnicalOnly = true };
+            }
             var progress = PlanDeepScan(snapshot, selected, state.Sample, scope);
             state = state with { Sample = progress };
 

@@ -234,7 +234,8 @@ public sealed partial class RepoMemoryTests
         public bool BadCitation { get; set; }
         public int Line { get; set; } = 1;
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
-        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public bool Available { get; set; } = true;
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(Available);
         public Task<(JsonNode? Json, int Tokens, string Model)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
         {
             Inputs.Add(input);

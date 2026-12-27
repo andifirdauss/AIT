@@ -18,6 +18,7 @@ public sealed partial class RepoMemoryService
             QuickScanEligible = quick?.Eligible,
             QuickScanCompleted = quick?.Processed.Count ?? 0,
             UnchangedCount = state.UnchangedCount,
+            TechnicalOnly = snapshot != null && state.TechnicalOnly == snapshot,
             DeepScanEligible = deep?.Eligible,
             DeepScanCompleted = deep?.Processed.Count ?? 0,
             DeepScanReused = deep?.Reused ?? 0,

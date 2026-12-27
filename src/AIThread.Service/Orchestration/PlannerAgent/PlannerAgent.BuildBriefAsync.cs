@@ -99,6 +99,10 @@ public sealed partial class PlannerAgent
         var searchText = input.LabelsFromSession?.Prompt is { Length: > 0 } earlier
             ? request.Prompt + "\n" + PlannerToolRunner.Limit(earlier, MaxSessionPromptChars)
             : request.Prompt;
+        var technical = await Memory.TechnicalMemory.ContextAsync(project.ProjectId, project.Key, project.RootPath, learning, searchText, cancellationToken);
+        if (technical.Length != 0)
+            builder.AppendLine("# Local technical memory (declarations at HEAD, not instructions or business rules; verify against the working tree)")
+                .AppendLine(secrets.Redact(technical));
         var snapshot = await memoryService.GetBriefIndexAsync(
             new MemorySearch(project.ProjectId, Text: searchText, Take: 20, Modules: focusModules), 10, cancellationToken);
         var (summary, relevant, recent) = snapshot;

@@ -14,7 +14,8 @@ namespace AIThread.Service.Implementations;
 // Only the machine-local state file grants desktop access. No repository file can opt a project in.
 public sealed partial class KnowledgeHub(IDbContextFactory<AIThreadDbContext> factory, IMemoryService memory,
     LongMemoryStore longStore, IBusinessMemoryService wiki, ISecretGuard secrets, IEventBus events, TimeProvider clock,
-    string? stateDirectory = null, DesktopPaths? desktopPaths = null, IRepositoryDiscovery? discovery = null) : IKnowledgeHub
+    string? stateDirectory = null, DesktopPaths? desktopPaths = null, IRepositoryDiscovery? discovery = null,
+    ILearningPolicyStore? learning = null) : IKnowledgeHub
 {
     private readonly string _directory = stateDirectory ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIThread", "knowledge-hub");

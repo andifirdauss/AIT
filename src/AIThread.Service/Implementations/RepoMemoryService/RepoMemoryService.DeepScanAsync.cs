@@ -32,6 +32,13 @@ public sealed partial class RepoMemoryService
             if (state.Draft != null) throw DraftOpen;
             var scope = new WorkspaceScope(project.RootPath);
             var sources = await SourcesAsync(project.RootPath, snapshot.Commit, scope, cancellationToken);
+            if (await IndexTechnicalAsync(project, snapshot, sources, scope, cancellationToken) && !await ai.IsAvailableAsync(cancellationToken))
+            {
+                state = state with { TechnicalOnly = snapshot };
+                await CheckTargetAsync();
+                await PersistAsync();
+                return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
+            }
             var progress = PlanDeepScan(snapshot, sources, state.Deep, scope);
             if ((progress.Published || progress.Complete) && state.Commit == snapshot.Commit && state.Ref == snapshot.Ref)
                 return Status(project, inspection, state, slot) with { IsScanning = false, IsDeepScanning = false };
