@@ -168,12 +168,14 @@ public sealed partial class RepoMemoryTests
         public List<string[]> Batches { get; } = [];
         public int? FailAt { get; set; }
         public Func<Task>? OnCall { get; set; }
+        public Func<CancellationToken, Task>? OnFirstToken { get; init; }
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public async Task<(JsonNode? Json, int Tokens, string Model)> AskJsonAsync(string system, string input, int maxTokens, CancellationToken cancellationToken)
         {
             var files = JsonNode.Parse(input)!["Files"]!.AsArray().Select(f => f!["Path"]!.GetValue<string>()).ToArray();
             Batches.Add(files);
+            if (Batches.Count == 1 && OnFirstToken != null) await OnFirstToken(cancellationToken);
             if (OnCall is { } action)
             {
                 OnCall = null;

@@ -14,7 +14,7 @@ public sealed partial class RepoMemoryService
         var project = await GetProjectAsync(projectId, cancellationToken)
             ?? throw new AppValidationException(Lang.T("Proyek tidak ditemukan.", "Project not found."));
         var slot = _slots.GetOrAdd(projectId, static _ => new ScanSlot());
-        if (Interlocked.CompareExchange(ref slot.Scanning, QuickScan, 0) != 0) throw ScanBusy;
+        await EnterScanAsync(slot, QuickScan, null, cancellationToken);
 
         try
         {

@@ -206,7 +206,9 @@ public static class DependencyInjection
         services.AddSingleton<IBusinessMemoryService, BusinessMemoryService>();
         services.AddSingleton<ILearningPolicyStore, LearningPolicyStore>();
         services.AddSingleton<IKnowledgeReminder, KnowledgeReminder>();
-        services.AddSingleton<IRepoMemoryService, RepoMemoryService>();
+        services.AddSingleton<RepoMemoryService>();
+        services.AddSingleton<IRepoMemoryService>(provider => provider.GetRequiredService<RepoMemoryService>());
+        services.AddSingleton<IBackgroundLearning>(provider => provider.GetRequiredService<RepoMemoryService>());
         services.AddSingleton<IScanQueue, ScanQueue>();
         services.AddSingleton<IKnowledgeHub, KnowledgeHub>();
 
@@ -217,6 +219,7 @@ public static class DependencyInjection
         services.AddHostedService<ProjectKeyBackfill>();
         services.AddHostedService<DiscoveryWorker>();
         services.AddHostedService<ScanWorker>();
+        services.AddHostedService<LearningWorker>();
         services.AddHostedService<ActivityLogWriter>();
         services.AddHostedService<NineRouterAutoStartWorker>();
         services.AddHostedService<RouterMonitorWorker>();

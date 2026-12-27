@@ -8,7 +8,7 @@ public sealed partial class RepoMemoryService
 {
     // Kutipan hanya hidup selama panggilan ini. Klaim bebas dan confidence model bukan izin publikasi.
     private async Task VerifyBatchAsync(RepoProject project, LearningPolicy learning, List<Observation> observations,
-        int first, Evidence[] batch, CancellationToken ct)
+        int first, Evidence[] batch, LearningBudget? budget, CancellationToken ct)
     {
         var items = new Dictionary<Guid, KnowledgeReviewItem>();
         var reasons = new Dictionary<Guid, string>();
@@ -39,7 +39,10 @@ public sealed partial class RepoMemoryService
         foreach (var group in items.Values.Chunk(5))
         {
             if (policies?.Get(project.Id) != learning) break;
+            var reserved = 2_400 + group.Sum(i => i.Evidence.Length + i.Text.Length + i.File.Length + i.Module.Length + 120) / 3;
+            if (budget != null && !budget.TryReserve(reserved)) break;
             var result = await reviewer!.ReviewAsync(group, 2000, ct);
+            budget?.Settle(reserved, result.Tokens);
             foreach (var item in group.Where(item => result.Verified.Contains(item.Id)))
             {
                 verified.Add(item.Id);

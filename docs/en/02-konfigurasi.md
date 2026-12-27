@@ -124,6 +124,8 @@ in Manual. Project context may reach the AI provider. The defaults per project a
 with the team, and using team results each have their own permission. Sharing analysis does not change where
 memory or wiki pages are stored.
 
+Background scans yield to user threads and the scan queue. AIT checks one local checkout at a time without cloning or fetching. A turn lasts up to ten minutes and resumes from the last checkpoint after interruption. Unavailable checkouts and open drafts wait. Without a model, Balanced and Automatic can still index technical facts. Token limits apply to background work only, not scans you request. AIT reserves an estimate before each call and reconciles reported usage; failed calls or missing counts retain the estimate. This is not a provider billing guarantee.
+
 ### Telegram
 
 The last tab of the Setting page (`/Setting#telegram`), for sending prompts from a phone — the full guide is in

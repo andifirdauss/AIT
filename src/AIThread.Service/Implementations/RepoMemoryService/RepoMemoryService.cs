@@ -16,7 +16,8 @@ namespace AIThread.Service.Implementations;
 public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContext> projects, LongMemoryStore memory,
     BusinessMemoryStore business, IBusinessPageStore pages, IModuleRegistry modules, IMemoryAi ai, ISecretGuard secrets,
     TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null,
-    ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null, IKnowledgeReminder? reminder = null) : IRepoMemoryService
+    ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null, IKnowledgeReminder? reminder = null)
+    : IRepoMemoryService, IBackgroundLearning
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);
     private readonly string _stateDirectory = stateDirectory ?? Path.Combine(AppStorage.Root, "repo-memory");
@@ -25,6 +26,8 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     private sealed class ScanSlot
     {
         public SemaphoreSlim StateLock { get; } = new(1, 1);
+        public CancellationTokenSource? Background;
+        public TaskCompletionSource? Finished;
         public int Scanning; // 0 = idle; one atomic owner for both scan modes.
     }
 
@@ -43,7 +46,8 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     private sealed record Draft(Guid Id, string Language, int Inspected, int Eligible, bool Deep, string Policy);
     private sealed record DeepProgress(Snapshot Snapshot, int Eligible, Dictionary<string, string> Processed,
         List<Observation> Observations, HashSet<string> Skipped, int Reused, string Policy,
-        string[] ReusableModules, bool Published = false, bool Complete = false);
+        string[] ReusableModules, bool Published = false, bool Complete = false, PartialBatch? Partial = null);
+    private sealed record PartialBatch(string[] Files, int Completed, List<Observation> Observations);
     private sealed record RepoMemoryFindingState(Guid Id, string Text, string File, int Line, string Commit, string Model,
         string Confidence, string State = "pending", string Module = "", bool Removal = false, string? EvidenceKey = null,
         string? Reason = null, bool Verified = false);

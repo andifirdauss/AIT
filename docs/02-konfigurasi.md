@@ -121,6 +121,8 @@ Batas bawaan per proyek adalah 30.000 token per hari UTC (1–1.000.000) dan int
 (5–1.440). Tinjauan AI kedua, berbagi hasil yang disetujui dengan tim, dan menggunakan hasil tim masing-masing
 memiliki izin sendiri. Izin berbagi analisis tidak mengubah lokasi penyimpanan memori atau wiki.
 
+Pemindaian latar belakang memberi prioritas pada thread dan antrean pengguna. AIT memeriksa satu checkout lokal dalam satu giliran, tanpa clone atau fetch. Giliran maksimal sepuluh menit; setelah terputus AIT memakai checkpoint terakhir. Repo tanpa akses dan draf terbuka ditunda. Tanpa model, mode Seimbang dan Otomatis tetap dapat membuat indeks teknis. Batas token hanya untuk pekerjaan latar belakang, bukan pemindaian yang Anda minta. AIT memesan perkiraan token sebelum tiap panggilan, lalu memakai pemakaian aktual bila diketahui. Respons gagal atau tanpa jumlah token tetap memakai jatah perkiraan. Batas ini bukan jaminan biaya penyedia.
+
 ### Telegram
 
 Tab terakhir halaman Pengaturan (`/Setting#telegram`), untuk mengirim prompt dari HP — panduan lengkap di

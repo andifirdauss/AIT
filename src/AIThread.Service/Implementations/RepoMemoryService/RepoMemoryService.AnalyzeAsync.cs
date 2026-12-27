@@ -17,7 +17,7 @@ public sealed partial class RepoMemoryService
         """;
 
     private async Task<IReadOnlyList<Observation>> AnalyzeAsync(RepoProject project, Snapshot snapshot, IReadOnlyList<Evidence> evidence,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, LearningBudget? budget = null)
     {
         var known = (await modules.ListAsync(project.Key, cancellationToken: cancellationToken)).Select(m => m.Name).ToArray();
         var output = new List<Observation>();
@@ -30,7 +30,12 @@ public sealed partial class RepoMemoryService
                 Language = Lang.IsEnglish ? "English" : "Indonesian",
                 Files = batch.Select((item, index) => new { File = index + 1, Path = secrets.Redact(item.File.Path), item.FirstLine, item.LastLine, item.Text })
             });
-            var (model, _, extractor) = await ai.AskJsonAsync(AnalysisPrompt + "\nUse absolute source line numbers between FirstLine and LastLine inclusive for each excerpt, not offsets within the excerpt.", input, 5_000, cancellationToken);
+            var reserved = 5_000 + (AnalysisPrompt.Length + input.Length) / 3 + 256;
+            if (budget != null && (!learning.Background || policies?.Get(project.Id) != learning || !budget.TryReserve(reserved)))
+                throw new AppValidationException(Lang.T("Budget token latar belakang tidak mencukupi. Pemindaian ditunda.",
+                    "Insufficient background token budget. Scan deferred."));
+            var (model, used, extractor) = await ai.AskJsonAsync(AnalysisPrompt + "\nUse absolute source line numbers between FirstLine and LastLine inclusive for each excerpt, not offsets within the excerpt.", input, 5_000, cancellationToken);
+            budget?.Settle(reserved, used);
             var modelName = secrets.Redact(extractor);
             if (model is not JsonObject answer || answer["modules"] is not JsonArray entries) throw InvalidAnalysis();
             var first = output.Count;
@@ -66,7 +71,7 @@ public sealed partial class RepoMemoryService
                 }
                 if (findingStates.Count > 0) output.Add(new Observation(module, sources.ToArray(), findingStates));
             }
-            await VerifyBatchAsync(project, learning, output, first, batch, cancellationToken);
+            await VerifyBatchAsync(project, learning, output, first, batch, budget, cancellationToken);
         }
         return output;
     }
