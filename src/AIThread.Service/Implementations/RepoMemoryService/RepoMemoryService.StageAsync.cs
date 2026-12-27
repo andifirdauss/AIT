@@ -34,7 +34,7 @@ public sealed partial class RepoMemoryService
                         && !paths.Contains(previous.File))) && previous.Module == name)
                 {
                     // Pertahankan koreksi manusia, tetapi ambil lokasi bukti dari commit saat ini.
-                    finding = finding with { Text = previous.Text, State = previous.State };
+                    finding = finding with { Text = previous.Text, State = previous.State, Reason = "unchanged" };
                     reused++;
                 }
                 findings.Add(item.Id, finding);
@@ -51,7 +51,7 @@ public sealed partial class RepoMemoryService
                 var old = group.First();
                 var text = Lang.T("Sumber lama tidak lagi tercakup. Hapus baseline modul dan tandai wiki sebagai tidak teramati?",
                     "Previous sources are no longer covered. Remove the module baseline and mark the wiki as unobserved?");
-                var removal = old with { Id = Guid.NewGuid(), Text = text, Removal = true, State = "pending" };
+                var removal = old with { Id = Guid.NewGuid(), Text = text, Removal = true, State = "pending", Reason = "removal", Verified = false };
                 findings.Add(removal.Id, removal);
             }
         }

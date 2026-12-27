@@ -29,7 +29,7 @@ public sealed partial class RepoMemoryService
             {
                 if (!selected.Remove(f.Id)) return f;
                 if (f.Removal && request.Action == "edit") throw DraftChanged;
-                return f with { State = request.Action, Text = request.Action == "edit"
+                return f with { State = request.Action, Reason = request.Action == "edit" ? "edit" : null, Verified = false, Text = request.Action == "edit"
                     ? secrets.Redact(text!.Replace('\n', ' ').Replace('\r', ' ')) : f.Text };
             }).ToArray();
             if (selected.Count > 0) throw DraftChanged;

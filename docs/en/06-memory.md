@@ -628,7 +628,7 @@ The [scan center](scan-center.md) keeps the queue on the server. Close the popup
 
 AIT shows a popup if a Git project has no scan, or its local branch or `HEAD` commit has changed since the last checkpoint. Select **Quick scan** for one project, or check the projects you want (or **Select all**) and choose **Scan selected**. AIT scans the selection one at a time; blocked projects or scans already running cannot be selected. In a CLI connected to the project through AIT, reply `scan repo`. Ordinary prompts continue; AIT offers the scan at most once every eight hours per project on this machine, including after a restart. The scan requires an explicit request.
 
-Quick scan sends masked excerpts from up to 60 eligible files in the **local commit** to the configured model. It excludes uncommitted changes. Both modes, including the CLI command, only create a **local draft**. A completed scan checkpoint is not a publication. The scan does not run tests or prove deployment.
+Quick scan sends masked excerpts from up to 60 eligible files in the **local commit** to the configured model. It excludes uncommitted changes. By default both modes, including the CLI command, only create a **local draft**. A completed scan checkpoint is not a publication. The scan does not run tests or prove deployment.
 
 Choose **View changes** on the Basic dashboard, or **Memory → Scan repositories** in Advance. Compare each module with its current content and check the file, line and commit. Filter by module before bulk approval. Edits require approval again. Decide every finding before publishing. Only approved content reaches long memory and the working business wiki for the branch. Modules without approvals and manually edited pages are preserved. Baseline removal proposals also require approval. If the branch, commit or masking policy changes, reject all and close the draft before scanning again.
 
@@ -639,6 +639,8 @@ To go beyond 60 files, open **Memory → Scan repositories** and choose a deep s
 If interrupted, run the deep scan again for the same project. AIT resumes from completed groups of files; the unfinished group may run again. On subsequent commits, AIT compares files against prior results to reuse evidence that still applies. File progress is not a measure of business feature completion.
 
 Quick scans also reuse unchanged files on the same branch. AIT rechecks modules linked to changed files. Decisions and corrections carry over when the evidence, module and claim match, including unambiguous file moves. Unchanged results in the same mode need no new draft. Changes to masking rules invalidate reuse.
+
+**Automatic review.** In Settings → Repository learning, select Automatic, consent to publication and allow a second reviewer. Only simple read capabilities (search or pagination) in new modules qualify. AIT checks code declarations and requires a different Reviewer model to match an exact line citation. Model confidence is not sufficient. Business rules, sensitive changes, existing content and removals require human review. Any pending finding keeps the draft unpublished. Observe only collects drafts; reject all to dismiss one.
 
 ### Editing by hand
 

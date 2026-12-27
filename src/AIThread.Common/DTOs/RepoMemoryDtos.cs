@@ -8,7 +8,11 @@ public sealed record RepoMemoryFindingDto(
     string Commit,
     string Model,
     string Confidence,
-    string State = "pending");
+    string State = "pending")
+{
+    public string Module { get; init; } = "";
+    public string? Reason { get; init; }
+}
 
 public sealed record RepoDraftModuleDto(string Module, string Current, string Proposed, string? Wiki, bool ManualWiki,
     bool Removal, IReadOnlyList<RepoMemoryFindingDto> Findings);
@@ -29,6 +33,7 @@ public sealed record RepoMemoryStatusDto(Guid ProjectId, string ProjectName, str
     public bool HasDraft { get; init; }
     public int PendingCount { get; init; }
     public int UnchangedCount { get; init; }
+    public int AutomaticCount { get; init; }
     public bool TechnicalOnly { get; init; }
     public bool IsDeepScanning { get; init; }
     public string? BlockedReason { get; init; }

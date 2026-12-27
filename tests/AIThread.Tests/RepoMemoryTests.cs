@@ -195,10 +195,10 @@ public sealed partial class RepoMemoryTests
     }
 
     private static RepoMemoryService Create(OrchestrationHarness h, TempWorkspace state, IMemoryAi ai, TimeProvider clock,
-        ILearningPolicyStore? policies = null) =>
+        ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null) =>
         new(h.Service<IDbContextFactory<AIThreadDbContext>>(), h.Service<LongMemoryStore>(), h.Service<BusinessMemoryStore>(),
             h.Service<IBusinessPageStore>(), h.Service<IModuleRegistry>(), ai, h.Service<ISecretGuard>(), clock,
-            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies);
+            NullLogger<RepoMemoryService>.Instance, state.Root, policies: policies, reviewer: reviewer);
 
     private static async Task PrepareAsync(OrchestrationHarness h)
     {
@@ -233,6 +233,7 @@ public sealed partial class RepoMemoryTests
         public List<string> Inputs { get; } = [];
         public bool BadCitation { get; set; }
         public int Line { get; set; } = 1;
+        public string Claim { get; set; } = "Order class exists";
         public Task<AiNode?> PickNodeAsync(CancellationToken cancellationToken) => Task.FromResult<AiNode?>(null);
         public bool Available { get; set; } = true;
         public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(Available);
@@ -240,7 +241,7 @@ public sealed partial class RepoMemoryTests
         {
             Inputs.Add(input);
             return Task.FromResult<(JsonNode?, int, string)>((JsonNode.Parse($$"""
-                {"modules":[{"module":"Order","summary":"Order handling","findings":[{"text":"Order class exists","file":1,"line":{{(BadCitation ? 900 : Line)}}}]}]}
+                {"modules":[{"module":"Order","summary":"Order handling","findings":[{"text":"{{Claim}}","file":1,"line":{{(BadCitation ? 900 : Line)}}}]}]}
                 """), 42, "extractor"));
         }
     }

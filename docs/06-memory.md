@@ -608,7 +608,7 @@ thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
 
 AIT menampilkan popup jika proyek Git belum dipindai atau branch/commit `HEAD` lokal berubah sejak checkpoint terakhir. Klik **Pindai cepat** untuk satu proyek, atau centang proyek yang diinginkan (atau **Pilih semua**) lalu klik **Pindai pilihan**. AIT memindai pilihan satu per satu; repo yang tertahan atau sedang dipindai tidak bisa dipilih. Di CLI yang terhubung ke proyek melalui AIT, balas `pindai repo`. Prompt biasa tetap dijalankan; tawaran muncul paling banyak sekali tiap delapan jam per proyek di mesin ini, termasuk setelah AIT dimulai ulang. Pemindaian baru berjalan setelah diperintahkan.
 
-Pindai cepat mengirim cuplikan hingga 60 file dari **commit lokal** ke model yang dikonfigurasi, setelah penyamaran secret. Perubahan yang belum di-commit tidak ikut. Kedua mode, termasuk perintah CLI, hanya membuat **draf lokal**. Checkpoint selesai dipindai tidak berarti sudah diterbitkan. Pemindaian tidak menjalankan tes atau membuktikan deployment.
+Pindai cepat mengirim cuplikan hingga 60 file dari **commit lokal** ke model yang dikonfigurasi, setelah penyamaran secret. Perubahan yang belum di-commit tidak ikut. Secara bawaan kedua mode, termasuk perintah CLI, hanya membuat **draf lokal**. Checkpoint selesai dipindai tidak berarti sudah diterbitkan. Pemindaian tidak menjalankan tes atau membuktikan deployment.
 
 Di dasbor Basic pilih **Lihat perubahan**, atau di Advance buka **Memori → Pindai repositori**. Bandingkan usulan per modul dengan isi saat ini dan periksa file, baris serta commit. Saring modul sebelum persetujuan massal. Setelah mengedit, setujui ulang. Selesaikan semua keputusan sebelum menerbitkan. Hanya isi yang disetujui masuk ke long memory dan wiki bisnis kerja per branch. Modul tanpa persetujuan serta halaman yang diedit manual dipertahankan. Usulan penghapusan baseline juga perlu disetujui. Jika branch, commit atau kebijakan penyamaran berubah, tolak semua dan tutup draf sebelum memindai kembali.
 
@@ -619,6 +619,8 @@ Untuk melampaui 60 file, buka **Memori → Pindai repositori** dan pilih peminda
 Jika proses terputus, jalankan lagi pemindaian mendalam pada proyek tersebut. AIT melanjutkan dari kelompok file yang sudah selesai; kelompok yang belum selesai dapat diproses ulang. Pada commit berikutnya, AIT membandingkan file dengan hasil sebelumnya untuk menggunakan ulang bukti yang masih berlaku. Jumlah file yang diproses bukan persentase penyelesaian fitur bisnis.
 
 Pindai cepat juga memakai ulang hasil file yang tidak berubah di cabang yang sama. AIT memeriksa ulang modul yang berkaitan dengan file yang berubah. Keputusan dan koreksi sebelumnya tetap berlaku bila bukti, modul, dan klaim sama, termasuk pemindahan file yang tidak ambigu. Jika semua temuan tetap sama dalam mode yang sama, tidak ada draf baru. Perubahan kebijakan penyamaran membatalkan penggunaan ulang.
+
+**Tinjauan otomatis.** Di Pengaturan → Pembelajaran repositori, pilih Otomatis, setujui penerbitan dan izinkan peninjau kedua. Hanya kemampuan baca sederhana (pencarian atau paginasi) pada modul baru yang bisa lolos otomatis. AIT memeriksa deklarasi dalam kode dan meminta model Reviewer yang berbeda mencocokkan kutipan baris persis. Keyakinan model saja tidak cukup. Aturan bisnis, perubahan sensitif, isi yang sudah ada dan penghapusan tetap perlu Anda periksa. Jika ada temuan tertunda, draf belum terbit. Mode Observasi hanya mengumpulkan draf; Anda dapat menolak semua untuk menutupnya.
 
 ### Mengedit manual
 

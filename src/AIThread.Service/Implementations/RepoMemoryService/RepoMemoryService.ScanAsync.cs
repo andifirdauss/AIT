@@ -76,10 +76,11 @@ public sealed partial class RepoMemoryService
             var inspected = progress.Processed.Count - progress.Skipped.Count;
             if (inspected == 0) throw new AppValidationException(Lang.T("Tidak ada cuplikan kode yang bisa dipindai pada commit ini.",
                 "This commit has no source excerpts eligible for scanning."));
-            if (progress.Observations.Count == 0) throw InvalidAnalysis();
+            if (progress.Observations.Count == 0 && policies?.Get(projectId).Mode is not ("balanced" or "automatic")) throw InvalidAnalysis();
             state = await StageAsync(project, snapshot, state, progress.Observations, inspected, sources, scope, false, cancellationToken);
             var current = await InspectAsync(project, cancellationToken);
             await PersistAsync(state);
+            state = await AutoReviewAsync(project, state, slot, cancellationToken);
             return Status(project, current, state, slot) with { IsScanning = false };
         }
         catch (MemoryAiUnavailableException)

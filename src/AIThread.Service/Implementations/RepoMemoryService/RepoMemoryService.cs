@@ -16,7 +16,7 @@ namespace AIThread.Service.Implementations;
 public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContext> projects, LongMemoryStore memory,
     BusinessMemoryStore business, IBusinessPageStore pages, IModuleRegistry modules, IMemoryAi ai, ISecretGuard secrets,
     TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null,
-    ILearningPolicyStore? policies = null) : IRepoMemoryService
+    ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null) : IRepoMemoryService
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);
     private readonly string _stateDirectory = stateDirectory ?? Path.Combine(AppStorage.Root, "repo-memory");
@@ -45,7 +45,8 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
         List<Observation> Observations, HashSet<string> Skipped, int Reused, string Policy,
         string[] ReusableModules, bool Published = false, bool Complete = false);
     private sealed record RepoMemoryFindingState(Guid Id, string Text, string File, int Line, string Commit, string Model,
-        string Confidence, string State = "pending", string Module = "", bool Removal = false, string? EvidenceKey = null);
+        string Confidence, string State = "pending", string Module = "", bool Removal = false, string? EvidenceKey = null,
+        string? Reason = null, bool Verified = false);
     private sealed record Publication(RepoDraftDto Dto, Inspection Inspection, List<ModuleChange> Changes);
     private sealed record ModuleChange(Guid Id, RepoDraftModuleDto Preview, LongMemory? Row, BusinessPage? Page);
     private sealed record Snapshot(string Commit, string Ref);

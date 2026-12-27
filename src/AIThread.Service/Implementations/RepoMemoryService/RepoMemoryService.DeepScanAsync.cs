@@ -81,6 +81,7 @@ public sealed partial class RepoMemoryService
                 progress.Processed.Count - progress.Skipped.Count, sources, scope, true, cancellationToken);
             await CheckTargetAsync();
             await PersistAsync();
+            state = await AutoReviewAsync(project, state, slot, cancellationToken);
             return Status(project, await InspectAsync(project, cancellationToken), state, slot) with { IsScanning = false, IsDeepScanning = false };
         }
         catch (MemoryAiUnavailableException)

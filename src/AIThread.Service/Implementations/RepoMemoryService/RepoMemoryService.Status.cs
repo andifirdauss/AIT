@@ -18,6 +18,7 @@ public sealed partial class RepoMemoryService
             QuickScanEligible = quick?.Eligible,
             QuickScanCompleted = quick?.Processed.Count ?? 0,
             UnchangedCount = state.UnchangedCount,
+            AutomaticCount = state.Findings?.Count(f => f.Reason == "automatic") ?? 0,
             TechnicalOnly = snapshot != null && state.TechnicalOnly == snapshot,
             DeepScanEligible = deep?.Eligible,
             DeepScanCompleted = deep?.Processed.Count ?? 0,
