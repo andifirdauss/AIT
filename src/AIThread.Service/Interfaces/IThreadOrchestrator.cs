@@ -1,3 +1,4 @@
+using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Service.Models;
 using AIThread.Service.Testing;
@@ -40,4 +41,7 @@ public interface IThreadOrchestrator
     // The thread page's answer to a permission request (a paused planner, or a commit/push of a finished thread).
     // Throws AppValidationException when the thread waits for none. Returns the thread id.
     Task<Guid> ApproveInBackgroundAsync(Guid threadId, ApprovalDecision decision, CancellationToken cancellationToken);
+
+    // Answers exactly one pending question or permission; never falls back to a new chat turn.
+    Task<Guid> ReplyInBackgroundAsync(Guid threadId, ThreadInteractionReply reply, CancellationToken cancellationToken);
 }

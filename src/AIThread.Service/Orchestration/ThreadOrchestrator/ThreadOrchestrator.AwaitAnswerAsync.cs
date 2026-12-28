@@ -47,7 +47,11 @@ public sealed partial class ThreadOrchestrator
         });
         // A dashboard thread has no session: its permission requests are answered on the thread page, under its own key.
         questions.Add(thread.Id, project.ProjectId, request.SessionId ?? PendingQuestionStore.ThreadSession(thread.Id), question,
-            pause.Conversation with { UnitTests = unitTests, Lessons = recorder.Lessons }, nativeChoice);
+            pause.Conversation with
+            {
+                UnitTests = unitTests, Lessons = recorder.Lessons, InteractiveWorkspace = request.InteractiveWorkspace,
+                Session = request.Session
+            }, nativeChoice);
         if (question.Approval is not null)
             eventBus.Publish(AppEvent.Create(AppEventTypes.ApprovalRequested, new { ThreadId = thread.Id, project.ProjectId }, thread.Id));
         var shown = Truncate(question.Question.ReplaceLineEndings(" "), 200);

@@ -1,0 +1,27 @@
+<dialog id="threadSourcePreview" class="my-task-dialog" aria-labelledby="threadSourceTitle" data-thread-id="@ViewData["ThreadId"]">
+    <div class="win-bar">
+        <win-controls disabled="min,max" close-label="@Lang.T("Tutup", "Close")" />
+        <h2 id="threadSourceTitle" class="fs-5 mb-0" tabindex="-1" autofocus></h2>
+    </div>
+    <div class="my-task-dialog-body">
+        <div class="mb-2 d-flex gap-2 flex-wrap justify-content-between">
+            <div id="threadSourceTargets" class="d-flex gap-2 flex-wrap"></div>
+            <button id="threadSourceOpen" type="button" class="btn btn-sm btn-outline-secondary" aria-controls="threadSourceEditorMenu" aria-expanded="false" hidden>@Lang.T("Buka file dengan…", "Open file with…")</button>
+        </div>
+        <form id="threadSourceEditorMenu" class="border rounded p-3 mb-2" hidden>
+            <label for="threadSourceEditor" class="form-label">@Lang.T("Editor", "Editor")</label>
+            <select class="form-select form-select-sm mb-2" id="threadSourceEditor">
+                <option value="vscode">@Lang.T("VS Code (lompat ke baris)", "VS Code (jump to line)")</option>
+                <option value="notepad">Notepad</option>
+            </select>
+            <label class="form-check mb-2">
+                <input id="threadSourceEditorDefault" class="form-check-input" type="checkbox" />
+                <span class="form-check-label">@Lang.T("Jadikan editor bawaan di browser ini", "Make this the default editor in this browser")</span>
+            </label>
+            <button type="submit" class="btn btn-sm btn-primary">@Lang.T("Buka file asli", "Open original file")</button>
+        </form>
+        <p id="threadSourceOpenStatus" class="small text-body-secondary mb-2" role="status" hidden></p>
+        <p id="threadSourceStatus" class="small text-body-secondary mb-2" role="status"></p>
+        <div id="threadSourceLines" class="thread-source-lines border rounded" tabindex="0" aria-label="@Lang.T("Isi file", "File contents")" hidden></div>
+    </div>
+</dialog>

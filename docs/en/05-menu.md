@@ -22,7 +22,19 @@ Basic shows a short list and mark-done/reopen actions. Advance adds search, stat
 
 Enter **Follow-up notes**, click **Save information**, then choose **Reanalyze with follow-up notes**. AIT uses the original note and the saved follow-up after secret redaction. New results are suggestions only; reanalysis does not create a work thread or change an existing one.
 
-**Work with AIT** requires a project and confirmation. It starts a thread using the original note, without attachments. Thread completion does not close the task. For capture and reminders in a terminal, see [CLI integration](03-integrasi-cli.md#my-tasks-in-the-terminal).
+In **Advance**, choose a project and confirm **Work with AIT**. The thread starts from the original note without attachments. Follow progress, answer Planner questions and review targets before granting or denying permission in the conversation. **Stop** leaves changes already made in place. **Retry unfinished tasks** runs only unfinished work from the saved plan. Click `file:line` references to preview source, **View changes** to inspect diffs or **View Results** to open the thread. Use the green button or double-click the title bar for full screen; press Esc to restore.
+
+**Reply to AIT** starts another turn in the same conversation. Paste, drop or choose files, then press **Send** to review. Only **Yes, continue** sends the reply and its new attachments to AI. Each reply accepts up to 10 files: up to 6 PNG/JPEG/GIF/WebP images (6 MiB each), plus UTF-8 text (32 KiB per file, 64 KiB total) such as `.txt`, `.log`, `.md`, `.csv`, `.json`, `.sql` or source code. Images are not redacted. The browser keeps drafts, including files and confirmation state, until sent or cleared. Drafts are not included in ZIP exports.
+
+Status stays manual by default. Select **Follow thread automatically** to follow the latest thread even with the dialog closed: active work becomes **In progress**; questions, permission requests, failures and cancellations become **Waiting**; success becomes **Done** and rollback becomes **New**. Choosing a manual status stops synchronization. For capture and reminders in a terminal, see [CLI integration](03-integrasi-cli.md#my-tasks-in-the-terminal).
+
+### AIT output file backups
+
+In thread details or a **My Tasks** reply, open **AIT output file backups** and download a version. AIT copies files when it writes them, including SQL, Markdown and Excel scenario sheets, independently of Git. Versions survive changes, deletion and rollback. Downloads do not overwrite project files.
+
+Only outputs written after installing this feature are covered. For generators using `run_command`, the planner must declare the deliverables and the command must succeed; only new or changed outputs are archived. Files merely mentioned in chat, code blocks that were not written to disk, and undeclared outputs from other processes are not collected. AIT excludes credentials, links and unauthorized locations.
+
+Backups use local data protection under `%LOCALAPPDATA%\AIThread\thread-artifacts` with no automatic expiry. Keep the Windows protection keys; this is not an off-device backup. AIT reserves 512 MiB of free disk space. If backup fails, check the activity log and copy the output manually. Downloads contain the original bytes, not redacted text.
 
 ## Advance navigation
 
@@ -418,6 +430,14 @@ When you register a project or start a deep scan, AIT looks for signals in its l
 - **Context permission** is directional and direct only. The planner and live MCP requests may receive budgeted excerpts of the target’s long memory, not file exports. Unlinking revokes future access but cannot recall existing copies.
 - **Share metadata** requires external long memory and non-local keys. Teammates using the same store get suggestions with keys, names, sanitized remotes, contracts, modules and verification status, not local paths, credentials or access grants. Sync follows the memory replica. Unlinking locally does not remove a team mapping unless explicitly selected.
 
+#### Analyze with AI
+
+Open **Project integrations → Analyze with AI**, review the permissions and enable it per project. Analysis is off until you consent. It uses linked projects up to three levels deep and previously scanned registered project profiles. Folder search permission alone does not authorize reading candidate contents. The Tools Node considers sanitized evidence, contracts, candidates and clues from authorized source memory. The Planner can help resolve ambiguity or stand in for an unavailable Tools Node. Without a model the report labels local assessments. Do not include secrets in reanalysis notes.
+
+- Open **View analysis evidence** to review files and lines. Only a unique candidate with matching identity, actual HTTP calls and corresponding implementations, and complete evidence qualifies for batch confirmation. Select and explicitly confirm links. This does not grant context access or share metadata.
+- Review other decisions individually. Change the target, reject a suggestion without ignoring the integration, or request reanalysis with a note. Manual decisions survive rescans. Rejections persist for unchanged evidence until you explicitly reanalyze that row.
+- After consent, code-change analysis and use of available team recommendations default to on and can be disabled. AIT reuses assessments for unchanged evidence. Turning AI off does not remove confirmed links.
+
 ### Cross-repository analysis
 
 Integration discovery skips bundled themes and libraries under `wwwroot/theme`, `wwwroot/themes`, and `wwwroot/lib`, as well as `*.Migrations` and `*.Tests` project directories. An npm scope alone is not enough to flag a package as an integration. Select **Rescan** in the integration report to refresh unreviewed findings; previously selected links are preserved.
@@ -515,9 +535,17 @@ The *Business memory* submenu item — see [Business memory](06-memory.md#busine
 
 ## Node
 
+**Node groups** save worker combinations across all projects. For example, create a *Daily* group with one Executor and a *Review* group with two Executors and a Reviewer. A node can belong to multiple groups with a different priority in each.
+
+1. Choose **Manual mode** or a group to copy. Select **Create group from selection**, give it a name and optionally add notes. Notes are not sent to models.
+2. Select members by role and set their priorities. In **Shared skills**, search the store and check skills once for all members. Select **Save group**. Incomplete groups can be saved as drafts.
+3. Choose the group and select **Apply**. An active group must include a Planner, an Executor and a Wrapper. Select **Manual mode → Apply** to restore each node’s own active state and priority.
+
+Saving edits to the active group changes the combination for the next turn. Switch away before deleting an active group. Deleting a group keeps its nodes and skills. Remove a node from every group before deleting it.
+
 Seven columns: Planner, Tools Node (optional), Executor, Reviewer (optional), Tester (optional), Wrapper, Context Keeper
 (optional). Every card shows the model, temperature, max tokens, max parallel, priority, a *📝 instructions* mark when
-there are extra instructions (their content in a tooltip), a *🧩 n* mark when the node uses n skills (their names in a
+there are extra instructions (their content in a tooltip), a *Skills: n* count of distinct personal and active group skills (their names in a
 tooltip), a *🛰 n tools* mark on a planner that delegates tools to a [tools node](02-konfigurasi.md#planner-tools-node)
 (on a tools node card: *🛰 n planners* that use it; details in a tooltip), a *🧪 auto test* mark on a planner with
 [Auto Testing](02-konfigurasi.md#auto-testing-tester-node) on (*🧪 no tester* when there is no active Tester node yet), a
@@ -547,7 +575,7 @@ In the **Edit** dialog, type a model name, provider, or combo to filter the list
 Its own sidebar menu (`/Skill`; formerly the Setting → Skill tab, old `/Setting#skills` links land here). The
 **Skill Orchestrator** card holds the model and the skill character limit per node (saved with **Save Skill**; the same
 model can also be chosen in the [Node](#node) menu). The **Skill sources** card: paste a link → **Pull skills**, live
-status, *Sync* / *Delete*. The **Skill store** card: the skill list with a search, the number of nodes using each, and a
+status, *Sync* / *Delete*. The **Skill store** card: the skill list with a search, counts of direct node and group assignments, and a
 content preview (**View**). The field details are in [Configuration](02-konfigurasi.md#skill-menu); how it works is in
 [Skills on a node](07-cara-kerja.md#skills-on-a-node).
 

@@ -12,6 +12,7 @@ public sealed partial class SkillService
         var skill = await db.Skills.AsNoTracking()
             .Include(s => s.SkillSource)
             .Include(s => s.Nodes).ThenInclude(n => n.AiNode)
+            .Include(s => s.Groups).ThenInclude(g => g.Group).AsSplitQuery()
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
         if (skill is null) return null;
 
@@ -28,6 +29,7 @@ public sealed partial class SkillService
             skill.EntryFile,
             skill.Content,
             SkillDiscovery.ListFiles(folder, MaxDetailFiles),
-            skill.Nodes.Select(n => n.AiNode?.Name).OfType<string>().OrderBy(n => n).ToList());
+            skill.Nodes.Select(n => n.AiNode?.Name).OfType<string>().OrderBy(n => n).ToList(),
+            skill.Groups.Select(g => g.Group!.Name).Order().ToList());
     }
 }

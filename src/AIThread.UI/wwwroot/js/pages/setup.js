@@ -214,6 +214,7 @@
     el('presetStrong').innerHTML = modelOptions(strong);
     el('presetCheap').innerHTML = modelOptions(cheap);
 
+    el('presetGroupNotice').hidden = !nodes.some(n => n.manualIsActive != null);
     const noModels = !models.length;
     el('presetNoModels').classList.toggle('d-none', !noModels);
     el('presetNoModels').textContent = noModels ? t('Belum ada model dari 9router. Selesaikan langkah 9router dulu (provider terhubung di dashboard 9router).', 'No models from 9router yet. Finish the 9router step first (providers connected in the 9router dashboard).') : '';
@@ -221,7 +222,7 @@
 
     // Running the preset again starts from what it set up last time.
     if (!presetChoicesLoaded && nodes.some(isPreset)) {
-      const on = role => nodes.some(n => n.role === role && isPreset(n) && n.isActive);
+      const on = role => nodes.some(n => n.role === role && isPreset(n) && (n.manualIsActive ?? n.isActive));
       el('presetTools').checked = on('ToolsNode');
       el('presetContext').checked = on('ContextKeeper');
       el('presetReviewer').checked = on('Reviewer');
@@ -232,7 +233,7 @@
 
   function presetRow(item) {
     const n = item.node;
-    const state = n.isActive
+    const state = (n.manualIsActive ?? n.isActive)
       ? (isEn ? '<span class="text-secondary">Testing…</span>' : '<span class="text-secondary">Menguji…</span>')
       : t('<span class="text-secondary">Dinonaktifkan (tidak dicentang)</span>', '<span class="text-secondary">Turned off (not ticked)</span>');
     return `<tr>
@@ -281,7 +282,7 @@
           <tbody>${result.nodes.map(presetRow).join('')}</tbody>
         </table></div>`);
       button.textContent = (isEn ? 'Testing nodes…' : 'Menguji node…');
-      const active = result.nodes.map(i => i.node).filter(n => n.isActive);
+      const active = result.nodes.map(i => i.node).filter(n => n.manualIsActive ?? n.isActive);
       const passed = (await Promise.all(active.map(testNode))).filter(Boolean).length;
       toast(passed === active.length
         ? (isEn ? `${active.length} node(s) ready and answering.` : `${active.length} node siap dan menjawab.`)

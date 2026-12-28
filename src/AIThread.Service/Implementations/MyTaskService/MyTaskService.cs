@@ -4,6 +4,7 @@ using AIThread.Common.DTOs;
 using AIThread.Common.IO;
 using AIThread.Common.Localization;
 using AIThread.Service.Interfaces;
+using Microsoft.Extensions.Logging;
 
 namespace AIThread.Service.Implementations;
 
@@ -17,15 +18,21 @@ public sealed partial class MyTaskService : IMyTaskService
 
     private readonly string _root;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<MyTaskService>? _logger;
+    private sealed record StatusData(Guid Id, Guid? ThreadId, MyTaskStatus Status, bool AutoStatus = false);
+    private static long _autoStatusRevision;
+
+    public long AutoStatusRevision => Interlocked.Read(ref _autoStatusRevision);
 
     private string TasksRoot => Path.Combine(_root, "tasks");
 
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
-    public MyTaskService(string? storageRoot = null, TimeProvider? timeProvider = null)
+    public MyTaskService(string? storageRoot = null, TimeProvider? timeProvider = null, ILogger<MyTaskService>? logger = null)
     {
         _root = Path.GetFullPath(storageRoot ?? Path.Combine(AppStorage.Root, "my-tasks"));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger;
     }
 
     private static JsonSerializerOptions CreateJsonOptions()
@@ -46,35 +53,10 @@ public sealed partial class MyTaskService : IMyTaskService
 
     private async Task<MyTaskDto?> ReadTaskAsync(Guid id, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(TaskDirectory(id), "task.json");
-        FileStream stream;
-        try
-        {
-            stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read | FileShare.Delete,
-                4096,
-                FileOptions.Asynchronous);
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return null;
-        }
-
-        await using (stream)
-        {
-            var task = await JsonSerializer.DeserializeAsync<MyTaskDto>(
-                stream, JsonOptions, cancellationToken).ConfigureAwait(false);
-            if (task is null || task.Id != id)
-                throw new JsonException($"Task data does not match ID {id}.");
-            return task;
-        }
+        var task = await ReadTaskDataAsync<MyTaskDto>(id, cancellationToken).ConfigureAwait(false);
+        if (task is not null && task.Id != id)
+            throw new JsonException($"Task data does not match ID {id}.");
+        return task;
     }
 
     private static async Task WriteTaskJsonAsync(

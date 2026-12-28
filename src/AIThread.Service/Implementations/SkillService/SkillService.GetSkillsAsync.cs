@@ -21,13 +21,13 @@ public sealed partial class SkillService
         if (terms.Length == 0)
         {
             return await ordered
-                .Select(s => new SkillDto(s.Id, s.SkillSourceId, s.SkillSource!.Name, s.Name, s.Description, s.Tags, s.RelativeDir, s.Nodes.Count))
+                .Select(s => new SkillDto(s.Id, s.SkillSourceId, s.SkillSource!.Name, s.Name, s.Description, s.Tags, s.RelativeDir, s.Nodes.Count, null, s.Groups.Count))
                 .ToListAsync(cancellationToken);
         }
 
         // With a query, skills matched by name/description/tags come first; a content-only match carries a snippet.
         var rows = await ordered
-            .Select(s => new { Dto = new SkillDto(s.Id, s.SkillSourceId, s.SkillSource!.Name, s.Name, s.Description, s.Tags, s.RelativeDir, s.Nodes.Count), s.Content })
+            .Select(s => new { Dto = new SkillDto(s.Id, s.SkillSourceId, s.SkillSource!.Name, s.Name, s.Description, s.Tags, s.RelativeDir, s.Nodes.Count, null, s.Groups.Count), s.Content })
             .ToListAsync(cancellationToken);
         return rows
             .Select(r => new { r.Dto, Rank = Rank(r.Dto, terms), Snippet = ContentSnippet(r.Content, terms) })

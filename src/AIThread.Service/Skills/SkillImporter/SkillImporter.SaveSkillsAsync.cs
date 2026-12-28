@@ -53,7 +53,7 @@ public sealed partial class SkillImporter
         var removed = source.Skills.Where(s => existing.ContainsValue(s) && !seen.Contains(Key(s.RelativeDir, s.EntryFile))).ToList();
         foreach (var skill in removed)
         {
-            // Cascades to NodeSkills: the skill disappears from every node it was attached to.
+            // Cascades to individual nodes and saved groups.
             source.Skills.Remove(skill);
             db.Skills.Remove(skill);
         }
@@ -68,7 +68,7 @@ public sealed partial class SkillImporter
         await db.SaveChangesAsync(cancellationToken);
 
         eventBus.Publish(AppEvent.Create(AppEventTypes.SkillChanged, new { sourceId, status = source.Status.ToString() }));
-        if (removed.Count > 0) eventBus.Publish(AppEvent.Create(AppEventTypes.NodeChanged, new { action = "skills" }));
+        if (removed.Count > 0 || updated > 0) eventBus.Publish(AppEvent.Create(AppEventTypes.NodeChanged, new { action = "skills" }));
         return (added, updated, removed.Count);
     }
 }

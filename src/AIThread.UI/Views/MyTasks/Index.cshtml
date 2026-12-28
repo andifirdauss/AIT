@@ -2,6 +2,11 @@
     ViewData["Title"] = Lang.T("Tugas Saya", "My Tasks");
 }
 <partial name="_Tasks" model="false" />
+<partial name="_ThreadSourcePreview" />
 @section Scripts {
+    <script src="~/js/pages/thread-source-preview.js" asp-append-version="true"></script>
+    <script src="~/js/pages/thread-artifacts.js" asp-append-version="true"></script>
+    <script src="~/js/pages/my-task-response.js" asp-append-version="true"></script>
+    <script src="~/js/pages/my-task-workspace.js" asp-append-version="true"></script>
     <partial name="_TaskScripts" />
 }

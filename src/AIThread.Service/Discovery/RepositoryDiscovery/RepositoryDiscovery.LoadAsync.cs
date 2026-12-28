@@ -21,8 +21,11 @@ public sealed partial class RepositoryDiscovery
         var nodes = await db.Projects.AsNoTracking().Select(p => new Node(p.Id, p.ProjectKey, p.Name, p.RootPath)).ToDictionaryAsync(p => p.Id, ct);
         foreach (var id in state.Entries.Keys.Where(id => !nodes.ContainsKey(id)).ToArray()) state.Entries.Remove(id);
         foreach (var (id, node) in nodes)
+        {
             if (!state.Entries.TryGetValue(id, out var entry) || entry.Owner.Key != node.Key || !Eq.Equals(entry.Owner.Root, node.Root))
                 state.Entries[id] = new Entry(node);
+            else entry.Owner = node;
+        }
         return state;
     }
 }

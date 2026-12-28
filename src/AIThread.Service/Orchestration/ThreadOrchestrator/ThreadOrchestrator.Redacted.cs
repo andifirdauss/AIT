@@ -11,6 +11,7 @@ public sealed partial class ThreadOrchestrator
     private ThreadRequest Redacted(ThreadRequest request) => request with
     {
         Prompt = secrets.Redact(testLogins.Redact(request.Prompt)!),
+        ReplyFiles = secrets.RedactNullable(request.ReplyFiles),
         PromptContext = secrets.RedactNullable(testLogins.Redact(request.PromptContext)),
         ConversationContext = secrets.RedactNullable(testLogins.Redact(request.ConversationContext))
     };

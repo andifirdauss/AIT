@@ -642,12 +642,21 @@ public class AutoTestingTests
 
         // 2. The developer fills it in Excel.
         var file = Path.Combine(harness.Project.Root, path.Replace('/', Path.DirectorySeparatorChar));
+        var originalSheet = await File.ReadAllBytesAsync(file);
         using (var workbook = new ClosedXML.Excel.XLWorkbook(file))
         {
             workbook.Worksheet("Akun").Cell(2, 2).Value = "atasan01";
             workbook.Worksheet("Langkah").Cell(2, 6).Value = "OK dari test";
             workbook.Save();
         }
+
+        var artifacts = harness.Service<IThreadArtifacts>();
+        var version = Assert.Single((await artifacts.ListAsync(first.ThreadId)).Versions, v => v.FilePath == path);
+        await using var backup = await artifacts.OpenAsync(first.ThreadId, version.VersionId);
+        Assert.NotNull(backup);
+        using var copy = new MemoryStream();
+        await backup.CopyToAsync(copy);
+        Assert.Equal(originalSheet, copy.ToArray());
 
         // 3. The first run asks to accept the side effects; the sheet is read already (the new account exists).
         var (_, asked) = await harness.RunAsync("jalankan skenario approve-level-1-oleh-atasan", ThreadSource.ClaudeCode, "chat-1");

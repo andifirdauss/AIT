@@ -16,11 +16,13 @@ public sealed partial class ThreadOrchestrator
         ThreadRequest request,
         bool keepContext,
         Func<Task<ThreadResult>> body,
-        CancellationToken cancellationToken)
+        CancellationTokenSource registration)
     {
+        var cancellationToken = registration.Token;
         var thread = recorder.Thread;
         try
         {
+            using var turn = nodeService.BeginTurn(cancellationToken);
             return await body();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -45,7 +47,7 @@ public sealed partial class ThreadOrchestrator
         }
         finally
         {
-            registry.Complete(thread.Id);
+            registry.Complete(thread.Id, registration);
             // A thread waiting for the developer keeps its background processes (until BackgroundProcesses.MaxAge).
             if (thread.Status != ThreadStatus.AwaitingInput) StopBackgroundProcesses(recorder);
         }

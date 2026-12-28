@@ -15,7 +15,8 @@ public sealed record QuestionOption(string Label, string? Description);
 
 // A run_command line waiting for the developer's permission, with the folder it runs in. Background: a start_process
 // instead, with what it waits for (Wait) before the planner goes on.
-public sealed record PendingCommand(string Command, string WorkingDirectory, string? Reason, bool Background = false, Workspace.Commands.BackgroundWait? Wait = null);
+public sealed record PendingCommand(string Command, string WorkingDirectory, string? Reason, bool Background = false, Workspace.Commands.BackgroundWait? Wait = null,
+    IReadOnlyList<string>? OutputFiles = null);
 
 // A web_fetch URL on an outside host waiting for the developer's permission; MaxChars as the planner asked.
 public sealed record PendingFetch(string Url, string? Reason, int? MaxChars = null);
@@ -110,6 +111,8 @@ public sealed record PlannerConversation(
 {
     // Pending questions are kept in memory. Reuse only this thread's test session on resume.
     internal UnitTestSession? UnitTests { get; init; }
+    internal bool InteractiveWorkspace { get; init; }
+    internal SessionContext? Session { get; init; }
     internal IReadOnlyList<MemoryItemDto> Lessons { get; init; } = [];
 }
 
@@ -121,6 +124,7 @@ public sealed record PendingQuestion(
     PlannerConversation Conversation,
     DateTime ExpiresAt)
 {
+    public string Token { get; } = Guid.NewGuid().ToString("N");
     public NativeChoicePrompt? NativeChoice { get; init; }
 }
 

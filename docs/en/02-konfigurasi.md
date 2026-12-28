@@ -248,6 +248,10 @@ AIT compares one verdict per thread, kind, model and comparable check. It needs 
 
 ### Node selection rules
 
+The default is **Manual mode**. When a [node group](05-menu.md#node) is active, only its members receive regular work, including members disabled in manual mode. Priorities come from the group. Switching groups does not replace the combination already in use during a turn. Models, instructions, concurrency, tool delegation and fallback settings remain properties of each node across groups. An explicit fallback outside the group can still take over but does not inherit group skills. A Tools Node outside the group returns its tools to the Planner.
+
+Personal skills come first, then any additional group skills, up to 10 distinct skills per member. **Detach all** in the node editor only removes personal skills. Deleting a source detaches its skills from nodes and groups. Setup presets and profile export/import use manual settings; groups, notes and the active selection stay on this installation.
+
 - **Planner**: the active node with the lowest priority is used. When it hits a rate limit, the one that takes over is
   the [fallback node](#fallback-node) chosen for it, not automatically the next active planner.
 - **Wrapper**: only one is used — the active node with the lowest priority.

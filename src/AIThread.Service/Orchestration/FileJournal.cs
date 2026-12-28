@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using AIThread.Common.Entities;
 using AIThread.Data.Context;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Workspace;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,14 +14,16 @@ namespace AIThread.Service.Orchestration;
 // right away, since the developer may commit or switch branches before the thread is over.
 // The executor calls it under the file's lock (FileLockProvider), so one file is never journaled twice at once.
 // Writes ignore cancellation: a write that happened must be recorded.
-public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, Guid threadId, WorkspaceScope scope)
+public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, Guid threadId, WorkspaceScope scope, IThreadArtifacts artifacts)
 {
     private readonly ConcurrentDictionary<string, Guid> _snapshots = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lazy<bool> _inRepository = new(() => GitTools.IsRepository(scope.Root));
     private volatile bool _writeStarted;
+    private string? _backupWarning;
 
     public Guid ThreadId => threadId;
     internal bool WriteStarted => _writeStarted;
+    internal string? BackupWarning => _backupWarning;
 
     public async Task BeforeWriteAsync(string fullPath)
     {
@@ -62,7 +65,14 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
         if (!_snapshots.TryGetValue(scope.ToDisplay(fullPath), out var id)) return;
 
         var removed = !File.Exists(fullPath);
-        var hash = removed ? null : Hash(await File.ReadAllBytesAsync(fullPath));
+        string? hash = null;
+        if (!removed)
+        {
+            var bytes = await File.ReadAllBytesAsync(fullPath);
+            hash = Hash(bytes);
+            if (await artifacts.ArchiveAsync(threadId, scope, fullPath, bytes) is { } warning)
+                Interlocked.CompareExchange(ref _backupWarning, warning, null);
+        }
         var blob = removed ? null : await BlobAsync(fullPath);
         await using var db = await dbFactory.CreateDbContextAsync();
         await db.ThreadFileSnapshots.Where(s => s.Id == id).ExecuteUpdateAsync(s => s

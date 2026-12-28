@@ -26,6 +26,21 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
     public bool AllowIndependent { get; init; }
     public string? SeparateBranch { get; init; }
 
+    // Validate the same choices the card offers before consuming the pending request. Unknown enum values
+    // must never reach a publisher, where even a non-denial would otherwise authorize the operation.
+    public bool Offers(ApprovalDecision decision) => decision switch
+    {
+        ApprovalDecision.Once or ApprovalDecision.Deny => true,
+        ApprovalDecision.Always => AllowAlways,
+        ApprovalDecision.AlwaysPattern => AllowPattern,
+        ApprovalDecision.AlwaysAll => AllowAll,
+        ApprovalDecision.Rehearse => AllowRehearse,
+        ApprovalDecision.WaitForTeam => Items.Any(i => i.Kind == ApprovalKind.TeamOverlap),
+        ApprovalDecision.Independent => AllowIndependent,
+        ApprovalDecision.SeparateBranch => SeparateBranch is not null,
+        _ => false
+    };
+
     // Shown to the developer (CLI, Telegram, the thread page) as the thread's reply.
     public string ToText()
     {

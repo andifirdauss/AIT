@@ -7,6 +7,7 @@ namespace AIThread.Service.Interfaces;
 
 // The content and file name of a scenario sheet to download.
 public sealed record ScenarioFile(byte[] Content, string FileName);
+public sealed record ScenarioOutput(byte[] Content, string RelativePath);
 
 // Multi-step test scenarios of a project (Project > Detail → Skenario test): made from a tester's suggestion, completed
 // in an Excel sheet AIT generates, and run by the thread orchestrator. Shared by the team through the project key.
@@ -30,8 +31,8 @@ public interface ITestScenarioService
 
     Task<TestingScenario?> GetAsync(Guid scenarioId, CancellationToken cancellationToken = default);
 
-    // Writes the sheet to .aithread/testing/<slug>.xlsx in the project; returns that path relative to the root.
-    Task<string> WriteToProjectAsync(ProjectContext project, Guid scenarioId, CancellationToken cancellationToken = default);
+    // Returns the bytes AIT wrote to .aithread/testing/<slug>.xlsx before a developer can fill the sheet.
+    Task<ScenarioOutput> WriteToProjectAsync(ProjectContext project, Guid scenarioId, CancellationToken cancellationToken = default);
 
     // Imports .aithread/testing/<slug>.xlsx when the project has it; null when it does not.
     Task<ScenarioImportResultDto?> ImportFromProjectAsync(ProjectContext project, TestingScenario scenario, CancellationToken cancellationToken = default);

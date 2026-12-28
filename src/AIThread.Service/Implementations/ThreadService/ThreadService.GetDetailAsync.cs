@@ -26,7 +26,7 @@ public sealed partial class ThreadService
         var timeToFirstTaskMs = firstStarted is { } started ? (long?)Math.Max(0, (started - thread.CreatedAt).TotalMilliseconds) : null;
 
         return new ThreadDetailDto(
-            summary,
+            summary with { Prompt = thread.Prompt },
             thread.PlanJson,
             thread.FinalResponse,
             thread.Error,

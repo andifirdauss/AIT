@@ -13,4 +13,9 @@ public sealed partial class PendingQuestionStore
         stale = pending;
         return null;
     }
+
+    // Compare the whole entry, including its per-pause token. A losing reply cannot claim the next question.
+    public bool TryTake(PendingQuestion pending) =>
+        pending.ExpiresAt > timeProvider.GetUtcNow().UtcDateTime &&
+        _bySession.TryRemove(new KeyValuePair<string, PendingQuestion>(pending.SessionId, pending));
 }

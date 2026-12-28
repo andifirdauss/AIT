@@ -14,6 +14,8 @@ public interface IThreadRegistry
 
     void Complete(Guid threadId);
 
+    void Complete(Guid threadId, CancellationTokenSource registration);
+
     int CancelAll();
 
     Task<bool> WaitForIdleAsync(TimeSpan timeout, CancellationToken cancellationToken);

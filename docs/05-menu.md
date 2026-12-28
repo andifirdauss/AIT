@@ -22,7 +22,19 @@ Basic menampilkan daftar ringkas dan aksi tandai selesai/buka kembali. Advance m
 
 Isi **Catatan tindak lanjut**, klik **Simpan informasi**, lalu pilih **Analisis ulang dengan catatan tambahan**. AIT memakai catatan asli dan tambahan tersimpan setelah penyamaran rahasia. Hasil baru tetap berupa saran; analisis ulang tidak membuat thread kerja baru atau mengubah thread yang sudah ada.
 
-**Kerjakan dengan AIT** membutuhkan pilihan proyek dan konfirmasi. AIT memulai thread dari catatan asli, tanpa lampiran. Hasil thread tidak menandai tugas selesai. Untuk catat dan pengingat lewat terminal, lihat [Integrasi CLI](03-integrasi-cli.md#tugas-saya-di-terminal).
+Di **Advance**, pilih proyek lalu konfirmasi **Kerjakan dengan AIT**. Thread dimulai dari catatan asli tanpa lampiran. Pantau tahap pekerjaan di percakapan, jawab pertanyaan Planner, dan periksa target sebelum memberi atau menolak izin. **Hentikan** tidak membatalkan perubahan file yang sudah dibuat. **Ulangi yang gagal** hanya menjalankan tugas yang belum berhasil dari rencana tersimpan. Klik referensi `file:baris` untuk pratinjau, **Lihat perubahan** untuk membandingkan isi file atau **Lihat Hasil** untuk detail thread. Tombol hijau atau klik ganda bilah judul beralih ke layar penuh; Esc mengembalikan ukuran.
+
+**Balas ke AIT** memulai giliran berikutnya dalam percakapan yang sama. Tempel, seret, atau pilih file, lalu tekan **Kirim** untuk meninjau. Hanya **Ya, lanjutkan** yang mengirim balasan dan lampiran baru ke AI. Maksimal 10 file per balasan: hingga 6 gambar PNG/JPEG/GIF/WebP (6 MiB per gambar), serta teks UTF-8 (32 KiB per file, total 64 KiB) seperti `.txt`, `.log`, `.md`, `.csv`, `.json`, `.sql` atau kode sumber. Isi gambar tidak disamarkan. Browser menyimpan draf beserta file dan tahap konfirmasi sampai dikirim atau dikosongkan. Draf tidak ikut ekspor ZIP.
+
+Status tetap manual secara bawaan. Pilih **Otomatis mengikuti thread** agar tugas mengikuti thread terbaru meski dialog ditutup: pekerjaan aktif menjadi **Sedang dikerjakan**; permintaan jawaban atau izin, kegagalan, dan pembatalan menjadi **Menunggu**; keberhasilan menjadi **Selesai**; rollback menjadi **Baru**. Memilih status manual menghentikan sinkronisasi. Untuk catat dan pengingat lewat terminal, lihat [Integrasi CLI](03-integrasi-cli.md#tugas-saya-di-terminal).
+
+### Cadangan file hasil AIT
+
+Di detail thread atau balasan **Tugas Saya**, buka **Cadangan file hasil AIT** lalu unduh versi yang diinginkan. AIT menyalin file saat menulisnya, termasuk SQL, Markdown, dan lembar skenario Excel, tanpa bergantung pada Git. Versi tetap tersedia setelah file diubah, dihapus, atau di-rollback. Unduhan tidak menimpa proyek.
+
+Cadangan hanya untuk hasil yang ditulis setelah fitur ini terpasang. Untuk generator lewat `run_command`, Planner harus menyebut file hasil dan perintah harus berhasil; hanya keluaran baru atau berubah yang dicadangkan. File yang sekadar disebut di chat, blok kode tanpa file, serta keluaran proses lain yang tidak dideklarasikan tidak diambil. AIT melewati file kredensial, tautan, dan lokasi yang tidak diizinkan.
+
+Arsip disimpan dengan proteksi data lokal di `%LOCALAPPDATA%\AIThread\thread-artifacts`, tanpa kedaluwarsa otomatis. Simpan kunci proteksi Windows; ini bukan cadangan di perangkat lain. AIT menyisakan 512 MiB ruang bebas. Bila pencadangan gagal, periksa log aktivitas dan salin hasil secara manual. Unduhan berisi file asli, bukan teks yang disamarkan.
 
 ## Navigasi Advance
 
@@ -407,6 +419,14 @@ Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk 
 - **Izin konteks** berlaku satu arah, hanya untuk tautan langsung. Planner dan permintaan MCP langsung dapat menerima cuplikan long memory tujuan sesuai anggaran, tidak termasuk ekspor file. Memutus tautan mencabut izin untuk permintaan berikutnya, bukan menarik kembali data yang sudah diterima.
 - **Bagikan metadata** memerlukan penyimpanan long memory eksternal dan kunci nonlokal. Tim yang memakai penyimpanan sama mendapat saran berupa kunci, nama, remote bersih, kontrak, modul dan status verifikasi, bukan lokasi folder, kredensial atau izin. Sinkronisasi mengikuti replika memory. Memutus tautan lokal tidak menghapus pemetaan tim kecuali dipilih secara terpisah.
 
+#### Analisis dengan AI
+
+Buka **Integrasi proyek → Analisis dengan AI**, tinjau izin, lalu aktifkan per proyek. Analisis mati sebelum persetujuan. Pemeriksaan memakai proyek terhubung hingga tiga tingkat dan profil proyek terdaftar yang pernah dipindai. Izin pencarian folder saja tidak mengizinkan pembacaan isi kandidat. Tools Node menilai bukti tersanitasi, kontrak, kandidat dan petunjuk dari memori sumber yang diizinkan. Planner dapat membantu jika ambigu atau Tools Node tidak tersedia. Tanpa model, laporan menandai penilaian lokal. Jangan masukkan rahasia dalam catatan analisis ulang.
+
+- Buka **Lihat bukti analisis** untuk meninjau berkas dan baris. Hanya kandidat tunggal dengan identitas cocok, panggilan HTTP dan implementasi yang sesuai serta bukti lengkap yang bisa dikonfirmasi bersama. Pilih dan konfirmasi secara eksplisit. Ini tidak memberi izin konteks atau berbagi metadata.
+- Tinjau pilihan lain satu per satu. Anda dapat mengganti tujuan, menolak saran tanpa mengabaikan integrasi, atau meminta analisis ulang dengan catatan. Keputusan manual tetap berlaku saat pemindaian berikutnya. Penolakan berlaku untuk bukti yang sama sampai baris itu dianalisis ulang secara khusus.
+- Setelah persetujuan, analisis perubahan kode dan penggunaan rekomendasi tim aktif secara bawaan dan bisa dimatikan. AIT menggunakan kembali penilaian bila bukti tidak berubah. Mematikan AI tidak memutus tautan yang sudah dikonfirmasi.
+
 ### Analisis lintas repositori
 
 Pemindaian integrasi mengabaikan tema dan library bawaan di `wwwroot/theme`, `wwwroot/themes`, dan `wwwroot/lib`, serta direktori proyek `*.Migrations` dan `*.Tests`. Scope npm saja tidak cukup untuk menandai paket sebagai integrasi. Pilih **Pindai ulang** pada laporan integrasi untuk memperbarui temuan yang belum ditinjau; tautan yang sudah dipilih tetap tersimpan.
@@ -505,8 +525,16 @@ Sub menu *Business memory* — lihat [Business memory](06-memory.md#business-mem
 
 ## Node
 
+**Grup node** menyimpan kombinasi pekerja untuk semua proyek. Contohnya, buat grup *Harian* dengan satu Executor dan grup *Review* dengan dua Executor dan Reviewer. Satu node boleh ada di beberapa grup dengan prioritas berbeda.
+
+1. Pilih **Mode manual** atau grup yang ingin disalin. Klik **Buat grup dari pilihan**, beri nama dan, jika perlu, catatan. Catatan tidak masuk ke prompt.
+2. Centang anggota per peran dan atur prioritas. Di **Skill bersama**, cari lalu centang skill dari gudang sekali untuk semua anggota. Klik **Simpan grup**. Grup yang belum lengkap bisa disimpan sebagai draf.
+3. Pilih grup lalu **Terapkan**. Grup aktif harus memiliki Planner, Executor, dan Wrapper. Pilih **Mode manual → Terapkan** untuk mengembalikan pilihan aktif dan prioritas masing-masing node.
+
+**Edit** pada grup aktif langsung mengubah kombinasi untuk giliran berikutnya. Untuk menghapus grup aktif, beralih dahulu. Menghapus grup tidak menghapus node atau skill. Sebelum menghapus node, lepas dari semua grup yang memakainya.
+
 Tujuh kolom: Planner, Tools Node (opsional), Executor, Reviewer (opsional), Tester (opsional), Wrapper, Context Keeper (opsional). Setiap kartu menampilkan model, temperature, max token, max paralel,
-prioritas, penanda *📝 instruksi* bila ada instruksi tambahan (isinya di tooltip), penanda *🧩 n* bila node memakai n skill
+prioritas, penanda *📝 instruksi* bila ada instruksi tambahan (isinya di tooltip), penanda *Skill: n* untuk jumlah skill pribadi dan grup aktif tanpa duplikat
 (namanya di tooltip), penanda *🛰 n tool* di planner yang mendelegasikan tool ke [tools node](02-konfigurasi.md#tools-node-planner)
 (di kartu tools node: *🛰 n planner* yang memakainya; detail di tooltip), penanda *🧪 auto test* di planner yang menyalakan
 [Auto Testing](02-konfigurasi.md#auto-testing-node-tester) (*🧪 tanpa tester* bila belum ada node Tester aktif), penanda *↪ nama* bila node punya [node cadangan](02-konfigurasi.md#node-cadangan), dengan tombol *Test*, *Edit*, *Hapus*.
@@ -532,7 +560,7 @@ Tombol *Gudang* (Skill Orchestrator) membuka menu [Skill](#skill).
 Menu sidebar sendiri (`/Skill`; dulu tab Pengaturan → Skill, link lama `/Setting#skills` dialihkan ke sini). Kartu
 **Skill Orchestrator** berisi model dan batas karakter skill per node (disimpan lewat **Simpan Skill**; model yang sama
 juga bisa dipilih di menu [Node](#node)). Kartu **Sumber skill**: tempel link → **Tarik skill**, status live,
-*Sync* / *Hapus*. Kartu **Gudang skill**: daftar skill dengan pencarian, jumlah node pemakai, dan pratinjau isi
+*Sync* / *Hapus*. Kartu **Gudang skill**: daftar skill dengan pencarian, jumlah pemasangan langsung pada node dan grup, dan pratinjau isi
 (**Lihat**). Detail field ada di [Konfigurasi](02-konfigurasi.md#menu-skill); cara kerjanya di
 [Skill pada node](07-cara-kerja.md#skill-pada-node).
 

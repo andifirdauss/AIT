@@ -684,6 +684,29 @@ public class GitChangeTrackerTests
         Assert.Equal(GitChangeState.Lost, GitChangeTracker.Summarize([(GitChangeState.Lost, "a"), (GitChangeState.Discarded, null)]).State);
     }
 
+    [Fact]
+    public async Task Gitignored_sql_output_is_downloadable_after_rollback()
+    {
+        await using var harness = await CreateAsync();
+        harness.Project.Write(".gitignore", "*.sql\n");
+        const string path = "scripts/report.sql";
+        var id = await ThreadWritesAsync(harness, path, "select N'laporan';\r\n");
+        Assert.Equal(path, Git(harness, "check-ignore", path));
+        var full = Path.Combine(harness.Project.Root, path);
+        var written = await File.ReadAllBytesAsync(full);
+        await harness.Rollback.RollbackAsync(id);
+        Assert.False(File.Exists(full));
+
+        var artifacts = harness.Service<IThreadArtifacts>();
+        var version = Assert.Single((await artifacts.ListAsync(id)).Versions);
+        Assert.Equal(path, version.FilePath);
+        await using var backup = await artifacts.OpenAsync(id, version.VersionId);
+        Assert.NotNull(backup);
+        using var copy = new MemoryStream();
+        await backup.CopyToAsync(copy);
+        Assert.Equal(written, copy.ToArray());
+    }
+
     private static async Task<OrchestrationHarness> CreateAsync()
     {
         var harness = await OrchestrationHarness.CreateAsync();
@@ -721,7 +744,7 @@ public class GitChangeTrackerTests
         }
 
         var journal = new FileJournal(harness.Service<IDbContextFactory<AIThread.Data.Context.AIThreadDbContext>>(), thread.Id,
-            new WorkspaceScope(harness.Project.Root));
+            new WorkspaceScope(harness.Project.Root), harness.Service<IThreadArtifacts>());
         var fullPath = Path.Combine(harness.Project.Root, path.Replace('/', Path.DirectorySeparatorChar));
         await journal.BeforeWriteAsync(fullPath);
         harness.Project.Write(path, content);

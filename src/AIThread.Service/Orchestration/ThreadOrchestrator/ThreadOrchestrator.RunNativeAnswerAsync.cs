@@ -27,7 +27,7 @@ public sealed partial class ThreadOrchestrator
             var plannerAnswer = answer.Option is not null
                 ? pending.Question.AnswerFor(reply.Prompt)
                 : PlannerQuestion.FreeTextAnswer(reply.Prompt);
-            if (await ResumeAsync(pending, reply, cancellationToken) is { } resumed)
+            if (await ResumeAsync(pending, reply.Prompt, cancellationToken, reply) is { } resumed)
                 prepared = resumed with { PlannerAnswer = plannerAnswer };
         }
         finally

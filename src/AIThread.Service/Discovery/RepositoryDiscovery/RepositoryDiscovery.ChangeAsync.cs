@@ -29,6 +29,14 @@ public sealed partial class RepositoryDiscovery
             switch (request.Action)
             {
                 case "view": case "scan": break;
+                case "reject":
+                    if (!request.Confirm || !root.Preferences.Enabled || _running.ContainsKey(id)) throw Consent;
+                    var report = await BuildAsync(state, root, null, ct);
+                    var rejected = report.Links.FirstOrDefault(x => x.SourceId == request.SourceId && Eq.Equals(x.Hint.Name, request.Name));
+                    if (rejected?.Advice is not { } advice || advice.Fingerprint != request.Fingerprint) throw Stale;
+                    var index = root.Reviews.FindIndex(r => r.Advice == advice);
+                    root.Reviews[index] = root.Reviews[index] with { Advice = null };
+                    break;
                 case "later":
                     foreach (var (entry, _, _) in Graph(state, id)) entry.SnoozeUntil = DateTime.UtcNow.AddHours(8);
                     break;
@@ -47,12 +55,26 @@ public sealed partial class RepositoryDiscovery
                 default:
                     var source = Graph(state, id).Select(x => x.Source).FirstOrDefault(e => e.Owner.Id == request.SourceId);
                     if (source is null || projects is null) throw Consent;
-                    await TeamAsync(source, ct);
+                    if (request.Fingerprint != null)
+                    {
+                        if (!request.Confirm) throw Consent;
+                        var selected = await ValidateSelectionAsync(state, root, request, ct);
+                        if (selected.Category != request.Action || selected.TargetId != request.TargetId && request.Action == "link") throw Consent;
+                    }
+                    if (root.Preferences.UseTeam || request.ShareTeam) await TeamAsync(source, ct);
                     var hint = Hints(source).FirstOrDefault(h => Eq.Equals(h.Name, request.Name)) ?? throw Consent;
                     await DecideAsync(state, source, hint, request, projects, ct);
+                    foreach (var owner in state.Entries.Values)
+                        owner.Reviews.RemoveAll(r => r.SourceId == source.Owner.Id && Eq.Equals(r.Name, hint.Name));
                     break;
             }
             if (request.Action is not ("view" or "scan" or "search")) await SaveAsync(state, ct);
+            if (request.Action is "workspace" or "forget")
+            {
+                foreach (var owner in state.Entries.Values.Where(e => e.Preferences is { Enabled: true, OnChange: true }))
+                    Enqueue(owner.Owner.Id, rescan: false);
+            }
+            else if (request.Action is "scan" or "link" or "clone" or "unlink") ScheduleAffected(state, id);
             return await BuildAsync(state, root, once, ct);
         }
         catch (InvalidOperationException ex) when (ex.GetType() == typeof(InvalidOperationException))

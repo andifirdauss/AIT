@@ -99,6 +99,7 @@
                 <p class="small text-secondary">
                     @Lang.T("Cukup pilih dua model. AIT membuat node untuk setiap peran, lalu menguji tiap node dengan satu panggilan kecil. Menjalankan ini lagi memperbarui node yang sama; node lain yang Anda buat sendiri di menu Node tidak diubah.", "Just choose two models. AIT creates a node for every role, then tests each node with one small call. Running this again updates the same nodes; other nodes you created yourself in the Node menu are not changed.")
                 </p>
+                <p class="small text-secondary" id="presetGroupNotice" hidden>@Lang.T("Grup node aktif. Preset mengubah model dan pengaturan manual, bukan anggota atau prioritas grup.", "A node group is active. Presets change models and manual settings, not group membership or priorities.") <a href="/Node">@Lang.T("Kelola grup", "Manage groups")</a></p>
                 <div class="small text-warning mb-2 d-none" id="presetNoModels"></div>
                 <form id="presetForm" class="row g-3" novalidate>
                     <div class="col-md-6">

@@ -136,6 +136,21 @@ public class SetupTests
     }
 
     [Fact]
+    public async Task Exporting_while_a_group_is_active_preserves_manual_activation_and_priority()
+    {
+        await using var harness = await CreateAsync();
+        var planner = await harness.AddNodeAsync(NodeRole.Planner, "strong");
+        var executor = await harness.AddNodeAsync(NodeRole.Executor, "fast", priority: 62, isActive: false);
+        var wrapper = await harness.AddNodeAsync(NodeRole.Wrapper, "cheap");
+        var group = await harness.Nodes.CreateGroupAsync(new("QA", null, [new(planner.Id, 1), new(executor.Id, 1), new(wrapper.Id, 1)], []));
+        await harness.Nodes.SelectGroupAsync(group.Id);
+        var profile = await harness.Service<ISetupProfileService>().ExportAsync();
+        var saved = Assert.Single(profile.Nodes!, n => n.Role == NodeRole.Executor);
+        Assert.False(saved.IsActive);
+        Assert.Equal(62, saved.Priority);
+    }
+
+    [Fact]
     public async Task Replace_mode_deactivates_the_nodes_the_profile_does_not_have()
     {
         await using var lead = await CreateAsync();

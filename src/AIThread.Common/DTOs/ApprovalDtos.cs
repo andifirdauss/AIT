@@ -17,5 +17,10 @@ public record PendingApprovalDto(IReadOnlyList<ApprovalItemDto> Items, string Re
 
 public record ApproveRequest(ApprovalDecision Decision);
 
+// The token identifies this particular pause, not the thread or chat. An answer can be an option number or free text.
+public sealed record ThreadInteractionDto(string Token, string Question, IReadOnlyList<string> Options, PendingApprovalDto? Approval);
+
+public sealed record ThreadInteractionReply(string? Token, string? Answer = null, ApprovalDecision? Decision = null);
+
 // Project → Detail → AIT permissions: a standing permission added by hand (a command, or a pattern "npm install *").
 public record AddApprovalRequest(ApprovalKind Kind, string Target);

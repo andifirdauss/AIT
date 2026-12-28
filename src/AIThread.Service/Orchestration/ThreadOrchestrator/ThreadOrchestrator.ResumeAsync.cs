@@ -9,15 +9,24 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    private async Task<PreparedThread?> ResumeAsync(PendingQuestion pending, ThreadRequest request, CancellationToken cancellationToken)
+    // Chat and native replies have already taken the question. A thread-page reply must claim that exact
+    // question after the cancellable reads, before logging anything or starting work.
+    private async Task<PreparedThread?> ResumeAsync(PendingQuestion pending, string answer, CancellationToken cancellationToken, ThreadRequest? chat = null)
     {
         ThreadRun? thread;
         await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
             thread = await db.Threads.AsNoTracking().FirstOrDefaultAsync(t => t.Id == pending.ThreadId, cancellationToken);
-        if (thread is not { Status: ThreadStatus.AwaitingInput }) return null;
+        if (thread is not { Status: ThreadStatus.AwaitingInput } || thread.ProjectId != pending.ProjectId) return null;
 
         var project = await projectService.GetContextAsync(pending.ProjectId, cancellationToken);
         if (project is null) return null;
+
+        var request = chat ?? Redacted(new ThreadRequest(thread.Source, answer, null, null, thread.WorkingDirectory,
+            pending.ProjectId, thread.SessionId, pending.Conversation.Session)
+        {
+            InteractiveWorkspace = pending.Conversation.InteractiveWorkspace
+        });
+        if (chat is null && !questions.TryTake(pending)) return null;
 
         if (pending.Question.Approval?.Team is not null)
             return new PreparedThread(thread, project, request with { Prompt = thread.Prompt }, pending, request.Prompt);

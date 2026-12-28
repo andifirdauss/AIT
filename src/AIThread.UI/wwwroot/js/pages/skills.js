@@ -97,6 +97,8 @@
   }
 
   function skillRow(s) {
+    const usage = [s.nodeCount && (isEn ? `${s.nodeCount} ${s.nodeCount === 1 ? 'node' : 'nodes'}` : `${s.nodeCount} node`),
+      s.groupCount && (isEn ? `${s.groupCount} ${s.groupCount === 1 ? 'group' : 'groups'}` : `${s.groupCount} grup`)].filter(Boolean).join(' · ');
     const tags = s.tags ? `<div class="small text-secondary text-truncate" title="${escapeHtml(s.tags)}">🏷️ ${escapeHtml(s.tags)}</div>` : '';
     return (isEn ? `<tr>
       <td>
@@ -105,7 +107,7 @@
         ${tags}
       </td>
       <td class="small text-nowrap">${escapeHtml(s.sourceName)}</td>
-      <td class="small text-nowrap">${s.nodeCount ? `${s.nodeCount} node` : '–'}</td>
+      <td class="small">${usage || '–'}</td>
       <td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-skill-view="${s.id}">View</button></td>
     </tr>` : `<tr>
       <td>
@@ -114,7 +116,7 @@
         ${tags}
       </td>
       <td class="small text-nowrap">${escapeHtml(s.sourceName)}</td>
-      <td class="small text-nowrap">${s.nodeCount ? `${s.nodeCount} node` : '–'}</td>
+      <td class="small">${usage || '–'}</td>
       <td class="text-end"><button type="button" class="btn btn-outline-secondary btn-sm" data-skill-view="${s.id}">Lihat</button></td>
     </tr>`);
   }
@@ -155,6 +157,7 @@
         <div class="small text-secondary mb-1">Source: <a href="${escapeHtml(s.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(s.sourceName)}</a></div>
         ${s.tags ? `<div class="small text-secondary mb-1">🏷️ ${escapeHtml(s.tags)}</div>` : ''}
         <div class="small text-secondary mb-1">Used by nodes: ${s.nodeNames.length ? s.nodeNames.map(escapeHtml).join(', ') : '–'}</div>
+        <div class="small text-secondary mb-1">Node groups: ${s.groupNames.length ? s.groupNames.map(escapeHtml).join(', ') : '–'}</div>
         <div class="small text-secondary mono mb-2">${escapeHtml(s.folder)}</div>
         ${files}
         <pre class="border rounded p-2 small mb-0" style="white-space: pre-wrap">${escapeHtml(s.content)}</pre>` : `
@@ -162,6 +165,7 @@
         <div class="small text-secondary mb-1">Sumber: <a href="${escapeHtml(s.sourceUrl)}" target="_blank" rel="noopener">${escapeHtml(s.sourceName)}</a></div>
         ${s.tags ? `<div class="small text-secondary mb-1">🏷️ ${escapeHtml(s.tags)}</div>` : ''}
         <div class="small text-secondary mb-1">Dipakai node: ${s.nodeNames.length ? s.nodeNames.map(escapeHtml).join(', ') : '–'}</div>
+        <div class="small text-secondary mb-1">Grup node: ${s.groupNames.length ? s.groupNames.map(escapeHtml).join(', ') : '–'}</div>
         <div class="small text-secondary mono mb-2">${escapeHtml(s.folder)}</div>
         ${files}
         <pre class="border rounded p-2 small mb-0" style="white-space: pre-wrap">${escapeHtml(s.content)}</pre>`);
@@ -202,7 +206,7 @@
     const button = event.target.closest('button[data-skill-sync], button[data-skill-delete]');
     if (!button) return;
     const { skillSync, skillDelete, name } = button.dataset;
-    if (skillDelete && !await window.AIThread.ui.confirmAction((isEn ? `Delete source "${name}" with all its skills? They are also detached from the nodes using them.` : `Hapus sumber "${name}" beserta semua skill-nya? Skill ini juga dilepas dari node yang memakainya.`), t('Hapus', 'Delete'), true)) return;
+    if (skillDelete && !await window.AIThread.ui.confirmAction((isEn ? `Delete source "${name}" with all its skills? They will be detached from every node and group using them.` : `Hapus sumber "${name}" beserta semua skill-nya? Skill ini juga dilepas dari semua node dan grup yang memakainya.`), t('Hapus', 'Delete'), true)) return;
     button.disabled = true;
     try {
       if (skillSync) {
@@ -229,7 +233,7 @@
   const refreshSkills = debounce(() => Promise.all([loadSkillSources(), loadSkills()]), 300);
 
   // One EventSource per page (site.js): every live feed of this page goes through this call.
-  stream('types=skill', { 'skill.changed': refreshSkills });
+  stream('types=skill,node.changed', { 'skill.changed': refreshSkills, 'node.changed': debounce(loadSkills, 300) });
 
   loadSkillSettings();
   loadSkillSources();

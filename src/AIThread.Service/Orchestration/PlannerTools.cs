@@ -395,7 +395,8 @@ public static partial class PlannerTools
               "properties": {
                 "command": { "type": "string", "description": "The command line, e.g. \"curl -s http://localhost:5000/api/users/1\" or \"curl -s https://api.example.com/v1/items | jq .\"." },
                 "cwd": { "type": "string", "description": "Optional working directory relative to the project root or absolute. Default: the project root." },
-                "reason": { "type": "string", "description": "One sentence, in the developer's language: why this command (shown when the developer is asked to allow it)." }
+                "reason": { "type": "string", "description": "One sentence, in the developer's language: why this command (shown when the developer is asked to allow it)." },
+                "output_files": { "type": "array", "maxItems": 20, "items": { "type": "string" }, "description": "For a command generating deliverables (e.g. xlsx, sql, csv, md), always declare their exact project-root-relative paths here so AIT can back up created or changed files locally. No globs, directories, inputs, credentials, intermediate files or build caches. Omit for checks." }
               },
               "required": ["command", "reason"]
             }

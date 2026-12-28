@@ -321,7 +321,7 @@
   }
 
   // handlers: { 'task.updated': payload => ... }; payload = { data, threadId, timestamp }.
-  function stream(query, handlers) {
+  function stream(query, handlers, signal) {
     if (!hubSubscribed && (!query || query.startsWith('types='))) {
       if (query && query !== 'types=hub.notice') query += ',hub.notice';
       handlers = { ...handlers, 'hub.notice': hubNotice };
@@ -352,7 +352,9 @@
         // ignore
       }
     });
-    window.addEventListener('beforeunload', () => source.close());
+    const close = () => source.close();
+    window.addEventListener('beforeunload', close, { signal });
+    signal?.addEventListener('abort', close, { once: true });
     return source;
   }
 

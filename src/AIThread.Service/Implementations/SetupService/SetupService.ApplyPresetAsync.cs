@@ -16,7 +16,7 @@ public sealed partial class SetupService
         if (string.IsNullOrEmpty(strong)) throw new AppValidationException(Lang.T("Pilih model kuat untuk planner.", "Choose a strong model for the planner."));
         var cheap = string.IsNullOrWhiteSpace(request.CheapModel) ? strong : request.CheapModel.Trim();
 
-        var existing = await nodeService.GetAllAsync(cancellationToken);
+        var existing = await nodeService.GetAllAsync(cancellationToken, manual: true);
         var results = new List<SetupPresetNodeDto>();
 
         // Tools node first: the planner's delegations point at it.

@@ -2,12 +2,8 @@ namespace AIThread.Service.Approvals;
 
 public sealed partial class PendingApprovalStore
 {
-    // The request of a thread, answered on its page.
-    public PendingPublish? TakeThread(Guid threadId)
-    {
-        foreach (var (session, pending) in _bySession)
-            if (pending.ThreadId == threadId && _bySession.TryRemove(new KeyValuePair<string, PendingPublish>(session, pending)))
-                return pending.ExpiresAt > timeProvider.GetUtcNow().UtcDateTime ? pending : null;
-        return null;
-    }
+    // Remove only the request the developer saw, never a replacement for the same thread or session.
+    public bool TakeThread(PendingPublish pending) =>
+        pending.ExpiresAt > timeProvider.GetUtcNow().UtcDateTime &&
+        _bySession.TryRemove(new KeyValuePair<string, PendingPublish>(pending.SessionId, pending));
 }

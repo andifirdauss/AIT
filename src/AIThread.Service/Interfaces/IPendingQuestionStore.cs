@@ -14,6 +14,10 @@ public interface IPendingQuestionStore
 
     PendingQuestion? TryTake(string? sessionId, Guid projectId, out PendingQuestion? stale);
 
+    bool TryTake(PendingQuestion pending);
+
+    bool HasPending(string? sessionId);
+
     bool Remove(Guid threadId);
 
     // The question a thread waits on, without taking it (the thread page shows a permission request with buttons).

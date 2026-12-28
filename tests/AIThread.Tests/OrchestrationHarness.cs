@@ -10,6 +10,7 @@ using AIThread.Service;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,6 +56,8 @@ public sealed class OrchestrationHarness : IAsyncDisposable
         services.AddSingleton<IShortMemoryStore, EmptyShortMemoryStore>();
         services.AddSingleton<IHostApplicationLifetime>(_lifetime);
         services.AddServiceLayer(configuration);
+        services.Configure<ThreadArtifactStorage>(o => o.Root = Path.Combine(_dataDir, "thread-artifacts"));
+        services.AddSingleton<IDataProtectionProvider>(new EphemeralDataProtectionProvider());
 
         // Registered after the service layer, so these win.
         services.AddSingleton<INineRouterService>(Router);

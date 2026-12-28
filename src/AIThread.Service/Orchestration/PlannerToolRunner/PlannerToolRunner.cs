@@ -25,6 +25,7 @@ public sealed partial class PlannerToolRunner(
     IWebFetcher webFetcher,
     IDatabaseQueryService databases,
     IDatabaseBackupStore databaseBackups,
+    IThreadArtifacts artifacts,
     IOptions<AIThreadOptions> options) : IPlannerToolRunner, IDisposable
 {
     private readonly SemanticReferences _references = new();

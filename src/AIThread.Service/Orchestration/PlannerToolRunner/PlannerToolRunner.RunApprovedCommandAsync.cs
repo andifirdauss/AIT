@@ -15,6 +15,6 @@ public sealed partial class PlannerToolRunner
     {
         if (command.Background) return await RunApprovedProcessAsync(command, input, recorder, progress, cancellationToken);
         await AnnounceAsync(PlannerTools.RunCommand, new JsonObject { ["command"] = secrets.Redact(command.Command) }, "Planner", string.Empty, recorder, progress, cancellationToken);
-        return secrets.Redact(await ExecuteAsync(command.Command, command.WorkingDirectory, input, string.Empty, recorder, progress, cancellationToken));
+        return secrets.Redact(await ExecuteAsync(command.Command, command.WorkingDirectory, input, string.Empty, recorder, progress, command.OutputFiles, cancellationToken));
     }
 }

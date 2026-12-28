@@ -23,7 +23,8 @@ public sealed record MyTaskDto(
     IReadOnlyList<MyTaskAttachmentDto> Attachments,
     MyTaskSuggestions? Suggestions,
     MyTaskAnalysisState AnalysisState = MyTaskAnalysisState.NotRequested,
-    IReadOnlyList<Guid>? PreviousThreadIds = null);
+    IReadOnlyList<Guid>? PreviousThreadIds = null,
+    bool AutoStatus = false);
 
 public enum MyTaskAnalysisState
 {
@@ -92,7 +93,8 @@ public sealed record MyTaskMetadataPatch(
     MyTaskChange<MyTaskClassification?>? Classification = null,
     MyTaskChange<string?>? FollowUpNotes = null,
     MyTaskChange<string?>? SourceUrl = null,
-    MyTaskChange<Guid?>? ThreadId = null);
+    MyTaskChange<Guid?>? ThreadId = null,
+    MyTaskChange<bool>? AutoStatus = null);
 
 public sealed class MyTaskValidationException : ArgumentException
 {

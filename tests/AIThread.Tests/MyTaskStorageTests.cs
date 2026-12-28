@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using AIThread.Common.DTOs;
 using AIThread.Service.Implementations;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Workspace;
 
 namespace AIThread.Tests;
@@ -156,6 +157,58 @@ public sealed class MyTaskStorageTests : IDisposable
         Assert.Empty(await reopened.ListAsync());
         var created = await reopened.CreateAsync(new MyTaskCreateRequest("usable"));
         Assert.NotNull(await service.GetAsync(created.Id));
+    }
+
+    [Fact]
+    public async Task Manual_selection_of_the_current_status_disables_auto_without_recompleting_the_task()
+    {
+        var time = new ManualTimeProvider(DateTimeOffset.Parse("2026-01-01T00:00:00Z"));
+        IMyTaskService tasks = new MyTaskService(_workspace.Root, time);
+        var thread = Guid.NewGuid();
+        var task = await tasks.CreateAsync(new("review", ThreadId: thread));
+        Assert.False(await tasks.ApplyAutoStatusAsync(task.Id, thread, MyTaskStatus.Done));
+        await tasks.UpdateMetadataAsync(task.Id, new(AutoStatus: new(true)));
+        Assert.True(await tasks.ApplyAutoStatusAsync(task.Id, thread, MyTaskStatus.Done));
+        var completedAt = time.GetUtcNow();
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.False(await tasks.ApplyAutoStatusAsync(task.Id, thread, MyTaskStatus.Done));
+        Assert.Equal(completedAt, (await tasks.GetAsync(task.Id))!.UpdatedAtUtc);
+        await tasks.UpdateStatusAsync(task.Id, MyTaskStatus.Done);
+        Assert.False(await tasks.ApplyAutoStatusAsync(task.Id, thread, MyTaskStatus.InProgress));
+
+        var persisted = await new MyTaskService(_workspace.Root).GetAsync(task.Id);
+        Assert.NotNull(persisted);
+        Assert.False(persisted.AutoStatus);
+        Assert.Equal(MyTaskStatus.Done, persisted.Status);
+        Assert.Equal(completedAt, persisted.CompletedAtUtc);
+        Assert.Equal(time.GetUtcNow(), persisted.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task Late_updates_cannot_follow_an_old_thread_or_override_a_manual_choice()
+    {
+        IMyTaskService tasks = new MyTaskService(_workspace.Root);
+        var first = Guid.NewGuid();
+        var next = Guid.NewGuid();
+        var task = await tasks.CreateAsync(new("review", ThreadId: first));
+        await tasks.UpdateMetadataAsync(task.Id, new(AutoStatus: new(true)));
+        Assert.True(await tasks.ApplyAutoStatusAsync(task.Id, first, MyTaskStatus.Waiting));
+        await tasks.UpdateMetadataAsync(task.Id, new(ThreadId: new(next)));
+        Assert.False(await tasks.ApplyAutoStatusAsync(task.Id, first, MyTaskStatus.Done));
+        await tasks.UpdateMetadataAsync(task.Id, new(AutoStatus: new(false)));
+        Assert.False(await tasks.ApplyAutoStatusAsync(task.Id, next, MyTaskStatus.Done));
+        Assert.Equal(MyTaskStatus.Waiting, (await tasks.GetAsync(task.Id))!.Status);
+
+        IMyTaskService reopened = new MyTaskService(_workspace.Root);
+        await tasks.UpdateMetadataAsync(task.Id, new(AutoStatus: new(true)));
+        await Task.WhenAll(tasks.ApplyAutoStatusAsync(task.Id, next, MyTaskStatus.Done),
+            reopened.UpdateStatusAsync(task.Id, MyTaskStatus.InProgress));
+        var result = await tasks.GetAsync(task.Id);
+        Assert.NotNull(result);
+        Assert.Equal(MyTaskStatus.InProgress, result.Status);
+        Assert.False(result.AutoStatus);
+        Assert.Null(result.CompletedAtUtc);
     }
 
     [Fact]

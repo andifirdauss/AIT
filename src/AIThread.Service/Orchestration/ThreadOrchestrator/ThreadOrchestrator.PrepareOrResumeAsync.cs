@@ -12,7 +12,7 @@ public sealed partial class ThreadOrchestrator
         if (stale is not null)
             await UnansweredQuestions.CloseAsync(dbFactory, eventBus, [stale.ThreadId], Lang.T("Pertanyaan planner tidak dijawab; prompt berikutnya dijalankan sebagai thread baru.", "The planner's question was not answered; the next prompt runs as a new thread."));
 
-        if (pending is not null && await ResumeAsync(pending, request, cancellationToken) is { } resumed) return resumed;
+        if (pending is not null && await ResumeAsync(pending, request.Prompt, cancellationToken, request) is { } resumed) return resumed;
         return await PrepareAsync(request, cancellationToken);
     }
 }

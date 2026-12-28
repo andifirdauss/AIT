@@ -23,4 +23,5 @@ public class Skill : BaseEntity
     public string ContentHash { get; set; } = string.Empty;
 
     public List<NodeSkill> Nodes { get; set; } = [];
+    public List<NodeGroupSkill> Groups { get; set; } = [];
 }

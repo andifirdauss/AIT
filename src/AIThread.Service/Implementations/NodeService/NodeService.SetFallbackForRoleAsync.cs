@@ -14,6 +14,7 @@ public sealed partial class NodeService
     // its own fallback, so the chain may continue. Count = nodes changed; null = the node id is unknown.
     public async Task<int?> SetFallbackForRoleAsync(Guid id, Guid? fallbackNodeId, CancellationToken cancellationToken = default)
     {
+        using var lease = await LockConfigurationAsync(cancellationToken);
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var node = await db.Nodes.FirstOrDefaultAsync(n => n.Id == id, cancellationToken);
         if (node is null) return null;

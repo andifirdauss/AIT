@@ -60,7 +60,7 @@ public sealed partial class ThreadOrchestrator
             var earlier = prepared.Resume?.Conversation.Committed;
             var unitTests = resolvingTeam ? resumedTests : resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
             // Every write is journaled, including tasks that run while the planner plans.
-            var journal = new FileJournal(dbFactory, thread.Id, scope);
+            var journal = new FileJournal(dbFactory, thread.Id, scope, artifacts);
             if (unitTests is not null) unitTests.AttachJournal(journal, earlier is { Executed: true } && resumedTests is null);
             var (codeMap, labelsFromSession, promptFiles, previousTurn) = resolvingTeam
                 ? (Array.Empty<Memory.CodeMapHit>(), null, Array.Empty<string>(), null)
@@ -106,8 +106,9 @@ public sealed partial class ThreadOrchestrator
                 t.Status = ThreadStatus.Planning;
                 t.PlannerModel = planner.Model;
             });
-            // A question needs a way back: a session to answer in, and not a dashboard run nobody is watching.
-            var canAsk = settings.PlannerCanAsk && request.Source != ThreadSource.Dashboard && !string.IsNullOrEmpty(request.SessionId);
+            // Only an interactive workspace can answer a dashboard question; ordinary dashboard runs stay unattended.
+            var canAsk = settings.PlannerCanAsk && !string.IsNullOrEmpty(request.SessionId)
+                && (request.Source != ThreadSource.Dashboard || request.InteractiveWorkspace);
             // Permission can always be asked of a session, and of a dashboard thread through its page.
             var canApprove = !string.IsNullOrEmpty(request.SessionId) || request.Source == ThreadSource.Dashboard;
             var plannerInput = context with
@@ -207,7 +208,7 @@ public sealed partial class ThreadOrchestrator
                 if (testOnly)
                 {
                     var onlyPipeline = new Pipeline(recorder, progress, request, project, executors, wrapper, wrapper ?? planner, scope, settings,
-                        new FileJournal(dbFactory, thread.Id, scope), total, KeepContext: true, planning.MemoriesUsed, tester, unitTests);
+                        journal, total, KeepContext: true, planning.MemoriesUsed, tester, unitTests);
                     return await TestOnlyAsync(onlyPipeline, plan, cancellationToken);
                 }
 
@@ -263,6 +264,6 @@ public sealed partial class ThreadOrchestrator
             var pipeline = new Pipeline(recorder, progress, request, project, executors, wrapper, wrapper ?? planner, scope, settings, journal, total, KeepContext: true,
                 planning.MemoriesUsed, tester, unitTests, triage);
             return await CompleteAsync(pipeline, plan, execution, plan.Tasks.Count + 1, 1, cancellationToken);
-        }, cancellationToken);
+        }, cancellation);
     }
 }

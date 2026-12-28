@@ -34,6 +34,8 @@
     ['web_fetch', t('baca halaman web/API (GET) — host luar hanya yang sudah diizinkan', 'read a web page/API (GET) — outside hosts only when already allowed')]
   ];
   const nodes = new Map();
+  let activeGroup = null;
+  let nodeRevision = 0;
   const health = new Map();
   const healthLabels = {
     unknown: [t('Belum diuji', 'Not checked'), 'secondary'], healthy: [t('Sehat', 'Healthy'), 'success'],
@@ -113,15 +115,17 @@
     const prompt = n.systemPrompt
       ? ` · <span title="${escapeHtml(n.systemPrompt)}">📝 instruksi</span>`
       : '';
-    const skills = n.skills?.length
-      ? ` · <span title="${n.skills.length} skill: ${escapeHtml(n.skills.map(s => s.name).join(', '))}">🧩 ${n.skills.length}</span>`
+    const names = (n.skills || []).map(s => s.name);
+    for (const skill of n.groupSkills || []) names.push(`${skill.name} (${t('grup', 'group')})`);
+    const skills = names.length
+      ? ` · <span title="${escapeHtml(names.join(', '))}">${t('Skill', 'Skills')}: ${names.length}</span>`
       : '';
     const fallback = n.fallbackNodeName
       ? (isEn ? ` · <span title="Fallback node: ${escapeHtml(n.fallbackNodeName)}">↪ ${escapeHtml(n.fallbackNodeName)}</span>` : ` · <span title="Node cadangan: ${escapeHtml(n.fallbackNodeName)}">↪ ${escapeHtml(n.fallbackNodeName)}</span>`)
       : '';
     return `${nodeCardHead(n)}
         <div class="small text-secondary mt-1 text-truncate">
-          temp ${n.temperature ?? 'default'} · ${fmt.number(n.maxTokens)} token · ${n.maxConcurrency} paralel · prioritas ${n.priority}${prompt}${skills}${delegationBadge(n)}${directReadBadge(n)}${testingBadge(n)}${fallback}
+          ${t('Prioritas', 'Priority')} ${n.priority}${skills} · temp ${n.temperature ?? 'default'} · ${fmt.number(n.maxTokens)} ${t('token', 'tokens')} · ${n.maxConcurrency} ${t('paralel', 'parallel')}${prompt}${delegationBadge(n)}${directReadBadge(n)}${testingBadge(n)}${fallback}
         </div>`;
   }
 
@@ -218,10 +222,15 @@
   }
 
   async function loadNodes() {
+    const revision = ++nodeRevision;
     try {
-      const list = await api.get('/api/nodes');
+      const [list, groups] = await Promise.all([api.get('/api/nodes'), api.get('/api/nodes/groups')]);
+      if (revision !== nodeRevision) return;
       nodes.clear();
       list.forEach(n => nodes.set(n.id, n));
+      activeGroup = groups.find(group => group.isActive);
+      window.AIThread.nodeGroups.render(list, groups);
+      document.dispatchEvent(new Event('nodes:loaded'));
       for (const role of roles) {
         const ofRole = list.filter(n => n.role === role);
         el(`nodes-${role}`).innerHTML = ofRole.length
@@ -490,7 +499,13 @@
     el('nodeId').value = node?.id || '';
     el('nodeName').value = node?.name || '';
     el('nodeRole').value = node?.role || role;
-    el('nodePriority').value = node?.priority ?? 100;
+    el('nodePriority').value = node?.manualPriority ?? node?.priority ?? 100;
+    const override = el('nodeGroupOverride');
+    override.hidden = !activeGroup;
+    if (activeGroup) override.textContent = isEn
+      ? `Group “${activeGroup.name}” controls activation and priority. The Active and Priority fields here only affect manual mode. Other edits apply to every group using this node.`
+      : `Grup “${activeGroup.name}” mengatur node aktif dan prioritas. Kolom Aktif dan Prioritas di sini hanya untuk mode manual. Perubahan lain berlaku di semua grup yang memakai node ini.`;
+    sharedSkills = activeGroup && node?.isActive ? activeGroup.skills : [];
     el('nodeSystemPrompt').value = node?.systemPrompt || '';
     nodeSkills = (node?.skills || []).map(s => ({ ...s }));
     el('nodeSkillPrompt').value = '';
@@ -500,7 +515,7 @@
     el('nodeSkillSearchResults').classList.remove('show');
     el('nodeSkillSearchResults').innerHTML = '';
     renderSkillChips();
-    el('nodeActive').checked = node?.isActive ?? true;
+    el('nodeActive').checked = node?.manualIsActive ?? node?.isActive ?? true;
     if (node) {
       el('nodeMaxTokens').value = node.maxTokens;
       el('nodeConcurrency').value = node.maxConcurrency;
@@ -821,6 +836,21 @@
 
   const maxSkills = 10;
   let nodeSkills = [];
+  let sharedSkills = [];
+
+  function addPersonalSkills(candidates) {
+    const effective = new Set([...sharedSkills, ...nodeSkills].map(s => s.id));
+    let added = 0;
+    for (const skill of candidates) {
+      if (nodeSkills.some(s => s.id === skill.id)) continue;
+      if (!effective.has(skill.id) && effective.size >= maxSkills) continue;
+      effective.add(skill.id);
+      nodeSkills.push({ id: skill.id, name: skill.name, description: skill.description, sourceName: skill.sourceName });
+      added++;
+    }
+    if (added < candidates.length) toast(t('Maksimal 10 skill unik per node, termasuk skill grup.', 'Up to 10 unique skills per node, including group skills.'), 'info');
+    return added;
+  }
   let suggestions = [];
 
   // Bulk buttons follow the two lists they act on: the attached chips and the visible search results.
@@ -830,12 +860,15 @@
   }
 
   function renderSkillChips() {
+    const inherited = el('nodeInheritedSkills');
+    inherited.hidden = !sharedSkills.length;
+    if (sharedSkills.length) inherited.textContent = t('Skill dari grup (diatur di grup, tanpa duplikat): ', 'Group skills (managed in the group, duplicates skipped): ') + sharedSkills.map(s => s.name).join(', ');
     el('nodeSkillChips').innerHTML = nodeSkills.length
       ? nodeSkills.map((s, i) => `<span class="badge rounded-pill text-bg-primary d-inline-flex align-items-center gap-1" title="${escapeHtml(s.description || '')}">
           🧩 ${escapeHtml(s.name)}
           <button type="button" class="btn-close btn-close-white" style="font-size: .55rem" data-remove-skill="${i}" aria-label="Lepas ${escapeHtml(s.name)}"></button>
         </span>`).join('')
-      : t('<span class="small text-secondary">Belum ada skill.</span>', '<span class="small text-secondary">No skill yet.</span>');
+      : t('<span class="small text-secondary">Belum ada skill pribadi.</span>', '<span class="small text-secondary">No personal skills yet.</span>');
     updateSkillBulkButtons();
   }
 
@@ -935,11 +968,7 @@
     const index = nodeSkills.findIndex(n => n.id === skill.id);
     if (index >= 0) {
       nodeSkills.splice(index, 1);
-    } else if (nodeSkills.length >= maxSkills) {
-      return toast((isEn ? `A node takes at most ${maxSkills} skills.` : `Satu node maksimal ${maxSkills} skill.`), 'info');
-    } else {
-      nodeSkills.push({ id: skill.id, name: skill.name, description: skill.description, sourceName: skill.sourceName });
-    }
+    } else if (!addPersonalSkills([skill])) return;
     renderSkillChips();
     renderSearchResults();
   });
@@ -950,13 +979,11 @@
     event.stopPropagation();
     const fresh = searchResults.filter(s => !nodeSkills.some(n => n.id === s.id));
     if (!fresh.length) return toast(t('Semua hasil pencarian sudah terpasang.', 'Every search result is already attached.'), 'info');
-    const room = maxSkills - nodeSkills.length;
-    if (room <= 0) return toast((isEn ? `A node takes at most ${maxSkills} skills.` : `Satu node maksimal ${maxSkills} skill.`), 'info');
-    if (fresh.length > room) toast(isEn ? `A node takes at most ${maxSkills} skills — only ${room} added.` : `Satu node maksimal ${maxSkills} skill — hanya ${room} yang ditambahkan.`, 'info');
-    fresh.slice(0, room).forEach(s => nodeSkills.push({ id: s.id, name: s.name, description: s.description, sourceName: s.sourceName }));
+    const added = addPersonalSkills(fresh);
+    if (!added) return;
     renderSkillChips();
     renderSearchResults();
-    toast(isEn ? `${Math.min(fresh.length, room)} skills attached. Click Save to store the node.` : `${Math.min(fresh.length, room)} skill terpasang. Klik Simpan untuk menyimpan node.`);
+    toast(isEn ? `${added} skills attached. Click Save to store the node.` : `${added} skill terpasang. Klik Simpan untuk menyimpan node.`);
   });
   document.addEventListener('click', event => {
     if (!el('nodeSkillSearchBox').contains(event.target)) closeSearch();
@@ -1017,12 +1044,10 @@
     } else if (event.target.id === 'btnApplySkills') {
       const picked = Array.from(el('nodeSkillSuggestions').querySelectorAll('input[data-suggestion]:checked:not(:disabled)'))
         .map(input => suggestions[Number(input.dataset.suggestion)]);
-      const room = maxSkills - nodeSkills.length;
-      if (picked.length > room) toast((isEn ? `A node takes at most ${maxSkills} skills — only ${Math.max(room, 0)} added.` : `Satu node maksimal ${maxSkills} skill — hanya ${Math.max(room, 0)} yang ditambahkan.`), 'info');
-      picked.slice(0, Math.max(room, 0)).forEach(s => nodeSkills.push({ id: s.id, name: s.name, description: s.description, sourceName: s.sourceName }));
+      const added = addPersonalSkills(picked);
       renderSkillChips();
       suggestions = [];
-      el('nodeSkillSuggestions').innerHTML = picked.length
+      el('nodeSkillSuggestions').innerHTML = added
         ? t('<div class="small text-success">Skill ditempel. Klik Simpan untuk menyimpan node.</div>', '<div class="small text-success">Skills attached. Click Save to save the node.</div>')
         : '';
     }
@@ -1083,7 +1108,7 @@
         wiki.enabled, null)
       : loading;
     const skill = tasks.skill;
-    const skilled = [...nodes.values()].filter(n => n.skills?.length).length;
+    const skilled = [...nodes.values()].filter(n => n.skills?.length || n.groupSkills?.length).length;
     el('task-skill').innerHTML = skill
       ? taskCard('skill', 'SkillOrchestrator', 'Skill Orchestrator', skill.model,
         isEn
@@ -1178,6 +1203,7 @@
     }
   });
 
+  document.addEventListener('nodegroups:changed', loadNodes);
   el('btnAddNode').addEventListener('click', () => openModal(null));
   el('btnRefreshModels').addEventListener('click', () => loadModels(true));
 

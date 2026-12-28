@@ -14,7 +14,8 @@ public sealed partial class RepositoryDiscovery
         foreach (var target in state.Entries.Values)
         {
             var node = target.Owner;
-            if (node.Id == source.Owner.Id || Eq.Equals(node.Root, source.Owner.Root)) continue;
+            if (node.Id == source.Owner.Id || Eq.Equals(node.Root, source.Owner.Root) ||
+                !string.IsNullOrWhiteSpace(node.Key) && Eq.Equals(node.Key, source.Owner.Key)) continue;
             var key = Eq.Equals(node.Key, team?.TargetKey) || Eq.Equals(node.Key, remoteKey);
             var matches = target.Profile is null ? 0 : hint.Contracts.Intersect(target.Profile.Contracts, Eq).Count();
             var named = RepositoryFolders.Matches(hint.Name, node.Name) || target.Profile?.Names.Any(n => RepositoryFolders.Matches(hint.Name, n)) == true;
@@ -28,6 +29,6 @@ public sealed partial class RepositoryDiscovery
             if (RepositoryFolders.Matches(hint.Name, name) || hint.Remote != null && RepositoryFolders.Matches(hint.Remote, name))
                 result.Add(new(name, null, folder, Lang.T("Nama folder cocok", "Matching folder name"), 0));
         }
-        return result.OrderByDescending(c => c.Matches).ThenByDescending(c => c.ProjectId.HasValue).ThenBy(c => c.Name, Eq).ToArray();
+        return result.OrderByDescending(c => c.Matches).ThenByDescending(c => c.ProjectId.HasValue).ThenBy(c => c.Name, Eq).ThenBy(c => c.Path, Eq).ToArray();
     }
 }

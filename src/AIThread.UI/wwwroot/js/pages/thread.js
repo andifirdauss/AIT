@@ -819,6 +819,7 @@
     }
   });
 
+  window.AIThread.threadArtifacts.mount(el('threadArtifacts'), threadId);
   loadDetail();
   loadActivity();
 

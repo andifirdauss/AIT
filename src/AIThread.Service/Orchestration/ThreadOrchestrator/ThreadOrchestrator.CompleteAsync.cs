@@ -85,6 +85,11 @@ public sealed partial class ThreadOrchestrator
         }
         wrapClock.Stop();
         await progress.FinalAsync(FinalReport.ChangedFiles(execution), cancellationToken);
+        if (pipeline.Journal.BackupWarning is { } warning)
+        {
+            finalText += "\n\n" + warning;
+            await progress.FinalAsync("\n\n" + warning + "\n", cancellationToken);
+        }
         if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport), cancellationToken);
         if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report), cancellationToken);
 

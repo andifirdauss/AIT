@@ -1068,6 +1068,71 @@ namespace AIThread.Data.Migrations
                     b.ToTable("ModuleMergeLogs", (string)null);
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("NodeGroups", (string)null);
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroupMember", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("NodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
+                    b.HasKey("GroupId", "NodeId");
+
+                    b.HasIndex("NodeId");
+
+                    b.ToTable("NodeGroupMembers", (string)null);
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroupSkill", b =>
+                {
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SkillId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.HasKey("GroupId", "SkillId");
+
+                    b.HasIndex("SkillId");
+
+                    b.ToTable("NodeGroupSkills", (string)null);
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.NodeSkill", b =>
                 {
                     b.Property<Guid>("AiNodeId")
@@ -1579,6 +1644,9 @@ namespace AIThread.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ActiveNodeGroupId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("BuildEnabled")
                         .HasColumnType("bit");
 
@@ -1703,6 +1771,8 @@ namespace AIThread.Data.Migrations
                         .HasColumnType("bit");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActiveNodeGroupId");
 
                     b.ToTable("SystemSettings", (string)null);
                 });
@@ -2796,6 +2866,40 @@ namespace AIThread.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroupMember", b =>
+                {
+                    b.HasOne("AIThread.Common.Entities.NodeGroup", null)
+                        .WithMany("Members")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AIThread.Common.Entities.AiNode", null)
+                        .WithMany()
+                        .HasForeignKey("NodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroupSkill", b =>
+                {
+                    b.HasOne("AIThread.Common.Entities.NodeGroup", "Group")
+                        .WithMany("Skills")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AIThread.Common.Entities.Skill", "Skill")
+                        .WithMany("Groups")
+                        .HasForeignKey("SkillId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Skill");
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.NodeSkill", b =>
                 {
                     b.HasOne("AIThread.Common.Entities.AiNode", "AiNode")
@@ -2858,6 +2962,11 @@ namespace AIThread.Data.Migrations
 
             modelBuilder.Entity("AIThread.Common.Entities.SystemSetting", b =>
                 {
+                    b.HasOne("AIThread.Common.Entities.NodeGroup", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveNodeGroupId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.OwnsOne("AIThread.Common.Entities.MemoryStoreSetting", "BusinessMemoryStore", b1 =>
                         {
                             b1.Property<Guid>("SystemSettingId")
@@ -3053,6 +3162,13 @@ namespace AIThread.Data.Migrations
                     b.Navigation("Calls");
                 });
 
+            modelBuilder.Entity("AIThread.Common.Entities.NodeGroup", b =>
+                {
+                    b.Navigation("Members");
+
+                    b.Navigation("Skills");
+                });
+
             modelBuilder.Entity("AIThread.Common.Entities.Project", b =>
                 {
                     b.Navigation("Threads");
@@ -3060,6 +3176,8 @@ namespace AIThread.Data.Migrations
 
             modelBuilder.Entity("AIThread.Common.Entities.Skill", b =>
                 {
+                    b.Navigation("Groups");
+
                     b.Navigation("Nodes");
                 });
 

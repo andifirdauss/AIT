@@ -21,7 +21,16 @@ public record NodeDto(
     IReadOnlyList<ToolDelegationDto>? ToolDelegations = null,
     bool AutoTesting = false,
     bool DirectRead = false,
-    int DirectReadPercent = 100);
+    int DirectReadPercent = 100,
+    bool? ManualIsActive = null,
+    int? ManualPriority = null,
+    IReadOnlyList<NodeSkillDto>? GroupSkills = null);
+
+public record NodeGroupMemberDto(Guid NodeId, int Priority);
+public record NodeGroupDto(Guid Id, string Name, string? Notes, bool IsActive,
+    IReadOnlyList<NodeGroupMemberDto> Members, IReadOnlyList<NodeSkillDto> Skills);
+public record SaveNodeGroupRequest(string Name, string? Notes, IReadOnlyList<NodeGroupMemberDto> Members, IReadOnlyList<Guid> SkillIds);
+public record SelectNodeGroupRequest([property: System.Text.Json.Serialization.JsonRequired] Guid? GroupId);
 
 // A planner tool run by a tools node instead of the planner itself.
 public record ToolDelegationDto(string Tool, Guid ToolsNodeId, string ToolsNodeName, bool ToolsNodeActive);

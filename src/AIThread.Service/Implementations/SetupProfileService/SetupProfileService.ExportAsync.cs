@@ -8,7 +8,7 @@ public sealed partial class SetupProfileService
     public async Task<SetupProfileFile> ExportAsync(CancellationToken cancellationToken = default)
     {
         var settings = await settingService.GetAsync(string.Empty, cancellationToken);
-        var nodes = await nodeService.GetAllAsync(cancellationToken);
+        var nodes = await nodeService.GetAllAsync(cancellationToken, manual: true);
         var storage = await memoryStorage.GetAsync(cancellationToken);
         var business = await businessMemory.GetSettingsAsync(cancellationToken);
         var skillSettings = await skillService.GetSettingsAsync(cancellationToken);

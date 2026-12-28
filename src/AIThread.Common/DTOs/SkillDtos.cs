@@ -32,7 +32,8 @@ public record SkillDto(
     string? Tags,
     string RelativeDir,
     int NodeCount,
-    string? Snippet = null);
+    string? Snippet = null,
+    int GroupCount = 0);
 
 public record SkillDetailDto(
     Guid Id,
@@ -46,7 +47,8 @@ public record SkillDetailDto(
     string EntryFile,
     string Content,
     IReadOnlyList<string> Files,
-    IReadOnlyList<string> NodeNames);
+    IReadOnlyList<string> NodeNames,
+    IReadOnlyList<string> GroupNames);
 
 // Role = the role of the node being edited, so the orchestrator can prefer skills that fit it.
 public record SuggestSkillsRequest(string Prompt, NodeRole? Role = null);

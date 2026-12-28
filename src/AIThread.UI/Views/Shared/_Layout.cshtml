@@ -29,9 +29,15 @@
     {
         <link rel="stylesheet" href="~/css/knowledge-inbox.css" asp-append-version="true" />
     }
+    @if (controller == "Node")
+    {
+        <link rel="stylesheet" href="~/css/node-groups.css" asp-append-version="true" />
+    }
     @if (controller == "MyTasks")
     {
         <link rel="stylesheet" href="~/css/my-tasks.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/thread-source-preview.css" asp-append-version="true" />
+        <link rel="stylesheet" href="~/css/my-task-response.css" asp-append-version="true" />
     }
     <link rel="stylesheet" href="~/AIThread.UI.styles.css" asp-append-version="true" />
 </head>

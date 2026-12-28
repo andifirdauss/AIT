@@ -126,7 +126,7 @@ public sealed partial class ThreadOrchestrator
 
             // The developer allowed these folders for this thread when its plan was accepted.
             scope.AllowWrites(plan.OutsideFolders ?? []);
-            var journal = new FileJournal(dbFactory, thread.Id, scope);
+            var journal = new FileJournal(dbFactory, thread.Id, scope, artifacts);
             var search = new MemorySearch(project.ProjectId, Text: string.Join(' ', prepared.RetryTasks.Select(t => t.File)) + " " + request.Prompt);
             recorder.Lessons = await memoryService.GetLessonsAsync(search, cancellationToken);
             await progress.PhaseAsync("🚀", Lang.T($"Eksekusi · {executors.Count} executor paralel", $"Execution · {executors.Count} parallel executors"), cancellationToken);
@@ -153,6 +153,6 @@ public sealed partial class ThreadOrchestrator
             var pipeline = new Pipeline(recorder, progress, request, project, executors, wrapper, memoryNode, scope, settings, journal, total, keepContext,
                 Tester: tester);
             return await CompleteAsync(pipeline, fullPlan, combined, nextOrder, PreviousRounds(thread.VerificationJson) + 1, cancellationToken);
-        }, cancellationToken);
+        }, prepared.Cancellation);
     }
 }

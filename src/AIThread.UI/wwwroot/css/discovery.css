@@ -20,32 +20,56 @@
 
 .discovery-search[open] { padding-bottom: .75rem; }
 
+.discovery-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.discovery-summary > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: .5rem .75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+}
+
+.discovery-summary dt { color: var(--bs-secondary-color); font-size: .875rem; font-weight: 400; }
+.discovery-summary dd { margin: 0; font-weight: 600; font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+#discoverySettings label, #discoveryBatch label { display: block; padding-block: .25rem; }
+#discoveryModal .form-check-input { flex: none; }
+#discoveryModal :is(.btn, .mono) { white-space: normal; overflow-wrap: anywhere; }
+#discoveryModal :is(.discovery-controls, .discovery-heading) > * { min-width: 0; max-width: 100%; }
+
 [data-discovery-row] {
   border-top: 1px solid var(--bs-border-color);
-  padding-block: .25rem;
+  padding-block: .75rem;
 }
 
-#discoveryModal [data-discovery-row] > summary {
-  display: flex;
-  align-items: baseline;
-  gap: .5rem;
+[data-discovery-row]:has(.discovery-advice) {
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+  padding: 1rem;
+  margin-block: .75rem;
 }
 
-[data-discovery-row] > summary::before {
-  content: '';
-  flex: none;
-  width: .5rem;
-  height: .5rem;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-
-[data-discovery-row][open] > summary::before { transform: rotate(45deg); }
-[data-discovery-row] > summary::-webkit-details-marker { display: none; }
+[data-discovery-row]:has([data-discovery-select]:checked) { border-color: var(--bs-primary); }
+.discovery-heading { display: flex; align-items: flex-start; gap: .5rem; }
+.discovery-heading .badge { margin-top: .125rem; }
+.discovery-advice { margin-top: .75rem; }
+.discovery-advice > .discovery-controls:first-child { margin-bottom: .25rem; }
+.discovery-evidence .btn-link { display: block; text-align: start; padding: .375rem 0; }
+.discovery-excerpt:not(:empty) { margin-block: .5rem; }
+.discovery-excerpt .win-title { white-space: normal; }
+.discovery-excerpt pre { margin: 0; padding-block: .5rem; max-height: 35vh; overflow: auto; }
+.discovery-line { display: grid; grid-template-columns: 7ch 1fr; gap: 1rem; padding-inline: .5rem; }
+.discovery-line > span { text-align: end; color: var(--bs-secondary-color); user-select: none; }
+.discovery-line code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.discovery-line[aria-current] { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
 .discovery-edge { flex: 1; min-width: 0; }
 .discovery-edge > span { display: block; }
-.discovery-editor { padding: 0 0 .75rem 1rem; }
+.discovery-editor { padding: .5rem 0 .75rem 1rem; }
 .discovery-editor label { display: block; }
 .discovery-editor input[type=checkbox] { margin-inline-end: .5rem; }
 .discovery-editor details { margin-top: .5rem; }
@@ -71,9 +95,14 @@
 #discoveryStatus { max-height: 20vh; overflow: auto; }
 
 @media (max-width: 575.98px) {
-  #discoveryModal [data-discovery-row] > summary { flex-wrap: wrap; }
-  .discovery-edge { flex-basis: calc(100% - 1rem); }
-  [data-discovery-row] > summary > .badge { margin-inline-start: 1rem; }
+  .discovery-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .discovery-heading { flex-wrap: wrap; }
+  .discovery-edge { flex-basis: calc(100% - 1.5rem); }
+  .discovery-heading:has([data-discovery-select]) > .badge { margin-inline-start: 1.5rem; }
+  [data-discovery-row]:has(.discovery-advice) { padding: .75rem; }
+  .discovery-line { grid-template-columns: max-content 1fr; gap: .5rem; }
+  #discoveryStatus:empty { display: none; }
+  #discoveryStatus:not(:empty) { flex-basis: 100%; }
   .discovery-editor { padding-inline-start: 0; }
   .discovery-controls > :is(input, select, .mono) { flex-basis: 100%; }
   #discoveryModal .btn { min-height: 2.5rem; }

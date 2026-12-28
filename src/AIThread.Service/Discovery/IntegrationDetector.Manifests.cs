@@ -44,28 +44,27 @@ public static partial class IntegrationDetector
 
         private void Inspect(string type, string file, string text)
         {
+            if (type is "env" or "project" or "ci" or "submodule" or "code" or "grpc")
+            {
+                lineStarts.Clear();
+                lineStarts.Add(0);
+                for (var i = 0; i < text.Length; i++)
+                    if (text[i] == '\n' || text[i] == '\r' && (i + 1 == text.Length || text[i + 1] != '\n')) lineStarts.Add(i + 1);
+            }
             switch (type)
             {
                 case "env":
                     foreach (Match m in EnvKey.Matches(text))
                     {
                         var key = m.Groups[1].Value;
-                        if (Config(file, key)) continue;
                         var start = m.Index + m.Length;
                         var line = text.AsSpan(start, Math.Min(512, text.Length - start));
                         var end = line.IndexOfAny('\r', '\n');
-                        Host(file, (end < 0 ? line : line[..end]).Trim().ToString().Trim('"', '\''));
+                        Config(file, Line(m.Index), key, "", (end < 0 ? line : line[..end]).Trim().ToString().Trim('"', '\''));
                     }
                     break;
                 case "config": case "npm": case "openapi" when file.EndsWith(".json", StringComparison.OrdinalIgnoreCase):
-                    using (var doc = JsonDocument.Parse(text, JsonOptions))
-                    {
-                        var obj = doc.RootElement;
-                        if (obj.ValueKind != JsonValueKind.Object) return;
-                        if (type == "config") Settings(file, obj, "");
-                        else if (type == "npm") Packages(file, obj);
-                        else OpenApi(file, obj);
-                    }
+                    JsonSignals(type, file, text);
                     break;
                 case "project":
                     if (file.EndsWith("proj", StringComparison.OrdinalIgnoreCase)) Identity(Path.GetFileNameWithoutExtension(file));
@@ -75,9 +74,9 @@ public static partial class IntegrationDetector
                         var path = m.Groups[2].Value.Replace('\\', '/');
                         if (m.Groups[1].Value.Equals("Package", StringComparison.OrdinalIgnoreCase))
                         {
-                            if (Library.IsMatch(path) && !PublicPackage.IsMatch(path)) Hint(path, "nuget", file);
+                            if (Library.IsMatch(path) && !PublicPackage.IsMatch(path)) Hint(path, "nuget", file, Line(m.Index));
                         }
-                        else if (Outside(file, path)) Hint(Path.GetFileNameWithoutExtension(path), type, file);
+                        else if (Outside(file, path)) Hint(Path.GetFileNameWithoutExtension(path), type, file, Line(m.Index));
                     }
                     break;
                 case "compose": Compose(file, text); break;
@@ -91,7 +90,7 @@ public static partial class IntegrationDetector
                         var repo = remote ?? value.Split('@')[0];
                         if (remote == null && !repo.Contains('/') && !m.Value.Contains("deployment", StringComparison.OrdinalIgnoreCase)) continue;
                         var name = repo.Split('/')[^1];
-                        Hint(name.EndsWith(".git") ? name[..^4] : name, type, file, remote: remote);
+                        Hint(name.EndsWith(".git") ? name[..^4] : name, type, file, Line(m.Groups[1].Index), remote: remote);
                     }
                     break;
                 case "openapi": OpenApiYaml(file, text); break;
@@ -114,66 +113,88 @@ public static partial class IntegrationDetector
             return false;
         }
 
-        private void Settings(string file, JsonElement obj, string prefix)
+        private void Config(string file, int line, string key, string prefix, string value)
         {
-            foreach (var p in obj.EnumerateObject())
-            {
-                var key = p.Name;
-                if (key.Length > 100 || Sensitive.IsMatch(key)) continue;
-                if (p.Value.ValueKind == JsonValueKind.Object) Settings(file, p.Value, key);
-                else if (p.Value.ValueKind == JsonValueKind.String && !Config(file, key, prefix))
-                    Host(file, p.Value.GetString()!);
-            }
-        }
-
-        private void Host(string file, string value)
-        {
-            if (value.Length < 512 && Url(value, out var host, out _) && host != null) Hint(host, "config", file);
-        }
-
-        // Only unnamed URL settings need the local service host. Never inspect other values.
-        private bool Config(string file, string key, string prefix = "")
-        {
-            if (Sensitive.IsMatch(key)) return true;
+            if (Sensitive.IsMatch(key)) return;
             var stem = Prefix.Replace(key, "");
             if (UrlKey.IsMatch(stem))
             {
                 stem = UrlKey.Replace(stem, "");
                 if (stem.Length == 0) stem = prefix;
             }
-            else if (!Sections.Contains(prefix) && !stem.EndsWith("_API", StringComparison.OrdinalIgnoreCase)) return true;
-            if (stem.Length == 0 || Generic.IsMatch(stem)) return false;
-            Hint(stem.Replace(':', '.').Replace("__", "."), "config", file);
-            return true;
+            else if (!Sections.Contains(prefix) && !stem.EndsWith("_API", StringComparison.OrdinalIgnoreCase)) return;
+            string? host = null, location = null;
+            if (value.Length < 512)
+                Url(value, out host, out _, out location, redirect: IgnoreCase.Equals(stem, "Redirect") ||
+                    IgnoreCase.Equals(stem, "Callback") || IgnoreCase.Equals(stem, "Return"));
+            if (stem.Length == 0 || Generic.IsMatch(stem))
+            {
+                if (host == null) return;
+                stem = host;
+            }
+            Hint(stem.Replace(':', '.').Replace("__", "."), "config", file, line, location: location);
         }
 
-        private void Packages(string file, JsonElement obj)
+        // Token offsets refer to UTF-8 bytes, not characters. Count newlines once in token order.
+        private void JsonSignals(string type, string file, string text)
         {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
             string? ownScope = null;
-            if (obj.TryGetProperty("name", out var project) && project.ValueKind == JsonValueKind.String)
+            if (type == "npm")
             {
-                var package = project.GetString()!;
-                var slash = package.LastIndexOf('/');
-                Identity(package[(slash + 1)..]);
-                if (slash > 1 && package[0] == '@') ownScope = package[..(slash + 1)];
-            }
-            foreach (var section in obj.EnumerateObject())
-            {
-                if (section.Name is not ("dependencies" or "peerDependencies" or "optionalDependencies") || section.Value.ValueKind != JsonValueKind.Object) continue;
-                foreach (var dep in section.Value.EnumerateObject())
+                using var doc = JsonDocument.Parse(bytes, JsonOptions);
+                var obj = doc.RootElement;
+                if (obj.ValueKind != JsonValueKind.Object) return;
+                if (obj.TryGetProperty("name", out var project) && project.ValueKind == JsonValueKind.String)
                 {
-                    if (dep.Value.ValueKind != JsonValueKind.String) continue;
-                    var name = dep.Name[(dep.Name.LastIndexOf('/') + 1)..];
-                    var spec = dep.Value.GetString()!;
-                    if (spec.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                    var package = project.GetString()!;
+                    var slash = package.LastIndexOf('/');
+                    Identity(package[(slash + 1)..]);
+                    if (slash > 1 && package[0] == '@') ownScope = package[..(slash + 1)];
+                }
+            }
+            var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return;
+            var parents = new string[65];
+            var offset = 0;
+            var line = 1;
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName) continue;
+                var depth = reader.CurrentDepth;
+                var key = reader.GetString()!;
+                while (offset < reader.TokenStartIndex)
+                {
+                    if (bytes[offset] == '\n' || bytes[offset] == '\r' && bytes[offset + 1] != '\n') line++;
+                    offset++;
+                }
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.StartArray || type == "config" && (key.Length > 100 || Sensitive.IsMatch(key)))
+                {
+                    reader.Skip();
+                    continue;
+                }
+                parents[depth] = key;
+                var parent = parents[depth - 1] ?? "";
+                if (type == "openapi")
+                {
+                    if (depth == 3 && parents[1] == "paths" && VerbOnly.IsMatch(key) && reader.TokenType == JsonTokenType.StartObject)
+                        SpecRoute(file, line, key, parent);
+                    if ((depth == 2 || depth == 3 && parents[1] == "components") && parent is "definitions" or "schemas" && Valid(key))
+                        Provides(key, file, line, "spec");
+                }
+                else if (reader.TokenType == JsonTokenType.String)
+                {
+                    if (type == "config") Config(file, line, key, parent, reader.GetString()!);
+                    else if (depth == 2 && parent is "dependencies" or "peerDependencies" or "optionalDependencies")
                     {
-                        if (Outside(file, spec[5..].Replace('\\', '/'))) Hint(name, "npm", file);
-                        continue;
+                        var name = key[(key.LastIndexOf('/') + 1)..];
+                        var spec = reader.GetString()!;
+                        if (spec.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+                            ? Outside(file, spec[5..].Replace('\\', '/'))
+                            : !PublicPackage.IsMatch(key.TrimStart('@')) && (Library.IsMatch(name) || ownScope != null && key.StartsWith(ownScope, StringComparison.OrdinalIgnoreCase)))
+                            Hint(name, "npm", file, line);
                     }
-                    // A registry scope alone does not imply a service or repository relationship.
-                    if (!PublicPackage.IsMatch(dep.Name.TrimStart('@')) &&
-                        (Library.IsMatch(name) || ownScope != null && dep.Name.StartsWith(ownScope, StringComparison.OrdinalIgnoreCase)))
-                        Hint(name, "npm", file);
                 }
             }
         }
@@ -183,9 +204,11 @@ public static partial class IntegrationDetector
             var services = false;
             var indent = 0;
             var dependencies = -1;
+            var number = 0;
             using var reader = new StringReader(text);
             while (reader.ReadLine() is { } line)
             {
+                number++;
                 if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#')) continue;
                 if (!char.IsWhiteSpace(line[0])) services = line.StartsWith("services:");
                 if (!services) continue;
@@ -193,16 +216,16 @@ public static partial class IntegrationDetector
                 var depth = line.Length - key.Length;
                 if (depth <= dependencies) dependencies = -1;
                 if (key.StartsWith("depends_on:")) dependencies = depth;
-                else if (dependencies >= 0 && key.StartsWith("- ")) Hint(key[2..].Trim(' ', '\'', '"'), "compose", file);
+                else if (dependencies >= 0 && key.StartsWith("- ")) Hint(key[2..].Trim(' ', '\'', '"'), "compose", file, number);
                 var m = ServiceLine.Match(line);
                 if (m.Success)
                 {
                     if (indent == 0) indent = m.Groups[1].Length;
-                    if (m.Groups[1].Length == indent) Hint(m.Groups[2].Value, "compose", file);
+                    if (m.Groups[1].Length == indent) Hint(m.Groups[2].Value, "compose", file, number);
                 }
                 var links = Depends.Match(line);
                 if (links.Success)
-                    foreach (var dep in links.Groups[1].Value.Split(',')) Hint(dep.Trim(' ', '\'', '"'), "compose", file);
+                    foreach (var dep in links.Groups[1].Value.Split(',')) Hint(dep.Trim(' ', '\'', '"'), "compose", file, number);
             }
         }
     }

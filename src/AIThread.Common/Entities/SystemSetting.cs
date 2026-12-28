@@ -16,6 +16,8 @@ public class SystemSetting : BaseEntity
     // 9router model used for CLI requests that are not orchestrated (title generation, compact, etc.).
     public string? PassthroughModel { get; set; }
 
+    // Null selects each node's own active flag and priority.
+    public Guid? ActiveNodeGroupId { get; set; }
     public bool OrchestrationEnabled { get; set; } = true;
     public bool StreamProgressToClient { get; set; } = true;
     public int PlannerMaxSteps { get; set; } = 24;

@@ -155,18 +155,24 @@
     const preset = role => nodes.find(n => n.role === role && n.name.toLowerCase() === `AIT ${named[role] || role}`.toLowerCase());
     const planner = preset('Planner');
     const selected = planner?.model;
+    const enabled = role => {
+      const node = preset(role);
+      return node?.manualIsActive ?? node?.isActive;
+    };
     const options = {
-      toolsNode: preset('ToolsNode')?.isActive ?? !planner,
-      contextKeeper: preset('ContextKeeper')?.isActive ?? !planner,
-      reviewer: preset('Reviewer')?.isActive ?? false,
-      tester: preset('Tester')?.isActive ?? false
+      toolsNode: enabled('ToolsNode') ?? !planner,
+      contextKeeper: enabled('ContextKeeper') ?? !planner,
+      reviewer: enabled('Reviewer') ?? false,
+      tester: enabled('Tester') ?? false
     };
     fields.innerHTML = `<label class="form-label" for="basicModel">${t('Model dari 9router', 'Model from 9router')}</label>
       <select class="form-select mb-2" id="basicModel" name="model" required>
         <option value="">${t('Pilih model', 'Choose a model')}</option>
         ${models.map(m => `<option value="${escapeHtml(m.id)}"${m.id === selected ? ' selected' : ''}>${escapeHtml(m.id)}</option>`).join('')}
       </select>
-      <p class="small text-secondary">${t('AIT memakai satu model untuk merencanakan, menjalankan, dan merangkum tugas di semua proyek.', 'AIT uses one model to plan, carry out and summarize tasks across all projects.')}</p>
+      <p class="small text-secondary">${nodes.some(n => n.manualIsActive != null)
+        ? t('Grup node aktif. Preset ini mengubah model node preset, bukan anggota atau prioritas grup.', 'A node group is active. This preset changes preset node models, not group membership or priorities.')
+        : t('AIT memakai satu model untuk merencanakan, menjalankan, dan merangkum tugas di semua proyek.', 'AIT uses one model to plan, carry out and summarize tasks across all projects.')}</p>
       ${nodes.length ? consent(t('Saya setuju AIT membuat atau memperbarui node preset dan penugasan alat. Preset bisa diprioritaskan di atas node lain. Node buatan sendiri tidak diubah.', 'I agree to create or update preset nodes and tool assignments. Presets may take priority over other nodes. Custom nodes stay unchanged.')) : ''}
       ${submit(t('Terapkan model', 'Apply model'))}`;
     save(async () => {

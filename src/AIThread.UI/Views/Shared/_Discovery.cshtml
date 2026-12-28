@@ -16,9 +16,31 @@
                             <h6 class="mb-1" id="discoveryProject"></h6>
                             <div class="small mono text-secondary" id="discoveryRoot"></div>
                         </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-action="scan">@Lang.T("Pindai ulang", "Rescan")</button>
+                        <div class="discovery-controls">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-action="scan">@Lang.T("Pindai ulang", "Rescan")</button>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="discoveryAnalyze" data-action="analyze" hidden>@Lang.T("Analisis ulang dengan AI", "Reanalyze with AI")</button>
+                        </div>
                     </div>
-                    <p id="discoverySummary" class="small mb-1"></p>
+                    <dl id="discoverySummary" class="discovery-summary my-3">
+                        <div><dt>@Lang.T("Integrasi terdeteksi", "Detected integrations")</dt><dd id="discoveryTotal"></dd></div>
+                        <div><dt>@Lang.T("Siap dikonfirmasi", "Ready to confirm")</dt><dd id="discoveryHigh" class="text-success-emphasis"></dd></div>
+                        <div><dt>@Lang.T("Perlu ditinjau", "Needs review")</dt><dd id="discoveryReview" class="text-warning-emphasis"></dd></div>
+                        <div><dt>@Lang.T("Disarankan abaikan", "Suggested to ignore")</dt><dd id="discoveryIgnore"></dd></div>
+                    </dl>
+                    <p id="discoveryEmpty" class="small mb-2" hidden>@Lang.T("Belum ada integrasi yang terdeteksi. Pindai ulang untuk memeriksa kode lokal.", "No integrations detected yet. Rescan to check local code.")</p>
+                    <details class="discovery-search small my-2" id="discoverySettings">
+                        <summary>@Lang.T("Analisis dengan AI", "Analyze with AI") · <span id="discoveryMode"></span></summary>
+                        <p id="discoveryConsent" class="mb-2">@Lang.T("Untuk laporan ini, AIT memeriksa sumber yang terhubung hingga tiga tingkat dan dapat memindai ulang proyek terdaftar yang pernah dipindai. Tools Node menerima bukti yang disanitasi, metadata kandidat, cuplikan memori sumber, serta catatan dan rekomendasi tim bila disertakan. Bila Tools Node tidak tersedia atau hasilnya belum jelas, Planner dapat menerima data yang sama.", "For this report, AIT checks linked sources up to three levels deep and can rescan previously scanned registered projects. Tools Node receives sanitized evidence, candidate metadata, source memory excerpts and, if included, your note and team recommendations. If Tools Node is unavailable or the result is unclear, Planner may receive the same data.")</p>
+                        <p class="text-secondary mb-2">@Lang.T("Persetujuan ini tidak memberi izin membaca isi folder kandidat yang belum terdaftar, menghubungkan proyek, atau membagikan konteks maupun metadata. Anda dapat mengubah atau mematikan analisis kapan saja.", "This does not grant access to the contents of unregistered candidate folders, link projects, or share context or metadata. You can change or disable analysis at any time.")</p>
+                        <label><input type="checkbox" class="form-check-input me-2" id="discoveryEnabled" />@Lang.T("Aktifkan analisis AI untuk proyek ini", "Enable AI analysis for this project")</label>
+                        <fieldset id="discoveryOptions" class="ms-4" disabled>
+                            <label><input type="checkbox" class="form-check-input me-2" id="discoveryOnChange" />@Lang.T("Analisis ulang saat kode berubah", "Reanalyze when code changes")</label>
+                            <label><input type="checkbox" class="form-check-input me-2" id="discoveryUseTeam" />@Lang.T("Gunakan rekomendasi tim bila tersedia (hanya baca)", "Use team recommendations when available (read only)")</label>
+                        </fieldset>
+                        <button type="button" class="btn btn-sm btn-primary mt-2" data-action="settings">@Lang.T("Simpan pengaturan AI", "Save AI settings")</button>
+                    </details>
+                    <p class="small mb-2" role="status" id="discoveryAnalysis" hidden>@Lang.T("AIT sedang menganalisis integrasi. Anda tetap bisa meninjau pilihan manual.", "AIT is analyzing integrations. You can still review manual choices.")</p>
+                    <p class="small text-danger mb-2" role="alert" id="discoveryAnalysisError" hidden></p>
                     <p class="small text-secondary mb-2">@Lang.T("Berdasarkan file lokal, bukan versi terbaru di server. Repo kantor belum tersedia? Sambungkan VPN bila perlu, lalu pilih folder hasil klon. Tanpa akses, Anda tetap bisa meninjau kontrak yang terdeteksi.", "Based on local files, not the latest server version. Missing a company repository? Connect to VPN if needed, then choose your cloned folder. Without access you can still review detected contracts.")</p>
                     <p id="discoveryPartial" class="small text-warning-emphasis mb-2" hidden>@Lang.T("Hasil belum lengkap. Beberapa folder atau integrasi mungkin belum diperiksa.", "Results are partial. Some folders or integrations may not have been checked.")</p>
                     <details class="discovery-search small my-3" id="discoverySearch">
@@ -32,11 +54,16 @@
                             <button type="button" class="btn btn-sm btn-outline-primary" data-action="workspace">@Lang.T("Izinkan dan cari", "Allow and search")</button>
                         </div>
                     </details>
+                    <div id="discoveryBatch" class="small mb-3" hidden>
+                        <label><input type="checkbox" class="form-check-input me-2" id="discoveryAll" />@Lang.T("Pilih semua saran dengan keyakinan tinggi yang siap dikonfirmasi", "Select all high-confidence links ready to confirm")</label>
+                        <div class="text-secondary">@Lang.T("Konfirmasi bersama hanya menghubungkan repositori, tanpa izin konteks atau berbagi metadata ke tim.", "Batch confirmation only links repositories. It does not grant context access or share team metadata.")</div>
+                    </div>
                     <div id="discoveryRows"></div>
                 </div>
             </div>
             <div class="modal-footer">
                 <div class="small me-auto" role="status" id="discoveryStatus"></div>
+                <button type="button" class="btn btn-sm btn-primary" data-action="confirm" id="discoveryConfirm" hidden></button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-action="later" hidden>@Lang.T("Ingatkan nanti", "Remind me later")</button>
                 <button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="modal">@Lang.T("Tutup", "Close")</button>
             </div>

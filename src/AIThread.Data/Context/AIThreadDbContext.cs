@@ -11,6 +11,9 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
 {
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<AiNode> Nodes => Set<AiNode>();
+    public DbSet<NodeGroup> NodeGroups => Set<NodeGroup>();
+    public DbSet<NodeGroupMember> NodeGroupMembers => Set<NodeGroupMember>();
+    public DbSet<NodeGroupSkill> NodeGroupSkills => Set<NodeGroupSkill>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ThreadRun> Threads => Set<ThreadRun>();
     public DbSet<SessionPack> SessionPacks => Set<SessionPack>();
@@ -77,6 +80,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
         modelBuilder.Entity<SystemSetting>(e =>
         {
             e.ToTable("SystemSettings");
+            e.HasOne<NodeGroup>().WithMany().HasForeignKey(x => x.ActiveNodeGroupId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.NineRouterBaseUrl).HasMaxLength(500).IsRequired();
             e.Property(x => x.UiLanguage).HasMaxLength(10).IsRequired().HasDefaultValue("id");
             e.Property(x => x.ProxyApiKey).HasMaxLength(200);
@@ -102,6 +106,30 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.HasIndex(x => new { x.Role, x.IsActive });
             // SQL Server refuses SET NULL on a self reference; NodeService clears references before deleting a node.
             e.HasOne<AiNode>().WithMany().HasForeignKey(x => x.FallbackNodeId).OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<NodeGroup>(e =>
+        {
+            e.ToTable("NodeGroups");
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<NodeGroupMember>(e =>
+        {
+            e.ToTable("NodeGroupMembers");
+            e.HasKey(x => new { x.GroupId, x.NodeId });
+            e.HasOne<NodeGroup>().WithMany(g => g.Members).HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AiNode>().WithMany().HasForeignKey(x => x.NodeId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<NodeGroupSkill>(e =>
+        {
+            e.ToTable("NodeGroupSkills");
+            e.HasKey(x => new { x.GroupId, x.SkillId });
+            e.HasOne(x => x.Group).WithMany(g => g.Skills).HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Skill).WithMany(s => s.Groups).HasForeignKey(x => x.SkillId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Project>(e =>

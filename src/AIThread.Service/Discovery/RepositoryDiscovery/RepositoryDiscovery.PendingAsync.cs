@@ -14,7 +14,7 @@ public sealed partial class RepositoryDiscovery
         foreach (var entry in state.Entries.Values)
         {
             if (entry.Profile is null || entry.SnoozeUntil > DateTime.UtcNow) continue;
-            if (store.IsExternal) await TeamAsync(entry, ct);
+            if (entry.Preferences.UseTeam && store.IsExternal) await TeamAsync(entry, ct);
             if (Hints(entry).Any(h => !entry.Choices.Any(c => Eq.Equals(c.Hint.Name, h.Name))) ||
                 entry.Choices.Any(c => c.Status == "linked" && (Target(state, c) is not { } target || !Directory.Exists(target.Owner.Root))))
                 ids.Add(entry.Owner.Id);

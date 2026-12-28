@@ -6,6 +6,27 @@
 @{
     var releases = new Release[]
     {
+        new("1.30.0",
+            Lang.T("Simpan kombinasi node dan skill bersama, lanjutkan pekerjaan dari Tugas Saya, dan unduh cadangan file hasil AIT.",
+                "Save node combinations and shared skills, continue work from My Tasks, and download backups of AIT output files."),
+            Lang.T("Pergantian kombinasi perlu mengatur node satu per satu. Percakapan tugas masih perlu membuka thread untuk menjawab Planner atau memberi izin.",
+                "Switching combinations meant adjusting nodes one by one. Task conversations still required opening the thread to answer the Planner or grant approval."),
+            Lang.T("Grup node menyimpan anggota, prioritas, catatan, dan skill bersama. Tugas Saya menampilkan kemajuan, pertanyaan, dan persetujuan di percakapan.",
+                "Node groups save members, priorities, notes, and shared skills. My Tasks shows progress, questions, and approvals in the conversation."),
+            Lang.T("Buka Node → Grup node, buat grup, lalu klik Terapkan. Pilih Mode manual untuk kembali ke pengaturan tiap node.",
+                "Open Node → Node groups, create a group, then select Apply. Choose Manual mode to return to per-node settings."),
+            [
+                Lang.T("Di Tugas Saya, balas dengan lampiran, lihat perubahan, atau pilih status otomatis. Balasan untuk melanjutkan pekerjaan tetap perlu konfirmasi.",
+                    "In My Tasks, reply with attachments, review changes, or choose automatic status. Replies that continue work still require confirmation."),
+                Lang.T("Analisis integrasi proyek bersifat opsional. Tinjau bukti sebelum menghubungkan proyek; izin konteks dan berbagi ke tim tetap terpisah.",
+                    "Project integration analysis is optional. Review the evidence before linking projects; context and team-sharing permissions stay separate."),
+                Lang.T("Cadangan file hasil AIT bisa diunduh dari detail thread atau Tugas Saya, termasuk keluaran yang diabaikan Git.",
+                    "Download AIT output file backups from thread details or My Tasks, including Git-ignored outputs.")
+            ],
+            [new(Lang.T("Panduan grup node", "Node groups guide"), "/Docs/05-menu#node"),
+             new(Lang.T("Panduan Tugas Saya", "My Tasks guide"), Lang.T("/Docs/05-menu#tugas-saya", "/Docs/05-menu#my-tasks")),
+             new(Lang.T("Panduan integrasi proyek", "Project integrations guide"), Lang.T("/Docs/05-menu#integrasi-proyek", "/Docs/05-menu#project-integrations")),
+             new(Lang.T("Panduan cadangan file", "File backup guide"), Lang.T("/Docs/05-menu#cadangan-file-hasil-ait", "/Docs/05-menu#ait-output-file-backups"))]),
         new("1.29.2",
             Lang.T("Lanjutkan pekerjaan dari percakapan Tugas Saya dan lompat ke baris file dari detail thread.",
                 "Continue work from a My Tasks conversation and jump to file lines from thread details."),

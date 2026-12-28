@@ -71,6 +71,11 @@ Endpoint berikut hanya tersedia dari komputer lokal, dengan origin browser yang 
 | `GET` | `/export`, `/{id}/export`, `/{id}/attachments/{attachmentId}` | ZIP atau file asli; `preview=true` hanya untuk gambar raster yang didukung. |
 | `GET`, `PUT` | `/settings` | `automatic` bawaan `false`. |
 | `POST` | `/{id}/analyze`, `/{id}/work` | Analisis: `attachmentIds` opsional, kosong secara bawaan. `includeFollowUpNotes: true` menyertakan catatan tindak lanjut tersimpan; ditolak jika catatan kosong. Thread eksplisit: `projectId` wajib. |
+| `POST` | `/{id}/work/continue` | `threadId` terakhir, `message`, dan `attachments` opsional berisi `{ slot, fileName, data }` (base64). Gunakan `[Image #1]` atau `[File #2: contoh.sql]` sesuai slot. Hanya untuk giliran yang sudah berakhir. |
+
+Aktifkan status otomatis per tugas dengan `PATCH /{id}/metadata` berisi `{ "autoStatus": { "value": true } }`. `PATCH /{id}/status` kembali ke mode manual.
+
+`GET /api/threads/{id}/interaction` (lokal) mengembalikan `null` atau `{ token, question, options, approval }`. `POST` ke alamat yang sama dengan `token` dan salah satu dari `answer` (teks atau nomor opsi mulai 1) atau `decision` (keputusan izin yang ditawarkan). Jawaban berlaku untuk satu pertanyaan saja dan tidak membuat thread baru.
 
 ### Pengaturan & 9router
 
@@ -142,7 +147,12 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 
 | Method | Path | Body |
 |---|---|---|
-| `GET` | `/api/nodes` | — |
+| `GET` | `/api/nodes` | `isActive` dan `priority` efektif. Saat grup aktif, `manualIsActive` dan `manualPriority` berisi nilai manual untuk edit. |
+| `GET` | `/api/nodes/groups` | `id`, `name`, `notes`, `isActive`, `members[]` (`nodeId`, `priority`), `skills[]` sesuai urutan |
+| `POST` | `/api/nodes/groups` | `name` unik (1–100 karakter), `notes` opsional (maks 1.000), `members` (minimal satu), `skillIds` (daftar berurutan, boleh kosong). Membuat tanpa mengaktifkan. |
+| `PUT` | `/api/nodes/groups/{id}` | Badan seperti POST. Grup aktif harus tetap lengkap. |
+| `PUT` | `/api/nodes/groups/active` | `{ "groupId": "…" }` atau `{ "groupId": null }` untuk mode manual. Memeriksa Planner, Executor, Wrapper dan batas 10 skill unik per anggota. |
+| `DELETE` | `/api/nodes/groups/{id}` | Hanya grup yang tidak aktif. Node dan skill tetap ada. |
 | `GET` | `/api/nodes/executor-routing` | `projectId?` — bukti dan saran per jenis tugas |
 | `PUT` | `/api/nodes/executor-routing` | `{ "mode": "Capacity" }` — `Capacity`, `Recommendation`, `Adaptive` (global) |
 | `GET` | `/api/nodes/health` | Status per ID model yang pernah dipanggil: `status` (`unknown`, `healthy`, `degraded`, `login`, `cooldown`, `ready`, `checking`), `reason`, `consecutiveFailures`, `lastSuccess`, `lastFailure`, `retryAt`. Tanpa panggilan model |
@@ -274,6 +284,13 @@ bila belum berlabel), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `label
 
 ### Integrasi proyek
 
+Semua aksi tulis berikut memakai header `X-AIT-Discovery: 1`. Laporan memuat `preferences`, `analyzing`, `analysisError` dan `links[].advice` bila ada.
+
+- `POST /api/discovery/{id}/settings`: `{ enabled, onChange, useTeam, confirm }`. Mengaktifkan wajib `confirm: true` dan menjadwalkan analisis.
+- `POST /api/discovery/{id}/analyze`: `{}` atau `{ sourceId, name, note }` (catatan maksimal 1.000 karakter). Ambil ulang laporan hingga `analyzing` mati.
+- `GET /api/discovery/{id}/evidence?sourceId=…&name=…&fingerprint=…&index=…`: baris bukti tersanitasi, indeks mulai nol. Tidak menerima jalur bebas.
+- `POST /api/discovery/{id}/confirm`: `{ selections: [{ sourceId, name, targetId, fingerprint }], confirm: true }`. Hanya saran tautan berkeyakinan tinggi. Untuk keputusan per baris, kirim `fingerprint` dan `confirm: true` bersama aksi; `reject` menolak saran tanpa menghubungkan.
+
 Hanya loopback. `GET /api/discovery` mengembalikan ID proyek yang menunggu tinjauan. `GET /api/discovery/{id}` memberi graf, bukti, kandidat dan izin lokal. `POST /api/discovery/{id}` membutuhkan `X-AIT-Discovery: 1`, `{action, sourceId, name}`. Aksi: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Kirim `path`, `targetId` atau `remote` sesuai pilihan. Pencarian, pemberian izin folder, klon, penyambungan dan pemutusan memerlukan `confirm: true`. `shareContext` dan `shareTeam` terpisah dan bawaan mati. Pada `unlink`, `shareTeam: true` juga menghapus metadata tim.
 
 ### Analisis lintas repositori
@@ -334,6 +351,7 @@ disimpan per project key.
 | `GET` | `/api/threads/{id}` | — (ringkasan, `planJson`, respons akhir, metrik termasuk `reviewerModel`/`reviewerTokens`/`verificationMs`, tugas, `verificationJson`: `outcome` `passed`/`failed`/`unverified`, `command`, `reviewerModel`, `rounds[]` berisi `build` (`status`, `headline`, `errors[]`, …), `review` (`approved`, `summary`, `issues[]`, `error`), `unitTests` (ringkasan putaran unit test, bentuk sama dengan `unitTestJson.rounds[]`), `fixTasks[]`, `unfixable[]`; `unitTestMs` dan `unitTestJson`: `outcome` `passed`/`failed`/`skipped`, `mode`, `testOnly`, `suites[]`, `problems[]`, `restored[]` (`number`, `file`, `how` = `moved`/`snapshot`/`method`/`task`/`regenerate`/`missing`, `note`), `notes[]`, `baselineRan`, `baselineCached`, `baselineMs`, `rounds[]` (`round`, `ran`, `passed`, `failed`, `skipped`, `durationMs`, `commands[]`, `regressions[]`, `preexisting[]`, `triage`, `testerModel`, `fixTargets[]`), `tests[]` (`id`, `number`, `title`, `file`, `decision`, `baseline`, `baselineCached`, `after`, `verdict` = `ok`/`fixed`/`regression`/`preexisting`/`new-failing`/`failing`/`flaky`/`skipped`/`notfound`/`missing`/`obsolete`, `message`, `skipReason`, `triage`, `triageReason`, `durationMs`), `testerModel`, `summary`; `testerModel`/`testerTokens` (termasuk triase unit test)/`testingMs`, dan `testingJson`: `outcome` `passed`/`failed`/`blocked`/`skipped`, `level`, `baseUrl`, `browser`, `testerModel`, `summary`, `error`, `steps`, `scenarios[]` (`title`, `status`, `details`), `requests[]` (`method`, `url`, `requestBody`, `status`, `reason`, `contentType`, `location`, `responseBody`, `durationMs`, `error`; password login tersamar sebagai `{{password}}`), `browserErrors[]`, `loginUser`, `loginNeeded`/`loginUrl` (tester berhenti meminta login), `askedLogin` (pertanyaan dikirim ke chat)) |
 | `POST` | `/api/threads` | `{ "projectId": "...", "prompt": "...", "images"?: [{ "mediaType": "image/png", "data": "<base64 tanpa prefix data:>" }], "sessionId"?: "chat:<32 hex>" }` → id thread, berjalan di belakang (sumber *Dasbor*). `sessionId` opsional (dipakai `aithread chat`): planner mendapat giliran sebelumnya sesi itu (context pack terakhir + giliran sesudahnya), context keeper memperbarui ringkasannya setelah thread, dan pertanyaan planner yang menunggu di sesi itu dijawab oleh prompt ini (thread yang sama berlanjut); 400 bila bentuknya bukan `chat:` + 32 digit hex. `images` opsional (dipakai `aithread chat`), urutannya = `[Image #N]` di prompt: maks 6, maks 6 MB per gambar, png/jpeg/gif/webp dicek dari isinya dan harus cocok dengan `mediaType`; 400 bila melanggar atau base64 tidak valid. Batas body 50 MB. |
 | `GET` | `/api/threads/{id}/source-preview?path=…&start=…&end=…` | Lokal saja. Cuplikan teks UTF-8 dari file saat ini di proyek thread, dengan nomor baris (`end` opsional). Maksimal 512 KiB per file dan 2.000 baris per rentang. Di detail thread, klik referensi seperti `src/app.js:28-35` atau `src/app.js:28,35,66` untuk melompat ke baris. |
+| `GET` | `/api/threads/{id}/artifacts`, `/api/threads/{id}/artifacts/{versionId}` | Lokal saja. `{ versions: [{ versionId, filePath, savedAt, bytes }], incomplete }` atau unduhan file asli versi tersebut. |
 | `POST` | `/api/threads/{id}/source-preview/open` | `{ "path": "src/app.js", "editor": "vscode", "line": 28 }` → membuka file asli di VS Code pada baris yang dipilih. Untuk Notepad, gunakan `editor: "notepad"` atau hilangkan `editor`; nomor baris tidak digunakan. Hanya lokal dan untuk file di proyek thread. |
 | `POST` | `/api/threads/{id}/cancel` | — |
 | `POST` | `/api/threads/{id}/retry` | — → id thread. Menjalankan ulang tugas rencana yang belum berhasil di belakang (tanpa planner). 400 bila thread sedang berjalan, sudah di-rollback, atau tidak ada yang perlu diulang. |
@@ -399,12 +417,12 @@ Menu Skill dan saran skill di modal Node — lihat [Skill pada node](07-cara-ker
 | `GET` | `/api/skills/sources` | — (`id`, `url`, `name`, `kind` = `GitHub`/`GitLab`/`Git`/`RawFile`/`Web`, `ref`, `subPath`, `status` = `Queued`/`Fetching`/`Analyzing`/`Ready`/`Failed`, `error`, `skillCount`, `lastPulledAt`) |
 | `POST` | `/api/skills/sources` | `{ "url": "https://github.com/anthropics/skills" }` — link tidak valid atau sudah ada → `400`; penarikan berjalan di latar belakang |
 | `POST` | `/api/skills/sources/{id}/sync` | — ; menarik ulang (`400` bila masih diproses) |
-| `DELETE` | `/api/skills/sources/{id}` | — ; menghapus sumber, skill-nya (dan lampirannya di node), serta foldernya |
-| `GET` | `/api/skills?query=` | daftar skill (`id`, `sourceId`, `sourceName`, `name`, `description`, `tags`, `relativeDir`, `nodeCount`, `snippet`); `query` mencari di nama, deskripsi, tag, sumber, dan isi skill — hasil yang cocok di nama/deskripsi diurutkan duluan, yang hanya cocok di isi membawa `snippet` (potongan teks di sekitar kata kunci) |
-| `GET` | `/api/skills/{id}` | detail + `content`, `folder`, `entryFile`, `files[]`, `nodeNames[]` |
+| `DELETE` | `/api/skills/sources/{id}` | — ; menghapus sumber, skill-nya (dan lampirannya di node serta grup), serta foldernya |
+| `GET` | `/api/skills?query=` | daftar skill (`id`, `sourceId`, `sourceName`, `name`, `description`, `tags`, `relativeDir`, `nodeCount`, `groupCount`, `snippet`); `query` mencari di nama, deskripsi, tag, sumber, dan isi skill — hasil yang cocok di nama/deskripsi diurutkan duluan, yang hanya cocok di isi membawa `snippet` (potongan teks di sekitar kata kunci) |
+| `GET` | `/api/skills/{id}` | detail + `content`, `folder`, `entryFile`, `files[]`, `nodeNames[]`, `groupNames[]` |
 | `POST` | `/api/skills/suggest` | `{ "prompt": "aku butuh kamu bisa menjadi engineer yang handal", "role": "Executor" }` → maks 6 saran (`id`, `name`, `description`, `sourceName`, `reason`, `score` 0–1, `recommended`). Gudang kosong → `400`; 9router gagal → `502`. |
 
-`GET /api/nodes` dan `GET /api/nodes/{id}` menyertakan `skills[]` (`id`, `name`, `description`, `sourceName`) sesuai urutan di prompt, serta `fallbackNodeId` dan `fallbackNodeName`.
+`GET /api/nodes` dan `GET /api/nodes/{id}` menyertakan `skills[]` pribadi lalu `groupSkills[]` tambahan tanpa duplikat (`id`, `name`, `description`, `sourceName`), serta `fallbackNodeId` dan `fallbackNodeName`. Saat menyimpan node, kirim `skillIds` pribadi saja. Grup tidak valid menghasilkan `400`, ID grup yang tidak ada `404`.
 
 ## SSE `/api/stream`
 

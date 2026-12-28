@@ -1,0 +1,73 @@
+<section class="win mb-3" id="nodeGroups" data-win-id="node-groups" data-win-persist aria-labelledby="nodeGroupsTitle" hidden>
+    <div class="win-bar">
+        <win-controls disabled="close" />
+        <h2 class="h6 mb-0" id="nodeGroupsTitle">@Lang.T("Grup node", "Node groups")</h2>
+        <div class="small ms-auto" id="nodeGroupCurrent" role="status"></div>
+    </div>
+    <div class="p-3">
+        <div class="node-group-toolbar">
+            <label class="small" for="nodeGroupSelect">@Lang.T("Semua proyek", "All projects")</label>
+            <div class="node-group-picker">
+                <select class="form-select form-select-sm" id="nodeGroupSelect" aria-describedby="nodeGroupPreview"></select>
+                <button type="button" class="btn btn-primary btn-sm" id="btnApplyNodeGroup">@Lang.T("Terapkan", "Apply")</button>
+            </div>
+            <div class="node-group-actions">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnEditNodeGroup">@Lang.T("Edit", "Edit")</button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btnDeleteNodeGroup">@Lang.T("Hapus", "Delete")</button>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm ms-auto" id="btnAddNodeGroup">@Lang.T("Buat grup dari pilihan", "Create group from selection")</button>
+        </div>
+        <div class="small mt-2 text-secondary" id="nodeGroupPreview" aria-live="polite"></div>
+    </div>
+</section>
+
+<div class="modal fade" id="nodeGroupModal" tabindex="-1" aria-labelledby="nodeGroupModalTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-scrollable modal-xl">
+        <form class="modal-content" id="nodeGroupForm">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h2 class="modal-title h5" id="nodeGroupModalTitle"></h2>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-lg-5">
+                        <label class="form-label" for="nodeGroupName">@Lang.T("Nama grup", "Group name")</label>
+                        <input type="text" class="form-control" id="nodeGroupName" maxlength="100" required autocomplete="off" />
+                    </div>
+                    <div class="col-lg-7">
+                        <label class="form-label" for="nodeGroupNotes">@Lang.T("Catatan (opsional)", "Notes (optional)")</label>
+                        <textarea class="form-control" id="nodeGroupNotes" rows="1" maxlength="1000" placeholder="@Lang.T("Catatan ini tidak dikirim ke model", "These notes are not sent to the model")"></textarea>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <section class="col-lg-7" aria-labelledby="nodeGroupMembersTitle">
+                        <div class="d-flex align-items-baseline justify-content-between gap-2">
+                            <h3 class="h6 mb-0" id="nodeGroupMembersTitle">@Lang.T("Anggota grup", "Group members")</h3>
+                            <span class="small text-secondary" id="nodeGroupMemberCount" aria-live="polite"></span>
+                        </div>
+                        <p class="form-text mb-2">@Lang.T("Pilih satu atau lebih node, termasuk yang nonaktif. Angka prioritas lebih kecil didahulukan.", "Choose one or more nodes, including inactive ones. Lower priority numbers come first.")</p>
+                        <div id="nodeGroupMembers" class="border rounded"></div>
+                    </section>
+                    <section class="col-lg-5" aria-labelledby="nodeGroupSkillsTitle">
+                        <div class="d-flex align-items-baseline justify-content-between gap-2">
+                            <h3 class="h6 mb-0" id="nodeGroupSkillsTitle">@Lang.T("Skill bersama", "Shared skills")</h3>
+                            <span class="small text-secondary" id="nodeGroupSkillCount" aria-live="polite"></span>
+                        </div>
+                        <p class="form-text mb-2">@Lang.T("Setiap anggota memakai skill pribadi lalu skill grup. Maksimal 10 skill unik per node.", "Each member uses personal skills first, then group skills. Up to 10 unique skills per node.")</p>
+                        <div id="nodeGroupSkills" class="d-flex flex-wrap gap-2"></div>
+                        <label class="visually-hidden" for="nodeGroupSkillSearch">@Lang.T("Cari di gudang skill", "Search the skill store")</label>
+                        <input type="search" class="form-control form-control-sm" id="nodeGroupSkillSearch" autocomplete="off" spellcheck="false" aria-controls="nodeGroupSkillResults" placeholder="@Lang.T("Cari di gudang skill…", "Search the skill store…")" />
+                        <div id="nodeGroupSkillStatus" class="form-text" role="status"></div>
+                        <div id="nodeGroupSkillResults" class="small"></div>
+                    </section>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div id="nodeGroupError" class="small text-danger" role="alert" hidden></div>
+                <div class="me-auto small text-secondary" id="nodeGroupSaveHint" aria-live="polite"></div>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@Lang.T("Batal", "Cancel")</button>
+                <button type="submit" class="btn btn-primary" id="btnSaveNodeGroup" aria-describedby="nodeGroupSaveHint">@Lang.T("Simpan grup", "Save group")</button>
+            </div>
+        </form>
+    </div>
+</div>

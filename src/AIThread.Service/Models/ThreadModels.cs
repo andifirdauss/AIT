@@ -26,6 +26,8 @@ public sealed record ThreadRequest(
     string? DashboardUrl = null)
 {
     public NativeChoiceClient? NativeChoiceClient { get; init; }
+    public bool InteractiveWorkspace { get; init; }
+    public string? ReplyFiles { get; init; }
 }
 
 // ThreadIds are the AIThread threads found in the chat, oldest first. Pack is the context keeper's summary written

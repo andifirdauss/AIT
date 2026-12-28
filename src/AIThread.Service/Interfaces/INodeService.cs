@@ -7,7 +7,17 @@ namespace AIThread.Service.Interfaces;
 // Planner / executor / wrapper worker configuration.
 public interface INodeService
 {
-    Task<IReadOnlyList<NodeDto>> GetAllAsync(CancellationToken cancellationToken = default);
+    // Setup presets and profile transfer edit the manual configuration, never a group's overrides.
+    Task<IReadOnlyList<NodeDto>> GetAllAsync(CancellationToken cancellationToken = default, bool manual = false);
+
+    Task<IReadOnlyList<NodeGroupDto>> GetGroupsAsync(CancellationToken cancellationToken = default);
+    Task<NodeGroupDto> CreateGroupAsync(SaveNodeGroupRequest request, CancellationToken cancellationToken = default);
+    Task<NodeGroupDto?> UpdateGroupAsync(Guid id, SaveNodeGroupRequest request, CancellationToken cancellationToken = default);
+    Task<bool> DeleteGroupAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<bool> SelectGroupAsync(Guid? id, CancellationToken cancellationToken = default);
+
+    // Keep the group selection stable across one execution, including late reviewer and tools-node calls.
+    IDisposable BeginTurn(CancellationToken cancellationToken = default);
 
     Task<NodeDto?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 

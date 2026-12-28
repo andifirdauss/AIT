@@ -14,6 +14,8 @@
     </div>
 </div>
 
+<partial name="_NodeGroups" />
+
 <div id="pipelineAlert" class="alert d-none" role="status"></div>
 
 <details class="card mb-3 node-guide border-info-subtle bg-info-subtle" id="nodeGuide" open>
@@ -47,7 +49,7 @@
         </div>
         <div class="small text-secondary mt-3">
             <span class="mono">@Lang.T("📝 instruksi", "📝 instructions")</span> @Lang.T("= node punya instruksi tambahan yang ditempel ke prompt bawaan perannya (arahkan kursor untuk melihat isinya).", "= the node has extra instructions appended to the default prompt of its role (hover to see them).")
-            <span class="mono">🧩 n</span> @Lang.T("= node memakai n skill dari gudang (menu Skill; namanya di tooltip); isi skill ikut ditempel ke system prompt node.", "= the node uses n skills from the store (Skill menu; names in the tooltip); the skill content goes into the node's system prompt.")
+            <span class="mono">@Lang.T("Skill: n", "Skills: n")</span> @Lang.T("= jumlah skill pribadi dan grup aktif tanpa duplikat. Arahkan kursor untuk melihat namanya.", "= personal and active group skills counted once each. Hover to see their names.")
             <span class="mono">🛰 n tool</span> @Lang.T("= planner menyerahkan n tool ke tools node (detail di tooltip).", "= the planner hands n tools to the tools node (details in the tooltip).")
             <span class="mono">🧪 auto test</span> @Lang.T("= Auto Testing planner menyala: perubahan dites node Tester setelah verifikasi. Detail lengkap:", "= the planner's Auto Testing is on: changes are tested by the Tester node after verification. Full details:") <a asp-controller="Docs" asp-action="Index" asp-route-slug="02-konfigurasi" asp-fragment="field-node">@Lang.T("Dokumentasi → Konfigurasi", "Docs → Configuration")</a>.
         </div>
@@ -162,6 +164,7 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" id="nodeId" />
+                <p id="nodeGroupOverride" class="small text-secondary" hidden></p>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label small" for="nodeName">@Lang.T("Nama", "Name")</label>
@@ -270,6 +273,7 @@
                                 <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="btnDetachAllSkills" disabled>@Lang.T("Lepas semua", "Detach all")</button>
                             </div>
                             <div class="d-flex flex-wrap gap-1 mb-2" id="nodeSkillChips"></div>
+                            <p id="nodeInheritedSkills" class="small text-secondary text-break mb-2" hidden></p>
                             <label class="form-label small" for="nodeSkillSearch">@Lang.T("Cari sendiri di gudang — nama, deskripsi, tag, atau isi skill.", "Search the store yourself — name, description, tag, or skill content.")</label>
                             <div class="d-flex gap-2 mb-2">
                                 <div class="dropdown flex-grow-1" id="nodeSkillSearchBox">
@@ -377,6 +381,7 @@
 </div>
 
 @section Scripts {
+    <script src="~/js/pages/node-groups.js" asp-append-version="true"></script>
     <script src="~/js/pages/nodes.js" asp-append-version="true"></script>
     <script src="~/js/pages/executor-routing.js" asp-append-version="true"></script>
 }

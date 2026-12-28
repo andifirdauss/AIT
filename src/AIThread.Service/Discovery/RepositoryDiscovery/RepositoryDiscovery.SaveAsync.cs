@@ -17,6 +17,7 @@ public sealed partial class RepositoryDiscovery
             await using (var output = File.Create(temp))
                 await JsonSerializer.SerializeAsync(output, state, cancellationToken: ct);
             File.Move(temp, path, true);
+            UpdateWatchTargets(state);
         }
         finally { File.Delete(temp); }
     }

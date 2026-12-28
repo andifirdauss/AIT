@@ -10,7 +10,9 @@ public interface IPendingApprovalStore
 
     PendingPublish? TakeAsk(string? sessionId, Guid projectId);
 
-    PendingPublish? TakeThread(Guid threadId);
+    bool TakeThread(PendingPublish pending);
+
+    bool HasPending(string? sessionId);
 
     PendingPublish? Find(Guid threadId);
 }

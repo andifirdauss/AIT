@@ -11,7 +11,7 @@ public sealed partial class SetupProfileService
     // as they resolve here). Links that do not resolve are dropped with a warning instead of failing the import.
     private async Task PlanNodesAsync(IReadOnlyList<SetupProfileNode> nodes, SetupProfileNodeMode mode, ImportPlan plan, CancellationToken cancellationToken)
     {
-        var existing = await nodeService.GetAllAsync(cancellationToken);
+        var existing = await nodeService.GetAllAsync(cancellationToken, manual: true);
         var skills = await SkillIndexAsync(cancellationToken);
 
         var valid = new List<SetupProfileNode>();

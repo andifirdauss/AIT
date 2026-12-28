@@ -16,6 +16,7 @@ public sealed partial class SkillService
         if (source is null) return false;
 
         var attached = await db.NodeSkills.CountAsync(ns => ns.Skill!.SkillSourceId == id, cancellationToken);
+        var shared = await db.NodeGroupSkills.CountAsync(gs => gs.Skill!.SkillSourceId == id, cancellationToken);
         db.SkillSources.Remove(source);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -29,8 +30,9 @@ public sealed partial class SkillService
         }
 
         eventBus.Publish(AppEvent.Create(AppEventTypes.SkillChanged, new { sourceId = id, action = "deleted" }));
-        if (attached > 0) eventBus.Publish(AppEvent.Create(AppEventTypes.NodeChanged, new { action = "skills" }));
-        activityLog.Info("skill", Lang.T($"Sumber skill {source.Name} dihapus{(attached > 0 ? $" (dilepas dari {attached} lampiran node)" : string.Empty)}.", $"Skill source {source.Name} deleted{(attached > 0 ? $" (detached from {attached} node attachments)" : string.Empty)}."));
+        if (attached + shared > 0) eventBus.Publish(AppEvent.Create(AppEventTypes.NodeChanged, new { action = "skills" }));
+        activityLog.Info("skill", Lang.T($"Sumber skill {source.Name} dihapus. Lampiran dilepas: {attached} pada node, {shared} pada grup.",
+            $"Skill source {source.Name} deleted. Attachments removed: {attached} on nodes, {shared} on groups."));
         return true;
     }
 }

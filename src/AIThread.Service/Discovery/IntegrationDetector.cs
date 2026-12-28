@@ -52,6 +52,14 @@ public static partial class IntegrationDetector
         private readonly HashSet<string> names = new(IgnoreCase);
         private readonly HashSet<string> modules = new(IgnoreCase);
         private readonly HashSet<string> contracts = new(IgnoreCase);
+        private readonly HashSet<IntegrationSite> providers = [];
+        private readonly List<int> lineStarts = [];
+
+        private int Line(int index)
+        {
+            var position = lineStarts.BinarySearch(index);
+            return position < 0 ? ~position : position + 1;
+        }
         private readonly Dictionary<string, Signal> hints = new(IgnoreCase);
         public bool Partial;
 
@@ -62,6 +70,7 @@ public static partial class IntegrationDetector
             public string File = file;
             public string? Remote;
             public readonly HashSet<string> Contracts = new(IgnoreCase);
+            public readonly HashSet<IntegrationSite> Sites = [];
         }
 
         public void Walk(DirectoryInfo folder, SecretPolicy policy)
@@ -93,6 +102,7 @@ public static partial class IntegrationDetector
                         }
                         var file = (FileInfo)entry;
                         var relative = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
+                        if (relative.Length > 300 || relative.Contains(':') || entry.Name.Contains('\\')) { Partial = true; continue; }
                         var type = FileType(relative);
                         if (type == null || SecretPaths.IsProtected(file.FullName, root, policy)) continue;
                         try
@@ -133,13 +143,20 @@ public static partial class IntegrationDetector
             if (Valid(name) && !Generic.IsMatch(name) && modules.Count < 256) modules.Add(name);
         }
 
-        private void Provides(string contract)
+        private static void Site(HashSet<IntegrationSite> sites, int limit, string file, int line, string kind, string? contract)
         {
-            if (contracts.Count >= 2000) Partial = true;
-            else contracts.Add(contract);
+            if (sites.Count < limit && !Sensitive.IsMatch(file)) sites.Add(new(file, line, kind, contract));
         }
 
-        private void Hint(string name, string kind, string file, string? contract = null, string? remote = null)
+        private void Provides(string contract, string file, int line, string kind)
+        {
+            if (contracts.Count >= 2000 && !contracts.Contains(contract)) { Partial = true; return; }
+            contracts.Add(contract);
+            Site(providers, 4000, file, line, kind, contract);
+        }
+
+        private void Hint(string name, string kind, string file, int line, string? contract = null, string? remote = null,
+            string? evidence = null, string? location = null)
         {
             if (!Valid(name) || Generic.IsMatch(name)) return;
             var key = Key(name);
@@ -156,7 +173,13 @@ public static partial class IntegrationDetector
                 signal.File = file;
                 signal.Remote = remote;
             }
-            if (contract != null && signal.Contracts.Count < 100) signal.Contracts.Add(contract);
+            if (contract != null && !signal.Contracts.Contains(contract))
+            {
+                if (signal.Contracts.Count >= 100) return;
+                signal.Contracts.Add(contract);
+            }
+            Site(signal.Sites, 64, file, line, evidence ?? kind, contract);
+            if (location != null) Site(signal.Sites, 64, file, line, location, contract);
         }
 
         public IntegrationProfile Result()
@@ -170,10 +193,10 @@ public static partial class IntegrationDetector
                 if (signal.Kind is "http" or "openapi" && signal.Contracts.Any(c => c.Contains(" /"))
                     && signal.Contracts.Where(c => c.Contains(" /")).All(served.Contains)) continue;
                 links.Add(new(signal.Name, signal.Kind, Sensitive.IsMatch(signal.File) ? signal.Kind : signal.File,
-                    signal.Contracts.Order(IgnoreCase).ToArray(), signal.Remote));
+                    signal.Contracts.Order(IgnoreCase).ToArray(), signal.Remote, signal.Sites.ToArray()));
             }
             return new(names.Order(IgnoreCase).ToArray(), contracts.Order(IgnoreCase).ToArray(),
-                modules.Order(IgnoreCase).ToArray(), links.ToArray(), Partial);
+                modules.Order(IgnoreCase).ToArray(), links.ToArray(), Partial, providers.ToArray());
         }
     }
 }

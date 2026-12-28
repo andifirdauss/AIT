@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Service.Interfaces;
 using AIThread.Common.Localization;
 using AIThread.Service.Models;
 
@@ -6,7 +7,8 @@ namespace AIThread.Service.Discovery;
 
 public sealed partial class RepositoryDiscovery
 {
-    private async Task<DiscoveryReport> BuildAsync(State state, Entry root, string? once, CancellationToken ct)
+    private async Task<DiscoveryReport> BuildAsync(State state, Entry root, string? once, CancellationToken ct,
+        List<DiscoveryInput>? inputs = null)
     {
         var folders = new HashSet<string>(Eq);
         var partial = false;
@@ -22,8 +24,9 @@ public sealed partial class RepositoryDiscovery
         foreach (var (source, depth, ancestors) in Graph(state, root.Owner.Id))
         {
             var node = source.Owner;
-            if (await TeamAsync(source, ct)) available = true;
-            partial |= source.Profile?.Partial != false || !Directory.Exists(node.Root);
+            if (root.Preferences.UseTeam && await TeamAsync(source, ct)) available = true;
+            if (!root.Preferences.UseTeam) { source.Team = []; available = store.IsExternal; }
+            partial |= source.Dirty || source.Profile?.Partial != false || !Directory.Exists(node.Root);
             foreach (var hint in Hints(source))
             {
                 ct.ThrowIfCancellationRequested();
@@ -34,11 +37,22 @@ public sealed partial class RepositoryDiscovery
                 if (status == "linked" && (target is null || !Directory.Exists(target.Root))) status = "missing";
                 var evidence = hint with { Remote = choice?.Hint.Remote ?? hint.Remote ?? team?.Remote };
                 var candidates = status is "linked" or "ignore" or "external" ? [] : Candidates(state, source, evidence, team, folders);
-                links.Add(new(node.Id, node.Name, depth, evidence, status, target?.Id, target?.Name, choice?.Context == true && choice.Store == binding,
-                    team != null, candidates, target != null && ancestors.Contains(target.Id)));
+                var row = new RepositoryLink(node.Id, node.Name, depth, evidence, status, target?.Id, target?.Name, choice?.Context == true && choice.Store == binding,
+                    team != null, candidates, target != null && ancestors.Contains(target.Id));
+                if (root.Preferences.Enabled && status is "pending" or "missing")
+                {
+                    var input = Input(state, root, row, binding);
+                    inputs?.Add(input);
+                    var review = root.Reviews.Find(r => r.SourceId == node.Id && Eq.Equals(r.Name, hint.Name) && r.Fingerprint == input.Fingerprint);
+                    if (review != null) row = row with { Advice = review.Advice, Rejected = review.Advice is null };
+                }
+                links.Add(row);
             }
         }
         return new(root.Owner.Id, root.Owner.Name, Path.GetDirectoryName(root.Owner.Root), state.Workspaces.ToArray(),
-            links.ToArray(), partial, available, links.Any(x => x.Status is "pending" or "missing"));
+            links.ToArray(), partial, available, links.Any(x => x.Status is "pending" or "missing"), root.Preferences,
+            _running.ContainsKey(root.Owner.Id), _failures.Contains(root.Owner.Id) ? Lang.T(
+                "Sebagian integrasi belum dapat dianalisis. Tinjau bukti lokal atau coba lagi.",
+                "Some integrations could not be analyzed. Review local evidence or try again.") : null);
     }
 }

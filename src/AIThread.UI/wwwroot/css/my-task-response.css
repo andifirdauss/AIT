@@ -1,0 +1,17 @@
+.my-task-response, .my-task-changes { min-width: 0; overflow-wrap: anywhere; }
+.my-task-response > :first-child { margin-top: 0; }
+.my-task-response > :last-child { margin-bottom: 0; }
+.my-task-changes > summary { color: var(--bs-link-color); }
+.my-task-changes > summary:hover { text-decoration: underline; }
+
+.markdown-body .table-responsive { margin-block: .75rem; }
+.markdown-body .table { margin: 0; font-size: .9em; }
+.markdown-body :is(th, td) { min-width: 6rem; padding: .375rem .5rem; vertical-align: top; overflow-wrap: anywhere; }
+.markdown-body pre { max-height: 60dvh; overflow: auto; white-space: pre; }
+.markdown-body pre code { color: inherit; font-size: 1em; }
+.markdown-body .response-comment { color: var(--bs-secondary-color); }
+.markdown-body .response-keyword { color: var(--bs-primary-text-emphasis); font-weight: 600; }
+.markdown-body .response-string, .my-task-changes .diff-add { color: var(--bs-success-text-emphasis); }
+.markdown-body .response-number { color: var(--bs-warning-text-emphasis); }
+.my-task-changes .diff-del { color: var(--bs-danger-text-emphasis); }
+.my-task-changes .diff-hunk { color: var(--bs-primary-text-emphasis); }

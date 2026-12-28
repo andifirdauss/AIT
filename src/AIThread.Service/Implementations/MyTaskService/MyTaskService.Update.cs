@@ -15,23 +15,7 @@ public sealed partial class MyTaskService
             throw Validation("InvalidStatus", "Status tidak valid.", "Invalid status.");
         }
 
-        return MutateTaskAsync(id, task =>
-        {
-            if (task.Status == status)
-            {
-                return task;
-            }
-
-            var now = _timeProvider.GetUtcNow();
-            return task with
-            {
-                Status = status,
-                CompletedAtUtc = status == MyTaskStatus.Done
-                    ? task.Status == MyTaskStatus.Done ? task.CompletedAtUtc : now
-                    : null,
-                UpdatedAtUtc = now
-            };
-        }, cancellationToken);
+        return MutateTaskAsync(id, task => WithStatus(task, status, autoStatus: false), cancellationToken);
     }
 
     public Task<MyTaskDto?> UpdateMetadataAsync(Guid id, MyTaskMetadataPatch patch, CancellationToken cancellationToken = default)
@@ -55,12 +39,14 @@ public sealed partial class MyTaskService
             var threadId = patch.ThreadId is null
                 ? task.ThreadId
                 : NormalizeThreadId(patch.ThreadId.Value);
+            var autoStatus = patch.AutoStatus?.Value ?? task.AutoStatus;
 
             if (title == task.Title &&
                 classification == task.Classification &&
                 followUpNotes == task.FollowUpNotes &&
                 sourceUrl == task.SourceUrl &&
-                threadId == task.ThreadId)
+                threadId == task.ThreadId &&
+                autoStatus == task.AutoStatus)
             {
                 return task;
             }
@@ -72,6 +58,7 @@ public sealed partial class MyTaskService
                 FollowUpNotes = followUpNotes,
                 SourceUrl = sourceUrl,
                 ThreadId = threadId,
+                AutoStatus = autoStatus,
                 PreviousThreadIds = threadId != task.ThreadId && task.ThreadId is { } previous
                     ? [..task.PreviousThreadIds ?? [], previous]
                     : task.PreviousThreadIds,
@@ -109,6 +96,8 @@ public sealed partial class MyTaskService
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, taskPath, overwrite: true);
             temporaryPath = null;
+            if ((current.AutoStatus ? current.ThreadId : null) != (updated.AutoStatus ? updated.ThreadId : null))
+                Interlocked.Increment(ref _autoStatusRevision);
             return updated;
         }
         finally

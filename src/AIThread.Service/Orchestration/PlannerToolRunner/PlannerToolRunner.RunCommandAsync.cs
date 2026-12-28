@@ -31,6 +31,23 @@ public sealed partial class PlannerToolRunner
         }
 
         var check = CommandPolicy.Classify(command, input.Scope, workingDirectory);
+        List<string>? outputs = null;
+        if (args["output_files"] != null)
+        {
+            if (args["output_files"] is not JsonArray { Count: <= 20 } files || prefix.Length > 0)
+                return new PlannerToolOutcome("Error: only the planner can declare up to 20 output files.", null, true);
+            outputs = [];
+            foreach (var item in files)
+            {
+                if (item is not JsonValue value || !value.TryGetValue<string>(out var path) || string.IsNullOrWhiteSpace(path) ||
+                    path.Length > 800 || path.IndexOfAny(['*', '?', ':']) >= 0 || path.Any(char.IsControl) || Path.IsPathRooted(path) ||
+                    !input.Scope.TryResolve(path, out var full, out _) || !ThreadArtifactPaths.CanArchive(input.Scope, full))
+                    return new PlannerToolOutcome("Error: use exact, unprotected output file paths relative to the project root.", null, true);
+                if (!outputs.Contains(full, StringComparer.OrdinalIgnoreCase)) outputs.Add(full);
+            }
+            if (outputs.Count > 0 && check.Verdict != CommandVerdict.NeedsApproval)
+                return new PlannerToolOutcome("Error: output_files is only for commands that create deliverables and require permission.", null, true);
+        }
         switch (check.Verdict)
         {
             case CommandVerdict.Refused:
@@ -65,12 +82,14 @@ public sealed partial class PlannerToolRunner
                                $"\n\n`{input.Scope.ToDisplay(workingDirectory)}` · " + Lang.T($"butuh izin karena: {check.Reason}", $"needs permission because: {check.Reason}");
                     await progress.DetailAsync(Lang.T("🔐 menunggu izin developer", "🔐 waiting for the developer's permission"), cancellationToken, hang: hang);
                     recorder.Log(ActivityLevel.Info, Lang.T($"Planner minta izin menjalankan: {items[0].Target}", $"The planner asks permission to run: {items[0].Target}"));
-                    var approval = new PlannerApproval(new ApprovalRequest(items, text), Command: new PendingCommand(command, workingDirectory, reason));
+                    if (outputs is { Count: > 0 }) text += Lang.T("\nCadangan lokal hasil: ", "\nLocal output backup: ") +
+                        secrets.Redact(string.Join(", ", outputs.Select(input.Scope.ToRelative)));
+                    var approval = new PlannerApproval(new ApprovalRequest(items, text), Command: new PendingCommand(command, workingDirectory, reason, OutputFiles: outputs));
                     return new PlannerToolOutcome(string.Empty, null, Question: PlannerQuestion.ForApproval(approval));
                 }
                 break;
         }
 
-        return new PlannerToolOutcome(await ExecuteAsync(command, workingDirectory, input, prefix, recorder, progress, cancellationToken), null);
+        return new PlannerToolOutcome(await ExecuteAsync(command, workingDirectory, input, prefix, recorder, progress, outputs, cancellationToken), null);
     }
 }

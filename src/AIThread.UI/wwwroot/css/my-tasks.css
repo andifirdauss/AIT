@@ -68,7 +68,7 @@
 .my-task-basic-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .my-task-basic-row > div:first-child { flex: 1 1 12rem; min-width: 0; }
 .my-task-title { text-align: start; overflow-wrap: anywhere; }
-#myTaskMessage.is-drop-target { outline: 2px dashed var(--bs-primary); outline-offset: 2px; }
+#myTaskMessage.is-drop-target, #myTaskWorkReply.is-drop-target { outline: 2px dashed var(--bs-primary); outline-offset: 2px; }
 
 .my-task-dialog {
   width: min(48rem, calc(100% - 1.5rem));
@@ -90,4 +90,40 @@ body:has(#myTaskWork) #aitDialogMessage { white-space: pre-wrap; overflow-wrap: 
 .my-task-preview img { display: block; max-width: 100%; max-height: 65vh; margin-inline: auto; object-fit: contain; }
 .my-task-preview img[hidden] { display: none; }
 .my-task-preview img:not([src]) { display: none; }
-@media (max-width: 575px) { .my-task-dialog .my-task-actions > .btn { white-space: normal; } }
+#myTaskDetail { width: min(56rem, calc(100% - 1.5rem)); }
+#myTaskDetail.my-task-fullscreen {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; border-radius: 0;
+}
+#myTaskDetailHeading { min-width: 0; max-height: 3.6em; overflow: auto; }
+#myTaskDetail .my-task-dialog-body { max-width: 76rem; margin-inline: auto; }
+#myTaskDetailStatus select { width: auto; max-width: 100%; }
+#myTaskDetailBody > details[open] > :last-child { margin-top: .75rem; }
+#myTaskWork { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; }
+#myTaskWork > :empty { display: none; }
+#myTaskWork > h3 { margin-bottom: 0; }
+.my-task-history, .my-task-turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.my-task-turn .my-task-assistant { max-width: 100%; min-width: 0; }
+.my-task-turn .my-task-message.ms-auto, #myTaskWorkPending .my-task-bubble.ms-auto {
+  background: var(--bs-primary-bg-subtle); border-color: var(--bs-primary-border-subtle);
+}
+.my-task-elapsed { font-variant-numeric: tabular-nums; }
+.my-task-stages {
+  display: flex; flex-wrap: wrap; gap: .375rem 1rem; list-style: none;
+  margin: .5rem 0; padding: 0; font-size: .8125rem; color: var(--bs-secondary-color);
+}
+.my-task-stages li { border-top: 2px solid var(--bs-border-color); padding-top: .375rem; flex: 1 0 auto; }
+.my-task-stages .visited { border-color: var(--bs-secondary-color); }
+.my-task-stages [aria-current] { border-color: var(--bs-primary); color: var(--bs-primary-text-emphasis); font-weight: 600; }
+.my-task-interaction { border-inline-start: 3px solid var(--bs-warning); padding: .25rem 0 .25rem 1rem; }
+.my-task-interaction form { grid-template-columns: minmax(0, 1fr); }
+.my-task-interaction form [type=submit] { justify-self: start; }
+#myTaskWork .my-task-actions:empty { display: none; }
+#myTaskWork .my-task-reply[hidden], #myTaskWorkPending[hidden] { display: none; }
+.my-task-reply { padding-top: .75rem; border-top: 1px solid var(--bs-border-color); }
+.my-task-dialog .btn { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 575px) {
+  #myTaskDetail .my-task-dialog-body { padding: .75rem; }
+  .my-task-turn .my-task-bubble { padding: .625rem .75rem; }
+  .my-task-stages { gap: .5rem; }
+}

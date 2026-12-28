@@ -244,6 +244,10 @@ AIT membandingkan satu hasil per thread, jenis, model dan pemeriksaan sebanding.
 
 ### Aturan pemilihan node
 
+Bawaan: **Mode manual**. Jika [grup node](05-menu.md#node) aktif, hanya anggotanya yang menerima pekerjaan biasa, termasuk anggota yang nonaktif dalam mode manual. Prioritas mengikuti grup. Kombinasi yang sudah dipakai oleh giliran berjalan tidak berubah saat Anda beralih grup. Model, instruksi, paralelisme, delegasi tool, dan cadangan tetap milik node dan berlaku di semua grupnya. Cadangan eksplisit di luar grup tetap dapat mengambil alih, tetapi tidak menerima skill grup. Tools Node di luar grup mengembalikan tool ke Planner.
+
+Skill pribadi masuk lebih dulu, lalu skill grup yang belum ada, dengan batas gabungan 10 skill unik per anggota. **Lepas semua** di editor node hanya melepas skill pribadi. Menghapus sumber melepas skill dari node maupun grup. Preset dan ekspor/impor profil penyiapan memakai konfigurasi manual; daftar grup, catatan, dan pilihan aktif disimpan di instalasi ini saja.
+
 - **Planner**: node aktif dengan prioritas terkecil yang dipakai. Bila ia kena rate limit, yang mengambil alih adalah
   [node cadangan](#node-cadangan) yang dipilih untuknya, bukan otomatis planner aktif berikutnya.
 - **Wrapper**: hanya satu yang dipakai — node aktif dengan prioritas terkecil.

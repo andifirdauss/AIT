@@ -72,7 +72,7 @@
         ${snapshot.kinds.map(k => `<tbody>${modelRows(k)}</tbody>`).join('')}
       </table></div>
       <p class="text-secondary mb-1">${t('Dua kolom pertama setelah model menghitung tugas. Perbandingan memakai satu hasil per thread untuk jenis, model, dan pemeriksaan yang sama. Tabel menampilkan kelompok dengan dukungan terluas. Persetujuan bersama bukan bukti per file. Tugas tanpa pemeriksaan yang jelas atau dengan koreksi tidak diberi nilai. Riwayat ini bukan eksperimen terkontrol.', 'The first two columns after the model count tasks. Comparisons use one result per thread for the same kind, model and checks. The table shows the best-supported group. Joint approval is not per-file evidence. Unclear checks and corrected answers are not scored. History is not a controlled experiment.')}</p>
-      <p class="text-secondary mb-0">${t('Edit prioritas berlaku untuk semua jenis dan proyek: angka lebih kecil menang jika slot kosong sama. Hanya mode Adaptif yang mengikuti saran secara otomatis. Periksa log aktivitas thread untuk keputusan saat tugas dimulai.', 'Priority edits apply to every kind and project: lower numbers win when free slots tie. Only Adaptive follows advice automatically. See thread activity for decisions at dispatch.')}</p>`;
+      <p class="text-secondary mb-0">${t('Jika memakai grup, ubah prioritas di editor grup. Angka lebih kecil menang jika slot kosong sama. Hanya mode Adaptif yang mengikuti saran secara otomatis. Periksa log aktivitas thread untuk keputusan saat tugas dimulai.', 'When using a group, change priorities in the group editor. Lower numbers win when free slots tie. Only Adaptive follows advice automatically. See thread activity for decisions at dispatch.')}</p>`;
   }
 
   async function load() {
@@ -109,6 +109,7 @@
   project.addEventListener('change', load);
   el('routingRefresh').addEventListener('click', load);
   panel.addEventListener('toggle', () => { if (panel.open) load(); });
+  document.addEventListener('nodes:loaded', () => { if (panel.open) load(); });
   evidence.addEventListener('click', event => {
     const id = event.target.closest('[data-routing-edit]')?.dataset.routingEdit;
     if (!id) return;

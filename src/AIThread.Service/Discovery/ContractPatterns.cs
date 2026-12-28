@@ -10,7 +10,7 @@ public static class ContractPatterns
 
     public static readonly Regex Model = Pattern(@"\b(?:class|record(?:\s+(?:struct|class))?|interface|type|struct)\s+([A-Z]\w*(?:Dto|DTO|Request|Response|Contract|Event|Command|Message))\b", true);
     public static readonly Regex Mapping = Pattern("""\b(?:app|router|routes|server|endpoints|group)\s*\.\s*(?:Map)?(get|post|put|delete|patch|head|options)\s*\(\s*['"`](/[^'"`\s]{1,180})['"`]""");
-    public static readonly Regex Call = Pattern("""\b(?:(fetch|axios)|(?:api|axios|http|\w*client)\s*\.\s*(get|post|put|delete|patch|head|options)(?:FromJson|AsJson|String|ByteArray|Stream)?(?:Async)?)\s*(?:<([\w.]+)>)?\s*\(\s*\$?['"`]([^'"`\s]{1,400})['"`]""");
+    public static readonly Regex Call = Pattern("""\b(?:(fetch|axios)|(?:api|axios|_?http|\w*client)\s*\.\s*(get|post|put|delete|patch|head|options)(?:FromJson|AsJson|String|ByteArray|Stream)?(?:Async)?)\s*(?:<([\w.,<> ]{1,140})>)?\s*\(\s*\$?['"`]([^'"`\s]{1,400})['"`]""");
     private static readonly Regex Verb = Pattern("""\bmethod\s*:\s*['"](get|post|put|patch|delete|head|options)['"]""");
     public static readonly Regex Topic = Pattern("""\b(?:topic|queue|routingKey|exchange|subscribe(?:Async)?|publish(?:Async)?|produce(?:Async)?|queueDeclare(?:Async)?|receiveEndpoint|sendToQueue)\s*(?:\(\s*(?:(?:topic|queue)\s*:\s*)?|[:=]\s*)['"`]([a-z][\w.-]{1,80})['"`]""");
 

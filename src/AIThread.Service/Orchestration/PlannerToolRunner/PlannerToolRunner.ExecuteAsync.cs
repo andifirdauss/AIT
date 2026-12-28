@@ -9,9 +9,33 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class PlannerToolRunner
 {
     private async Task<string> ExecuteAsync(string command, string workingDirectory, PlannerInput input, string prefix, ThreadRecorder recorder, ClientProgress progress,
-        CancellationToken cancellationToken)
+        IReadOnlyList<string>? outputs, CancellationToken cancellationToken)
     {
+        var before = outputs is { Count: > 0 } ? new Dictionary<string, string?>() : null;
+        if (before != null)
+            foreach (var path in outputs!)
+            {
+                if (!ThreadArtifactPaths.CanArchive(input.Scope, path)) return "Error: output path no longer permitted. Command not started.";
+                try { before[path] = await OutputHashAsync(path, cancellationToken); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { return "Error: cannot check the existing output file. Command not started."; }
+            }
         var result = await commandRunner.RunAsync(command, workingDirectory, TimeSpan.FromSeconds(input.Settings.CommandTimeoutSeconds), cancellationToken);
+        if (before != null && result.Succeeded)
+            foreach (var (path, hash) in before)
+            {
+                try
+                {
+                    if (!ThreadArtifactPaths.CanArchive(input.Scope, path) || await OutputHashAsync(path, CancellationToken.None) is not { } after)
+                    {
+                        recorder.Log(ActivityLevel.Warning, Lang.T("Hasil perintah tidak ditemukan atau tidak aman untuk dicadangkan.", "Command output was missing or unsafe to back up."));
+                        continue;
+                    }
+                    if (hash != after) await artifacts.ArchiveAsync(recorder.Thread.Id, input.Scope, path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { recorder.Log(ActivityLevel.Warning, Lang.T("Hasil perintah tidak dapat dibaca untuk cadangan.", "Could not read command output for backup.")); }
+            }
         var seconds = $"{result.DurationMs / 1000.0:0.0}s";
         var headline = result.StartError is { } startError ? $"❌ {startError}"
             : result.TimedOut ? Lang.T($"⏱️ dihentikan setelah {input.Settings.CommandTimeoutSeconds} detik", $"⏱️ stopped after {input.Settings.CommandTimeoutSeconds} seconds")

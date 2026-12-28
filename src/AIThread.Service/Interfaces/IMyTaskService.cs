@@ -17,6 +17,14 @@ public interface IMyTaskService
     /// <summary>Returns null when the task is missing.</summary>
     Task<MyTaskDto?> UpdateStatusAsync(Guid id, MyTaskStatus status, CancellationToken cancellationToken = default);
 
+    /// <summary>Changes whenever the set of opted-in task/thread pairs changes.</summary>
+    long AutoStatusRevision { get; }
+
+    Task<IReadOnlyList<(Guid Id, Guid ThreadId, MyTaskStatus Status)>> ListAutoStatusLinksAsync(CancellationToken cancellationToken);
+
+    /// <summary>Returns true only if the task still follows this thread and a status change was persisted.</summary>
+    Task<bool> ApplyAutoStatusAsync(Guid id, Guid threadId, MyTaskStatus status, CancellationToken cancellationToken = default);
+
     /// <summary>Returns null when the task is missing.</summary>
     Task<MyTaskDto?> UpdateMetadataAsync(Guid id, MyTaskMetadataPatch patch, CancellationToken cancellationToken = default);
 

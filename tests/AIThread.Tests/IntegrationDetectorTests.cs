@@ -18,6 +18,87 @@ public sealed class IntegrationDetectorTests : IDisposable
     public void Dispose() => folder.Delete(true);
 
     [Fact]
+    public void ClientAndConfigurationEvidenceUsesPhysicalLinesAndNoEndpointValues()
+    {
+        Put("appsettings.json", """
+            {
+              // contoh 中文
+              "Stock": { "BaseUrl": "https://undisclosed.example.com/hideMe" },
+              "Kios": {
+                "BaseUrl": "http://localhost:5040/hideMe"
+              }
+            }
+            """);
+        Put("src/Startup.cs", "services.AddHttpClient(\"Stock\");\r\nservices.AddHttpClient<IKiosClient, KiosClient>();");
+        Put("src/KiosClient.cs", """
+            public class KiosClient(HttpClient http) {
+                public Task Save() => http.PostAsJsonAsync(
+                    "/api/items?key=hideMe",
+                    new ItemRequest());
+            }
+            """);
+        Put("src/ui.js", "// fetch('/api/demo');\naxios.get('https://undisclosed.example.com/api/stock?test=hideMe');");
+        var profile = IntegrationDetector.Read(Root, default);
+        var client = Assert.Single(profile.Hints, h => h.Name == "Kios");
+        Assert.Contains(client.Sites!, s => s is { Path: "appsettings.json", Line: 5, Kind: "config" });
+        Assert.DoesNotContain(client.Sites!, s => s.Kind is "internal" or "external");
+        Assert.Contains(client.Sites!, s => s is { Path: "src/Startup.cs", Line: 2, Kind: "client" });
+        Assert.Contains(client.Sites!, s => s is { Path: "src/KiosClient.cs", Line: 2, Kind: "call", Contract: "POST /api/items" });
+        Assert.Contains(client.Sites!, s => s is { Line: 4, Kind: "dto", Contract: "ItemRequest" });
+        var stock = Assert.Single(profile.Hints, h => h.Name == "Stock");
+        Assert.Contains(stock.Sites!, s => s is { Line: 3, Kind: "external" });
+        Assert.Contains(stock.Sites!, s => s is { Path: "src/ui.js", Line: 2, Kind: "external" });
+        Assert.Contains(stock.Sites!, s => s is { Path: "src/ui.js", Line: 2, Kind: "call", Contract: "GET /api/stock" });
+        var json = JsonSerializer.Serialize(profile);
+        Assert.DoesNotContain("hideMe", json);
+        Assert.DoesNotContain("undisclosed", json);
+        Assert.DoesNotContain("demo", json);
+        Assert.DoesNotContain("BaseUrl", json);
+    }
+
+    [Fact]
+    public void OnlyExplicitLoopbackRedirectSettingsAreInternal()
+    {
+        Put("appsettings.json", """
+            {
+              "RedirectUrl": "http://localhost:4123/return",
+              "CallbackUrl": "http://orders.local/return",
+              "WarehouseBaseUrl": "http://127.0.0.1:1234/"
+            }
+            """);
+        Put("client.js", "fetch('http://localhost/api/items');");
+        var hints = IntegrationDetector.Read(Root, default).Hints;
+        var redirect = Assert.Single(hints, h => h.Sites!.Any(s => s.Kind == "internal"));
+        Assert.Equal("Redirect", redirect.Name);
+        Assert.Contains(redirect.Sites!, s => s is { Line: 2, Kind: "internal", Path: "appsettings.json" });
+    }
+    [Fact]
+    public void OnlyHandlersProvideRoutesAndSpecificationsStayDistinct()
+    {
+        Put("api/OrdersController.cs", """
+            [Route("api/orders")]
+            public class OrdersController : ControllerBase {
+                [HttpPost]
+                public Task<OrderResponse> Save(OrderRequest input) => Execute(input);
+            }
+            """);
+        Put("app.js", """
+            const docs = "router.post('/demo', callback)";
+            /* router.get('/example', callback); */
+            app.get('/setting');
+            router.get('/api/items', list);
+            """);
+        Put("openapi.json", "{\n\"paths\": {\"/api/prices\": {\n\"get\": {} } } }");
+        var providers = IntegrationDetector.Read(Root, default).Providers!;
+        Assert.Contains(providers, s => s is { Path: "api/OrdersController.cs", Line: 4, Kind: "route", Contract: "POST /api/orders" });
+        Assert.Contains(providers, s => s is { Line: 4, Kind: "dto", Contract: "OrderRequest" });
+        Assert.Contains(providers, s => s is { Line: 4, Kind: "dto", Contract: "OrderResponse" });
+        Assert.Contains(providers, s => s is { Path: "app.js", Line: 4, Kind: "route", Contract: "GET /api/items" });
+        Assert.Contains(providers, s => s is { Path: "openapi.json", Line: 3, Kind: "spec", Contract: "GET /api/prices" });
+        Assert.Equal(2, providers.Count(s => s.Kind == "route"));
+    }
+
+    [Fact]
     public void ConfigAndHttpMergeWithoutRetainingCredentialsOrUrlComponents()
     {
         Put(".env", "INVENTORY_API_URL=https://hidden:hideMe@private.example/path\nPAYMENT_API_KEY=hideMe\nAPI_URL=http://shipping-api:8080/hideMe\n");

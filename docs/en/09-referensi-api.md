@@ -71,6 +71,11 @@ These endpoints are local-only and require the same origin for browser requests.
 | `GET` | `/export`, `/{id}/export`, `/{id}/attachments/{attachmentId}` | ZIP or original file; `preview=true` for supported raster images only. |
 | `GET`, `PUT` | `/settings` | `automatic` defaults to `false`. |
 | `POST` | `/{id}/analyze`, `/{id}/work` | Analysis: optional `attachmentIds`, empty by default. `includeFollowUpNotes: true` includes saved follow-up notes; rejected if the notes are blank. Explicit thread: `projectId` required. |
+| `POST` | `/{id}/work/continue` | Latest `threadId`, `message`, and optional `attachments` of `{ slot, fileName, data }` (base64). Use matching markers like `[Image #1]` or `[File #2: example.sql]`. Only after a turn ends. |
+
+Enable automatic status per task with `PATCH /{id}/metadata` and `{ "autoStatus": { "value": true } }`. `PATCH /{id}/status` switches back to manual status.
+
+`GET /api/threads/{id}/interaction` (local only) returns `null` or `{ token, question, options, approval }`. `POST` to the same address with `token` and either `answer` (text or a one-based option number) or `decision` (an offered permission choice). Replies apply to one pending interaction and never start a new thread.
 
 ### Setting & 9router
 
@@ -142,7 +147,12 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 
 | Method | Path | Body |
 |---|---|---|
-| `GET` | `/api/nodes` | — |
+| `GET` | `/api/nodes` | Effective `isActive` and `priority`. With a group active, `manualIsActive` and `manualPriority` hold the manual values for editing. |
+| `GET` | `/api/nodes/groups` | `id`, `name`, `notes`, `isActive`, `members[]` (`nodeId`, `priority`), ordered `skills[]` |
+| `POST` | `/api/nodes/groups` | Unique `name` (1–100 characters), optional `notes` (up to 1,000), `members` (at least one), `skillIds` (ordered list, may be empty). Creates without activating. |
+| `PUT` | `/api/nodes/groups/{id}` | Same body as POST. An active group must remain complete. |
+| `PUT` | `/api/nodes/groups/active` | `{ "groupId": "…" }` or `{ "groupId": null }` for manual mode. Checks Planner, Executor, Wrapper and the 10 distinct skills per member limit. |
+| `DELETE` | `/api/nodes/groups/{id}` | Inactive groups only. Keeps nodes and skills. |
 | `GET` | `/api/nodes/executor-routing` | `projectId?` — per-kind evidence and recommendations |
 | `PUT` | `/api/nodes/executor-routing` | `{ "mode": "Capacity" }` — `Capacity`, `Recommendation`, `Adaptive` (global) |
 | `GET` | `/api/nodes/health` | Per observed model ID: `status` (`unknown`, `healthy`, `degraded`, `login`, `cooldown`, `ready`, `checking`), `reason`, `consecutiveFailures`, `lastSuccess`, `lastFailure`, `retryAt`. No model calls |
@@ -275,6 +285,13 @@ Kind`, or the old label when unlabeled), `module`, `layers[]`, `kind`, `area`, `
 
 ### Project integrations
 
+All writes below require `X-AIT-Discovery: 1`. Reports include `preferences`, `analyzing`, `analysisError` and `links[].advice` when available.
+
+- `POST /api/discovery/{id}/settings`: `{ enabled, onChange, useTeam, confirm }`. Enabling requires `confirm: true` and queues analysis.
+- `POST /api/discovery/{id}/analyze`: `{}` or `{ sourceId, name, note }` (up to 1,000 characters). Read the report again until `analyzing` is false.
+- `GET /api/discovery/{id}/evidence?sourceId=…&name=…&fingerprint=…&index=…`: sanitized evidence line, zero-based index. Does not accept arbitrary paths.
+- `POST /api/discovery/{id}/confirm`: `{ selections: [{ sourceId, name, targetId, fingerprint }], confirm: true }`. Only high-confidence links qualify. For a single recommendation, include its `fingerprint` and `confirm: true` with the action; `reject` dismisses a suggestion without linking.
+
 Loopback only. `GET /api/discovery` returns project IDs awaiting review. `GET /api/discovery/{id}` returns the graph, evidence, candidates and local permissions. `POST /api/discovery/{id}` requires `X-AIT-Discovery: 1` and `{action, sourceId, name}`. Actions: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Supply `path`, `targetId` or `remote` as appropriate. Search, workspace approval, clone, link and unlink require `confirm: true`. `shareContext` and `shareTeam` are independent, defaulting to false. On `unlink`, `shareTeam: true` removes team metadata too.
 
 ### Cross-repository analysis
@@ -335,6 +352,7 @@ machine; pages are stored per project key.
 | `GET` | `/api/threads/{id}` | — (the summary, `planJson`, the final response, metrics including `reviewerModel`/`reviewerTokens`/`verificationMs`, tasks, `verificationJson`: `outcome` `passed`/`failed`/`unverified`, `command`, `reviewerModel`, `rounds[]` holding `build` (`status`, `headline`, `errors[]`, …), `review` (`approved`, `summary`, `issues[]`, `error`), `unitTests` (the unit test summary of the round, the same shape as `unitTestJson.rounds[]`), `fixTasks[]`, `unfixable[]`; `unitTestMs` and `unitTestJson`: `outcome` `passed`/`failed`/`skipped`, `mode`, `testOnly`, `suites[]`, `problems[]`, `restored[]` (`number`, `file`, `how` = `moved`/`snapshot`/`method`/`task`/`regenerate`/`missing`, `note`), `notes[]`, `baselineRan`, `baselineCached`, `baselineMs`, `rounds[]` (`round`, `ran`, `passed`, `failed`, `skipped`, `durationMs`, `commands[]`, `regressions[]`, `preexisting[]`, `triage`, `testerModel`, `fixTargets[]`), `tests[]` (`id`, `number`, `title`, `file`, `decision`, `baseline`, `baselineCached`, `after`, `verdict` = `ok`/`fixed`/`regression`/`preexisting`/`new-failing`/`failing`/`flaky`/`skipped`/`notfound`/`missing`/`obsolete`, `message`, `skipReason`, `triage`, `triageReason`, `durationMs`), `testerModel`, `summary`; `testerModel`/`testerTokens` (including unit test triage)/`testingMs`, and `testingJson`: `outcome` `passed`/`failed`/`blocked`/`skipped`, `level`, `baseUrl`, `browser`, `testerModel`, `summary`, `error`, `steps`, `scenarios[]` (`title`, `status`, `details`), `requests[]` (`method`, `url`, `requestBody`, `status`, `reason`, `contentType`, `location`, `responseBody`, `durationMs`, `error`; the login password masked as `{{password}}`), `browserErrors[]`, `loginUser`, `loginNeeded`/`loginUrl` (the tester stopped to ask for a login), `askedLogin` (the question was sent to the chat)) |
 | `POST` | `/api/threads` | `{ "projectId": "...", "prompt": "...", "images"?: [{ "mediaType": "image/png", "data": "<base64 without a data: prefix>" }], "sessionId"?: "chat:<32 hex>" }` → the thread id, runs in the background (*Dashboard* source). `sessionId` is optional (used by `aithread chat`): the planner gets the earlier turns of that session (the latest context pack + the turns after it), the context keeper updates its summary after the thread, and a planner question waiting in that session is answered by this prompt (the same thread goes on); 400 when it is not `chat:` + 32 hex digits. `images` is optional (used by `aithread chat`), in the order of `[Image #N]` in the prompt: at most 6, at most 6 MB each, png/jpeg/gif/webp checked from the content and matching `mediaType`; 400 when a rule is broken or the base64 is invalid. Body limit 50 MB. |
 | `GET` | `/api/threads/{id}/source-preview?path=…&start=…&end=…` | Local only. Numbered UTF-8 excerpt from the current file in the thread’s project (`end` is optional). At most 512 KiB per file and 2,000 lines per range. In the thread details, click a reference such as `src/app.js:28-35` or `src/app.js:28,35,66` to jump to a line. |
+| `GET` | `/api/threads/{id}/artifacts`, `/api/threads/{id}/artifacts/{versionId}` | Local only. `{ versions: [{ versionId, filePath, savedAt, bytes }], incomplete }` or the original file download for that version. |
 | `POST` | `/api/threads/{id}/source-preview/open` | `{ "path": "src/app.js", "editor": "vscode", "line": 28 }` → opens the original file in VS Code at the selected line. For Notepad, use `editor: "notepad"` or omit `editor`; the line is not used. Local only, limited to files in the thread’s project. |
 | `POST` | `/api/threads/{id}/cancel` | — |
 | `POST` | `/api/threads/{id}/retry` | — → the thread id. Runs the plan tasks that did not succeed again in the background (without the planner). 400 when the thread is running, was rolled back, or there is nothing to retry. |
@@ -401,13 +419,12 @@ The Skill menu and the skill suggestions in the Node modal — see
 | `GET` | `/api/skills/sources` | — (`id`, `url`, `name`, `kind` = `GitHub`/`GitLab`/`Git`/`RawFile`/`Web`, `ref`, `subPath`, `status` = `Queued`/`Fetching`/`Analyzing`/`Ready`/`Failed`, `error`, `skillCount`, `lastPulledAt`) |
 | `POST` | `/api/skills/sources` | `{ "url": "https://github.com/anthropics/skills" }` — an invalid or existing link → `400`; the fetch runs in the background |
 | `POST` | `/api/skills/sources/{id}/sync` | — ; fetches again (`400` while it is still being processed) |
-| `DELETE` | `/api/skills/sources/{id}` | — ; deletes the source, its skills (and their node attachments), and its folder |
-| `GET` | `/api/skills?query=` | the skill list (`id`, `sourceId`, `sourceName`, `name`, `description`, `tags`, `relativeDir`, `nodeCount`, `snippet`); `query` searches the name, description, tags, source and skill content — matches in the name/description come first, ones that only match in the content carry a `snippet` (text around the keyword) |
-| `GET` | `/api/skills/{id}` | the detail + `content`, `folder`, `entryFile`, `files[]`, `nodeNames[]` |
+| `DELETE` | `/api/skills/sources/{id}` | — ; deletes the source, its skills (and their node and group attachments), and its folder |
+| `GET` | `/api/skills?query=` | the skill list (`id`, `sourceId`, `sourceName`, `name`, `description`, `tags`, `relativeDir`, `nodeCount`, `groupCount`, `snippet`); `query` searches the name, description, tags, source and skill content — matches in the name/description come first, ones that only match in the content carry a `snippet` (text around the keyword) |
+| `GET` | `/api/skills/{id}` | the detail + `content`, `folder`, `entryFile`, `files[]`, `nodeNames[]`, `groupNames[]` |
 | `POST` | `/api/skills/suggest` | `{ "prompt": "I need you to be a reliable engineer", "role": "Executor" }` → at most 6 suggestions (`id`, `name`, `description`, `sourceName`, `reason`, `score` 0–1, `recommended`). An empty store → `400`; 9router failed → `502`. |
 
-`GET /api/nodes` and `GET /api/nodes/{id}` include `skills[]` (`id`, `name`, `description`, `sourceName`) in prompt order,
-plus `fallbackNodeId` and `fallbackNodeName`.
+`GET /api/nodes` and `GET /api/nodes/{id}` include personal `skills[]` followed by additional `groupSkills[]` without duplicates (`id`, `name`, `description`, `sourceName`), plus `fallbackNodeId` and `fallbackNodeName`. When saving a node, send only personal `skillIds`. Invalid groups return `400`; unknown group IDs return `404`.
 
 ## SSE `/api/stream`
 
