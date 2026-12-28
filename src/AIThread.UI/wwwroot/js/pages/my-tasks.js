@@ -387,7 +387,9 @@
     status.id = 'myTaskDetailStatus';
     note.append(status);
     if (basic) note.append(el('p', 'small text-secondary', classificationName(task.classification)));
-    note.append(el('h3', 'fs-6', t('Catatan asli', 'Original note')), messageContent(task));
+    const original = el('div', 'my-task-bubble ms-auto');
+    original.append(el('h3', 'fs-6', t('Catatan asli', 'Original note')), messageContent(task));
+    note.append(original);
     if (task.attachments.length) {
       const files = el('ul', 'my-task-files list-unstyled');
       for (const attachment of task.attachments) {
@@ -410,16 +412,16 @@
     detailBody.replaceChildren(note);
     renderStatus(task);
     if (basic) return;
-    detailBody.append(metadataSection(task), analysisSection(), workSection());
+    detailBody.append(workSection(), metadataSection(task), analysisSection());
     renderAnalysis(task);
     renderWork(task);
     scheduleAnalysis(task);
   }
 
   function metadataSection(task) {
-    const section = el('section');
+    const section = el('details', 'my-3');
     section.id = 'myTaskMetadata';
-    section.append(el('h3', 'fs-6', t('Informasi tugas', 'Task information')));
+    section.append(el('summary', 'fw-semibold', t('Informasi tugas', 'Task information')));
     const form = el('form');
     const title = input('input', 'myTaskTitle', task.title);
     title.maxLength = 160;
@@ -570,18 +572,40 @@
       }
       form.append(attachments);
     }
-    const run = el('button', 'btn btn-sm btn-outline-primary', t('Analisis catatan', 'Analyze note'));
+    const notes = byId('myTaskNotes');
+    const savedNotes = task.followUpNotes ?? '';
+    const includeFollowUpNotes = !!savedNotes.trim();
+    const hint = el('p', 'form-text mt-0');
+    hint.id = 'myTaskAnalyzeHint';
+    const run = el('button', 'btn btn-sm btn-outline-primary');
     run.id = 'myTaskAnalyze';
     run.type = 'submit';
-    run.disabled = pendingAnalysis(task);
-    form.append(run);
+    run.setAttribute('aria-describedby', hint.id);
+    let submitting = false;
+    function syncAnalysisAction() {
+      const dirty = notes.value !== savedNotes;
+      run.textContent = notes.value.trim()
+        ? t('Analisis ulang dengan catatan tambahan', 'Reanalyze with follow-up notes')
+        : t('Analisis catatan', 'Analyze note');
+      feedback(hint, dirty
+        ? t('Simpan perubahan Catatan tindak lanjut sebelum menganalisis.', 'Save changes to Follow-up notes before analyzing.')
+        : includeFollowUpNotes
+          ? t('Catatan asli dan Catatan tindak lanjut tersimpan dikirim ke AI setelah penyamaran rahasia. Tidak ada thread baru.', 'The original note and saved follow-up notes are sent to AI after secret redaction. No new thread is created.')
+          : '');
+      run.disabled = dirty || submitting || pendingAnalysis(task);
+    }
+    notes.oninput = syncAnalysisAction;
+    syncAnalysisAction();
+    form.append(hint, run);
     form.onsubmit = async event => {
       event.preventDefault();
       if (run.disabled) return;
-      run.disabled = true;
+      submitting = true;
+      syncAnalysisAction();
       const attachmentIds = [...form.querySelectorAll('input:checked')].map(input => input.value);
-      const updated = await update(task, () => api.post(`${taskUrl(task.id)}/analyze`, { attachmentIds }));
-      run.disabled = false;
+      const updated = await update(task, () => api.post(`${taskUrl(task.id)}/analyze`, { attachmentIds, includeFollowUpNotes }));
+      submitting = false;
+      syncAnalysisAction();
       if (!updated || !setCurrent(updated)) return;
       form.reset();
       renderAnalysis(updated);
@@ -629,7 +653,10 @@
   function renderWork(task) {
     const section = byId('myTaskWork');
     section.replaceChildren(el('h3', 'fs-6', t('Kerjakan dengan AIT', 'Work with AIT')));
-    if (task.threadId) section.append(link(t('Buka thread sebelumnya', 'Open previous thread'), threadUrl(task.threadId), 'd-inline-block mb-2'));
+    if (task.threadId) {
+      renderWorkChat(section, task);
+      return;
+    }
     const projects = new Map(repositories.flatMap(repo => repo.projects.map(project => [project.id, `${repo.name} / ${projectName(project)}`])));
     if (!projects.size) {
       section.append(el('p', 'form-text mb-0', t('Daftarkan proyek untuk mengerjakan tugas dengan AIT.', 'Register a project to work on this task with AIT.')));
@@ -661,6 +688,134 @@
     fields.append(field(t('Proyek tujuan', 'Target project'), target));
     section.append(fields, work);
     if (!hasNote) section.append(el('p', 'form-text mb-0', t('Tugas ini tidak memiliki teks catatan untuk dikirim.', 'This task has no note text to send.')));
+  }
+
+  function renderWorkChat(section, task) {
+    const history = el('div', 'd-grid gap-3 mb-3');
+    history.setAttribute('role', 'log');
+    const composer = el('form', 'd-grid gap-2');
+    const reply = input('textarea', 'myTaskWorkReply');
+    reply.rows = 2;
+    reply.maxLength = 100000;
+    reply.placeholder = t('Tambahkan informasi untuk AIT…', 'Add information for AIT…');
+    const send = el('button', 'btn btn-sm btn-primary justify-self-end', t('Kirim', 'Send'));
+    send.type = 'submit';
+    const pendingKey = `aithread.myTaskReply.${task.id}.${task.threadId}`;
+    const pending = el('div', 'd-grid gap-2 mb-3');
+    section.append(history, pending, composer);
+    composer.append(field(t('Balas ke AIT', 'Reply to AIT'), reply), send);
+    const current = () => section.contains(history) && history.isConnected && detailTask?.id === task.id;
+    const scrollToLatest = () => {
+      const bubble = pending.lastElementChild ?? history.lastElementChild;
+      if (!bubble) return;
+      const header = detail.firstElementChild.getBoundingClientRect();
+      const top = header.bottom + 12;
+      const bottom = detail.getBoundingClientRect().bottom - 12;
+      const bounds = bubble.getBoundingClientRect();
+      if (bounds.top < top || bounds.height > bottom - top) detail.scrollTop += bounds.top - top;
+      else if (bounds.bottom > bottom) detail.scrollTop += bounds.bottom - bottom;
+    };
+    const paintPending = () => {
+      const message = localStorage.getItem(pendingKey);
+      pending.replaceChildren();
+      composer.hidden = !!message;
+      if (!message) return;
+      const bubble = el('div', 'my-task-bubble my-task-message ms-auto', message);
+      const card = el('div', 'my-task-bubble');
+      const actions = el('div', 'my-task-actions mt-2');
+      const confirm = button(t('Ya, lanjutkan', 'Yes, continue'), async () => {
+        actions.inert = true;
+        const next = await update(task, () => api.post(`${taskUrl(task.id)}/work/continue`, { threadId: task.threadId, message }));
+        actions.inert = false;
+        if (!next) return;
+        localStorage.removeItem(pendingKey);
+        const updated = { ...detailTask, threadId: next, previousThreadIds: [...(task.previousThreadIds ?? []), task.threadId] };
+        if (current() && setCurrent(updated)) renderWork(updated);
+      }, 'btn-primary');
+      const later = button(t('Nanti', 'Not now'), () => {
+        localStorage.removeItem(pendingKey);
+        reply.value = message;
+        paintPending();
+        reply.focus();
+      });
+      actions.append(confirm, later);
+      card.append(el('p', 'mb-0', t('Lanjutkan pekerjaan dengan informasi ini?', 'Continue the work with this information?')), actions);
+      pending.append(bubble, card);
+    };
+    composer.onsubmit = event => {
+      event.preventDefault();
+      const message = reply.value.trim();
+      if (!message || localStorage.getItem(pendingKey)) return;
+      localStorage.setItem(pendingKey, message);
+      reply.value = '';
+      paintPending();
+      pending.querySelector('button')?.focus({ preventScroll: true });
+      scrollToLatest();
+    };
+    reply.onkeydown = event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        composer.requestSubmit();
+      }
+    };
+    paintPending();
+    composer.inert = true;
+    const ids = [...(task.previousThreadIds ?? []), task.threadId];
+    const load = id => api.get(`/api/threads/${encodeURIComponent(id)}`).catch(() => null);
+    const renderTurn = (id, result, followUp) => {
+      const fragment = document.createDocumentFragment();
+      if (followUp && result?.summary?.prompt) fragment.append(el('div', 'my-task-bubble my-task-message ms-auto', result.summary.prompt));
+      const bubble = el('div', 'my-task-bubble my-task-assistant');
+      const status = result?.summary?.status;
+      bubble.append(el('h4', 'fs-6', 'AIT'));
+      const completed = [4, 'Completed'].includes(status);
+      const active = [0, 1, 2, 3, 7, 10, 'Pending', 'Planning', 'Executing', 'Wrapping', 'Verifying', 'Testing'].includes(status);
+      const caption = completed ? t('Pekerjaan selesai', 'Work completed')
+        : active ? t('AIT sedang mengerjakan…', 'AIT is working…')
+        : t('Lihat status pekerjaan di thread', 'Check work status in the thread');
+      const statusLine = el('p', 'small text-secondary mb-2');
+      if (active) {
+        const dots = el('span', 'my-task-loading');
+        dots.setAttribute('aria-hidden', 'true');
+        dots.append(el('span'), el('span'), el('span'));
+        statusLine.classList.add('d-flex', 'align-items-center', 'gap-2');
+        statusLine.append(dots, el('span', '', caption));
+      } else statusLine.textContent = caption;
+      bubble.append(statusLine);
+      if (result?.finalResponse || result?.summary?.planSummary || result?.error)
+        bubble.append(el('p', 'my-task-message mb-2', (result.finalResponse || result.summary.planSummary || result.error).slice(0, 1800)));
+      bubble.append(link(t('Lihat Hasil', 'View Results'), threadUrl(id), 'btn btn-sm btn-outline-primary'));
+      fragment.append(bubble);
+      return fragment;
+    };
+    let lastTurn;
+    async function refresh(previous) {
+      const latest = await load(task.threadId);
+      if (!current()) return;
+      const last = history.lastElementChild;
+      const viewport = detail.getBoundingClientRect();
+      const bounds = last?.getBoundingClientRect();
+      const follow = !bounds || (bounds.top < viewport.bottom && bounds.bottom > detail.firstElementChild.getBoundingClientRect().bottom);
+      const nodes = Array.from(renderTurn(task.threadId, latest, ids.length > 1).children);
+      if (!lastTurn) {
+        history.append(...previous.map((result, i) => renderTurn(ids[i], result, i > 0)), ...nodes);
+        lastTurn = nodes;
+        scrollToLatest();
+      } else if (nodes.length !== lastTurn.length || nodes.some((node, i) => !node.isEqualNode(lastTurn[i]))) {
+        lastTurn[0].before(...nodes);
+        for (const node of lastTurn) node.remove();
+        lastTurn = nodes;
+        if (follow) scrollToLatest();
+      }
+      const status = latest?.summary?.status;
+      const ready = [4, 5, 6, 'Completed', 'Failed', 'Cancelled'].includes(status);
+      composer.inert = !ready;
+      pending.inert = !ready;
+      if (latest && !ready && ![8, 9, 'AwaitingInput', 'RolledBack'].includes(status)) setTimeout(() => {
+        if (current()) refresh(previous);
+      }, 2500);
+    }
+    Promise.all(ids.slice(0, -1).map(load)).then(refresh);
   }
 
   async function settings() {

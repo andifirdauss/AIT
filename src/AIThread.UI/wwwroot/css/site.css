@@ -1189,6 +1189,27 @@ body {
   .ob-svg .ob-cursor { animation: none; }
 }
 
+.badge.status-badge-active {
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  max-inline-size: 100%;
+  white-space: normal;
+  line-height: 1.2;
+  vertical-align: middle;
+  color: var(--bs-primary-text-emphasis);
+  background: var(--bs-primary-bg-subtle);
+  border: 1px solid var(--bs-primary-border-subtle);
+  border-radius: 100vmax;
+}
+
+.status-badge-active > span {
+  flex: 0 0 .45em;
+  block-size: .45em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 /* Window controls, macOS style — the project standard for close / minimize / maximize (TagHelpers/WinControls,
    site.js winControls / winFrame). Red closes, yellow folds the window to its title bar (a modal docks at the
    bottom of the screen), green fills the screen; the symbols show on hover, an inactive button is grey. */

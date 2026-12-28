@@ -20,6 +20,8 @@ Basic menampilkan daftar ringkas dan aksi tandai selesai/buka kembali. Advance m
 
 **Analisis otomatis dengan AI** mati secara bawaan. Jika diaktifkan, AIT menyimpan tugas dulu lalu mengirim teks yang telah melewati penyamaran rahasia ke model yang dikonfigurasi. AI menyarankan judul, tenggat, dan pengelompokan; tidak membaca repo atau mengubah data tugas langsung. Lampiran hanya dikirim saat dipilih di **Analisis catatan**. Format analisis: PNG/JPEG/GIF/WebP sampai 6 MiB atau `.txt`, `.log`, `.md`, `.csv`, `.json` UTF-8 sampai 32 KiB. Isi gambar tidak disamarkan. Jika AI gagal atau tidak tersedia, tugas tetap tersimpan.
 
+Isi **Catatan tindak lanjut**, klik **Simpan informasi**, lalu pilih **Analisis ulang dengan catatan tambahan**. AIT memakai catatan asli dan tambahan tersimpan setelah penyamaran rahasia. Hasil baru tetap berupa saran; analisis ulang tidak membuat thread kerja baru atau mengubah thread yang sudah ada.
+
 **Kerjakan dengan AIT** membutuhkan pilihan proyek dan konfirmasi. AIT memulai thread dari catatan asli, tanpa lampiran. Hasil thread tidak menandai tugas selesai. Untuk catat dan pengingat lewat terminal, lihat [Integrasi CLI](03-integrasi-cli.md#tugas-saya-di-terminal).
 
 ## Navigasi Advance

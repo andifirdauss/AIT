@@ -72,6 +72,9 @@ public sealed partial class MyTaskService
                 FollowUpNotes = followUpNotes,
                 SourceUrl = sourceUrl,
                 ThreadId = threadId,
+                PreviousThreadIds = threadId != task.ThreadId && task.ThreadId is { } previous
+                    ? [..task.PreviousThreadIds ?? [], previous]
+                    : task.PreviousThreadIds,
                 UpdatedAtUtc = _timeProvider.GetUtcNow()
             };
         }, cancellationToken);

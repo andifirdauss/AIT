@@ -92,7 +92,7 @@
     contractPager.set(contract);
 
     if (plan?.answer && !(plan.tasks || []).length && !detail.finalResponse) {
-      el('finalResponse').innerHTML = md(plan.answer);
+      window.AIThread.threadSourcePreview.render(el('finalResponse'), plan.answer);
     }
   }
 
@@ -593,9 +593,10 @@
   });
 
   function renderFinal() {
-    if (detail.finalResponse) el('finalResponse').innerHTML = md(detail.finalResponse);
+    const preview = window.AIThread.threadSourcePreview;
+    if (detail.finalResponse) preview.render(el('finalResponse'), detail.finalResponse);
     el('contextPackCard').classList.toggle('d-none', !detail.contextPack);
-    if (detail.contextPack) el('contextPack').innerHTML = md(detail.contextPack);
+    if (detail.contextPack) preview.render(el('contextPack'), detail.contextPack);
   }
 
   // Delete, move and extract tasks are done by AIThread itself, without a model.

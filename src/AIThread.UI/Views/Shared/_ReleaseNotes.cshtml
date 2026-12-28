@@ -6,6 +6,18 @@
 @{
     var releases = new Release[]
     {
+        new("1.29.2",
+            Lang.T("Lanjutkan pekerjaan dari percakapan Tugas Saya dan lompat ke baris file dari detail thread.",
+                "Continue work from a My Tasks conversation and jump to file lines from thread details."),
+            Lang.T("Detail tugas berfokus pada formulir. Referensi file dan baris di thread hanya berupa teks.",
+                "Task details centered on a form. File and line references in threads were plain text."),
+            Lang.T("Balas di Tugas Saya, lalu konfirmasi untuk melanjutkan pekerjaan. Klik referensi baris untuk membuka pratinjau.",
+                "Reply in My Tasks, then confirm to continue the work. Click a line reference to open a preview."),
+            Lang.T("Di pratinjau, pilih Buka file dengan… untuk melompat ke baris di VS Code atau membuka file asli di Notepad.",
+                "In the preview, choose Open file with… to jump to the line in VS Code or open the original in Notepad."),
+            [Lang.T("Lihat Hasil membuka hasil yang sudah ada tanpa menjalankan AIT lagi.",
+                "View Result opens the existing result without running AIT again.")],
+            [new(Lang.T("Panduan Tugas Saya", "My Tasks guide"), Lang.T("/Docs/05-menu#tugas-saya", "/Docs/05-menu#my-tasks"))]),
         new("1.29.0",
             Lang.T("Catat tugas beserta lampiran tanpa AI. Delegasi otomatis dari CLI kini nonaktif secara bawaan.",
                 "Capture tasks with attachments without AI. Automatic CLI delegation is now off by default."),

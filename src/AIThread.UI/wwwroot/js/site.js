@@ -293,9 +293,10 @@
 
   function statusBadge(status) {
     const [color, label] = statusStyles[status] || ['secondary', status];
-    const spinner = ['Planning', 'Executing', 'Verifying', 'Testing', 'Wrapping', 'Running'].includes(status)
-      ? '<span class="spinner-border spinner-border-sm me-1" style="width:.7rem;height:.7rem"></span>' : '';
-    return `<span class="badge text-bg-${color}">${spinner}${escapeHtml(label)}</span>`;
+    if (status !== 'Pending' && (isActiveStatus(status) || status === 'Running')) {
+      return `<span class="badge status-badge-active"><span aria-hidden="true"></span>${escapeHtml(label)}</span>`;
+    }
+    return `<span class="badge text-bg-${color}">${escapeHtml(label)}</span>`;
   }
 
   const sourceLabels = { ClaudeCode: 'CLI', Dashboard: t('Dasbor', 'Dashboard'), Telegram: 'Telegram' };

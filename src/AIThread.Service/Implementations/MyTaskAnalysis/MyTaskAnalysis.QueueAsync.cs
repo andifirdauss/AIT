@@ -7,8 +7,12 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MyTaskAnalysis
 {
-    public async Task<MyTaskDto> QueueAsync(MyTaskDto task, IReadOnlyList<Guid> attachmentIds, CancellationToken cancellationToken)
+    public async Task<MyTaskDto> QueueAsync(MyTaskDto task, IReadOnlyList<Guid> attachmentIds, CancellationToken cancellationToken, bool includeFollowUpNotes = false)
     {
+        var followUpNotes = includeFollowUpNotes ? task.FollowUpNotes : null;
+        if (includeFollowUpNotes && string.IsNullOrWhiteSpace(followUpNotes))
+            throw new AppValidationException(Lang.T("Simpan catatan tindak lanjut sebelum menganalisis ulang.", "Save follow-up notes before reanalyzing."));
+
         var ids = attachmentIds.Distinct().ToArray();
         if (ids.Length > PromptImages.MaxCount) throw new AppValidationException(PromptImages.TooMany);
         foreach (var id in ids)
@@ -18,7 +22,7 @@ public sealed partial class MyTaskAnalysis
             await ReadInputAsync(task.Id, attachment, validateOnly: true, cancellationToken);
         }
         if (!pending.TryAdd(task.Id, MyTaskAnalysisState.Queued)) return Current(task);
-        if (jobs.Writer.TryWrite(new(task.Id, ids))) return Current(task);
+        if (jobs.Writer.TryWrite(new(task.Id, ids, followUpNotes))) return Current(task);
         pending.TryRemove(task.Id, out _);
         throw new AppValidationException(Lang.T("Antrean analisis penuh. Coba lagi nanti.", "The analysis queue is full. Try again later."));
     }

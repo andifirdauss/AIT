@@ -15,7 +15,7 @@ public sealed partial class MyTaskAnalysis(IMyTaskService tasks, IMyTaskCatalog 
     private readonly SemaphoreSlim settingsLock = new(1);
     private readonly Channel<Job> jobs = Channel.CreateBounded<Job>(new BoundedChannelOptions(32) { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, MyTaskAnalysisState> pending = new();
-    private sealed record Job(Guid Id, Guid[] AttachmentIds);
+    private sealed record Job(Guid Id, Guid[] AttachmentIds, string? FollowUpNotes);
 
     public MyTaskAnalysisSettings Settings => ReadSettings();
 }

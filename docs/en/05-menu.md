@@ -20,6 +20,8 @@ Basic shows a short list and mark-done/reopen actions. Advance adds search, stat
 
 **Automatic AI analysis** is off by default. If enabled, AIT saves the task first, then sends redacted note text to the configured model. It suggests a title, due date, or classification without scanning the checkout or editing the task directly. Attachments are sent only when explicitly selected in **Analyze note**. Analysis accepts PNG/JPEG/GIF/WebP up to 6 MiB or UTF-8 `.txt`, `.log`, `.md`, `.csv`, or `.json` up to 32 KiB. Image contents are not redacted. Tasks stay saved if AI fails or is unavailable.
 
+Enter **Follow-up notes**, click **Save information**, then choose **Reanalyze with follow-up notes**. AIT uses the original note and the saved follow-up after secret redaction. New results are suggestions only; reanalysis does not create a work thread or change an existing one.
+
 **Work with AIT** requires a project and confirmation. It starts a thread using the original note, without attachments. Thread completion does not close the task. For capture and reminders in a terminal, see [CLI integration](03-integrasi-cli.md#my-tasks-in-the-terminal).
 
 ## Advance navigation

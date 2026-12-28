@@ -22,7 +22,8 @@ public sealed record MyTaskDto(
     MyTaskClassification? Classification,
     IReadOnlyList<MyTaskAttachmentDto> Attachments,
     MyTaskSuggestions? Suggestions,
-    MyTaskAnalysisState AnalysisState = MyTaskAnalysisState.NotRequested);
+    MyTaskAnalysisState AnalysisState = MyTaskAnalysisState.NotRequested,
+    IReadOnlyList<Guid>? PreviousThreadIds = null);
 
 public enum MyTaskAnalysisState
 {
