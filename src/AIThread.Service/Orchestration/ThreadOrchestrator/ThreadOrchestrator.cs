@@ -48,6 +48,7 @@ public sealed partial class ThreadOrchestrator(
     ITestAccountStore testAccounts,
     ITestScenarioService testScenarios,
     IThreadArtifacts artifacts,
+    ISidebarActivity sidebar,
     IProjectDatabaseService projectDatabases,
     ISecretGuard secrets,
     INineRouterService router,

@@ -320,11 +320,63 @@
     document.dispatchEvent(new CustomEvent('aithread:hub-notice', { detail: data }));
   }
 
+  function sidebarActivity() {
+    const activityText = t('Ada aktivitas', 'Activity in progress');
+    const links = Array.from(document.querySelectorAll('.app-nav [data-activity-area]'), link => {
+      const dot = document.createElement('span');
+      dot.className = 'app-nav-activity';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.title = activityText;
+      const caption = document.createElement('span');
+      caption.className = 'visually-hidden';
+      const chevron = link.querySelector('.app-nav-chevron');
+      link.insertBefore(dot, chevron);
+      link.append(caption);
+      return { link, areas: link.dataset.activityArea.split(' '), caption };
+    });
+    if (!links.length) return null;
+
+    let areas = new Set();
+    let logging = false;
+    let timer;
+    const render = () => {
+      for (const item of links) {
+        const active = item.areas.some(area => area === 'log' ? logging : areas.has(area));
+        if (item.link.classList.contains('has-activity') === active) continue;
+        item.link.classList.toggle('has-activity', active);
+        item.caption.textContent = active ? ` (${activityText})` : '';
+      }
+    };
+    const reset = () => { clearTimeout(timer); areas.clear(); logging = false; render(); };
+    const flashLog = () => {
+      clearTimeout(timer);
+      logging = true;
+      render();
+      timer = setTimeout(() => { logging = false; render(); }, 4500);
+    };
+    const handlers = {
+      'sidebar.activity': ({ data }) => { areas = new Set(data); render(); },
+      'sidebar.log': flashLog,
+      'incident.recorded': flashLog
+    };
+    return { reset, handlers };
+  }
+
   // handlers: { 'task.updated': payload => ... }; payload = { data, threadId, timestamp }.
   function stream(query, handlers, signal) {
+    let sidebar;
     if (!hubSubscribed && (!query || query.startsWith('types='))) {
       if (query && query !== 'types=hub.notice') query += ',hub.notice';
-      handlers = { ...handlers, 'hub.notice': hubNotice };
+      sidebar = sidebarActivity();
+      if (query && sidebar) query += ',sidebar.,incident.recorded';
+      if (sidebar) {
+        const incident = handlers['incident.recorded'];
+        if (incident) {
+          const flash = sidebar.handlers['incident.recorded'];
+          sidebar.handlers['incident.recorded'] = payload => { flash(); incident(payload); };
+        }
+      }
+      handlers = { ...handlers, ...sidebar?.handlers, 'hub.notice': hubNotice };
       if (window.AIThread.discovery) {
         if (query && !query.slice(6).split(',').some(prefix => 'project.changed'.startsWith(prefix))) query += ',project.changed';
         const changed = handlers['project.changed'];
@@ -336,6 +388,7 @@
       hubSubscribed = true;
     }
     const source = new EventSource(`/api/stream${query ? `?${query}` : ''}`);
+    if (sidebar) source.addEventListener('error', sidebar.reset);
     for (const [type, handler] of Object.entries(handlers)) {
       source.addEventListener(type, event => {
         try {

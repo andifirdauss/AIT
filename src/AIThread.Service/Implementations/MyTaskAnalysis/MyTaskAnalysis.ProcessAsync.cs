@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Service.CliBackend;
+using AIThread.Service.Interfaces;
 using Microsoft.Extensions.Logging;
 
 namespace AIThread.Service.Implementations;
@@ -13,6 +14,7 @@ public sealed partial class MyTaskAnalysis
             try
             {
                 pending[job.Id] = MyTaskAnalysisState.Running;
+                using var activity = sidebar?.Begin(SidebarArea.MyTasks);
                 using var budget = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 budget.CancelAfter(TimeSpan.FromSeconds(90));
                 using var background = CliSlots.Background();

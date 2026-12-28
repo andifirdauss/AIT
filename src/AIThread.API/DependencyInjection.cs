@@ -16,7 +16,11 @@ public static class DependencyInjection
 
         return builder
             .AddApplicationPart(typeof(DependencyInjection).Assembly)
-            .AddMvcOptions(options => options.Filters.Add<ApiExceptionFilter>())
+            .AddMvcOptions(options =>
+            {
+                options.Filters.Add<ApiExceptionFilter>();
+                options.Filters.Add<SidebarActionFilter>();
+            })
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     }
 }

@@ -6,6 +6,18 @@
 @{
     var releases = new Release[]
     {
+        new("1.30.1",
+            Lang.T("Lihat menu yang sedang bekerja lewat indikator aktivitas di sidebar Advance.",
+                "See which menus have work in progress with activity indicators in the Advance sidebar."),
+            Lang.T("Untuk tahu apakah memori sedang dipindai atau node sedang bekerja, Anda harus membuka menunya.",
+                "You had to open a menu to see whether a memory scan or a node call was running."),
+            Lang.T("Titik biru berdetak halus saat aktivitas dimulai, lalu tetap menyala hingga proses selesai.",
+                "A blue dot pulses gently when activity starts, then stays visible until the work finishes."),
+            Lang.T("Buka dasbor Advance. Saat pemindaian memori atau panggilan node berjalan, lihat titik di samping menu terkait.",
+                "Open the Advance dashboard. During a memory scan or node call, look for a dot beside the relevant menu."),
+            [Lang.T("Log baru menyalakan titik sebentar. Jika perangkat mengurangi gerakan, titik tampil tanpa animasi.",
+                "New logs briefly light the dot. If your device requests reduced motion, the dot stays still.")],
+            [new(Lang.T("Panduan sidebar", "Sidebar guide"), Lang.T("/Docs/05-menu#basic-dan-advance", "/Docs/05-menu#basic-and-advance"))]),
         new("1.30.0",
             Lang.T("Simpan kombinasi node dan skill bersama, lanjutkan pekerjaan dari Tugas Saya, dan unduh cadangan file hasil AIT.",
                 "Save node combinations and shared skills, continue work from My Tasks, and download backups of AIT output files."),

@@ -32,7 +32,7 @@ public sealed partial class MemoryRelabeler(
     IProjectService projectService,
     IEventBus eventBus,
     IActivityLogService activityLog,
-    ILogger<MemoryRelabeler> logger) : IMemoryRelabeler
+    ILogger<MemoryRelabeler> logger, ISidebarActivity sidebar) : IMemoryRelabeler
 {
     public const int MaxAttempts = 3;
     private const int BatchSize = 20;

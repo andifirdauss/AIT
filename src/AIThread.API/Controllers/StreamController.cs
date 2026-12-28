@@ -13,7 +13,7 @@ namespace AIThread.API.Controllers;
 //   /api/stream?threadId={id}                     everything about one thread
 [ApiController]
 [Route("api/stream")]
-public class StreamController(IEventBus eventBus, INineRouterService router) : ControllerBase
+public class StreamController(IEventBus eventBus, INineRouterService router, ISidebarActivity activity) : ControllerBase
 {
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(15);
 
@@ -32,6 +32,9 @@ public class StreamController(IEventBus eventBus, INineRouterService router) : C
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var subscription = eventBus.Subscribe(evt => Matches(evt, threadId, prefixes));
+
+        var sendActivity = threadId is null && Matches(AppEvent.Create(AppEventTypes.SidebarActivity, null), null, prefixes);
+        if (sendActivity) yield return Item(AppEvent.Create(AppEventTypes.SidebarActivity, activity.Snapshot()));
 
         // Snapshot so a freshly opened dashboard does not wait for the next monitor tick.
         if (threadId is null && router.LastStatus is { } status && Matches(AppEvent.Create(AppEventTypes.RouterStatus, null), null, prefixes))
@@ -53,7 +56,8 @@ public class StreamController(IEventBus eventBus, INineRouterService router) : C
             if (!pending.IsCompletedSuccessfully || !pending.Result) yield break;
             pending = null;
 
-            while (subscription.Reader.TryRead(out var evt)) yield return Item(evt);
+            while (subscription.Reader.TryRead(out var evt))
+                yield return Item(evt.Type == AppEventTypes.SidebarActivity ? evt with { Data = activity.Snapshot() } : evt);
         }
     }
 

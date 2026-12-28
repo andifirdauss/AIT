@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AIThread.Common.Entities;
 using AIThread.Common.Localization;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 
 namespace AIThread.Service.Orchestration;
@@ -52,6 +53,7 @@ public sealed partial class NodeCaller
 
                 cancellationToken.ThrowIfCancellationRequested();
                 if (isCorrection && current.Id == node.Id) ThreadBenchmark.Current?.Correction(current);
+                using var activity = sidebar.Begin(SidebarArea.Node);
                 var sent = Stopwatch.GetTimestamp();
                 var result = await router.ChatAsync(request, relay, cancellationToken);
                 ThreadBenchmark.Current?.Reply(current, result.TotalTokens, result.CachedTokens, Stopwatch.GetElapsedTime(sent));

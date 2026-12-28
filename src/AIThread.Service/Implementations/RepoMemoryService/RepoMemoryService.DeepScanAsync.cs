@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Localization;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Memory;
 using AIThread.Service.Models;
 using AIThread.Service.Security;
@@ -20,6 +21,7 @@ public sealed partial class RepoMemoryService
         var slot = _slots.GetOrAdd(projectId, static _ => new ScanSlot());
         using var owner = background == null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await EnterScanAsync(slot, DeepScan, owner, cancellationToken);
+        using var activity = sidebar?.Begin(SidebarArea.Memory);
         if (owner != null) cancellationToken = owner.Token;
         var longConnection = memory.Connection;
         var binding = memory.BindingId;

@@ -454,6 +454,8 @@ Event `ping` dikirim tiap 15 detik saat sepi.
 | `skill.changed` | `sourceId`, `status` (status sumber), `action` (`added`, `deleted`) bila ada, `error` bila gagal |
 | `incident.recorded` | `id` — insiden baru di menu Log (`threadId` event diisi bila terkait thread) |
 | `business.changed` | `action` (`created`, `updated`, `deleted`, `running`, `finished`, `settings`), `id` halaman dan/atau `projectKey` |
+| `sidebar.activity` | Daftar area menu yang sedang bekerja, dikirim saat koneksi dibuka dan saat area aktif berubah. Tidak dikirim pada stream satu thread. |
+| `sidebar.log` | Sinyal singkat tanpa isi log, untuk indikator aktivitas sidebar. |
 | `ping` | — |
 
 Contoh di browser:

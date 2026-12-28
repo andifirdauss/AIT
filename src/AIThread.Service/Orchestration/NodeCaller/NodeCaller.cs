@@ -30,6 +30,7 @@ public sealed record NodeReply(ChatCompletionResult Result, AiNode Node, TimeSpa
 // One model call for an agent, with the node's fallback chain (AiNode.FallbackNodeId): when the node stays unavailable
 // after 9router's own retries (429, 408, 5xx), the same call goes to its fallback, then to that one's fallback, and so
 // on. A call that already streamed text to the client is never repeated, and a chain is never walked twice.
-public sealed partial class NodeCaller(INineRouterService router, INodeConcurrencyLimiter limiter, INodeService nodeService, IModelHealth health) : INodeCaller
+public sealed partial class NodeCaller(INineRouterService router, INodeConcurrencyLimiter limiter, INodeService nodeService,
+    IModelHealth health, ISidebarActivity sidebar) : INodeCaller
 {
 }

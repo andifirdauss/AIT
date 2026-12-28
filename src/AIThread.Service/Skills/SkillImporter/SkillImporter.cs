@@ -18,7 +18,7 @@ public sealed partial class SkillImporter(
     ISkillImportProgress progress,
     IEventBus eventBus,
     IActivityLogService activityLog,
-    ILogger<SkillImporter> logger) : ISkillImporter
+    ILogger<SkillImporter> logger, ISidebarActivity sidebar) : ISkillImporter
 {
     private const int MaxChildSources = 5;
 }

@@ -12,6 +12,6 @@ public sealed partial class ActivityLogService(
     IActivityLogQueue queue,
     IDbContextFactory<AIThreadDbContext> dbFactory,
     ISecretGuard secrets,
-    ILogger<ActivityLogService> logger) : IActivityLogService
+    ILogger<ActivityLogService> logger, ISidebarActivity sidebar) : IActivityLogService
 {
 }

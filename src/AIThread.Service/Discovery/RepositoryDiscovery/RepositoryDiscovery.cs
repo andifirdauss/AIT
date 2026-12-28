@@ -15,7 +15,7 @@ namespace AIThread.Service.Discovery;
 
 public sealed partial class RepositoryDiscovery(IDbContextFactory<AIThreadDbContext> factory, RepositoryRegistry registry,
     LongMemoryStore store, IEventBus events, ILogger<RepositoryDiscovery> log, string? directory = null,
-    MemoryReplicaPaths? paths = null, IIntegrationAdvisor? advisor = null) : IRepositoryDiscovery
+    MemoryReplicaPaths? paths = null, IIntegrationAdvisor? advisor = null, ISidebarActivity? sidebar = null) : IRepositoryDiscovery
 {
     private readonly string _dir = directory ?? paths?.DiscoveryDirectory ?? Path.Combine(AppStorage.Root, "repository-discovery");
     private readonly SemaphoreSlim _gate = new(1, 1);

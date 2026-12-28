@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Service.Interfaces;
 using Microsoft.Extensions.Logging;
 using AIThread.Service.CliBackend;
 
@@ -15,6 +16,7 @@ public sealed partial class RepositoryDiscovery
             try
             {
                 using var background = CliSlots.Background();
+                using var activity = sidebar?.Begin(SidebarArea.Project);
                 await InvestigateAsync(job, stop.Token);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

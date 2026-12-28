@@ -24,7 +24,7 @@ public sealed partial class MemoryExtractor(
     IDbContextFactory<AIThreadDbContext> dbFactory,
     IActivityLogService activityLog,
     ISecretGuard secrets,
-    ILogger<MemoryExtractor> logger) : IMemoryExtractor
+    ILogger<MemoryExtractor> logger, ISidebarActivity sidebar) : IMemoryExtractor
 {
     // Change entries of each module shown to the model next to the module's summary, so it does not repeat them.
     private const int ExistingChanges = 2;

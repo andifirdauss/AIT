@@ -9,7 +9,7 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class MyTaskAnalysis(IMyTaskService tasks, IMyTaskCatalog catalog, IMemoryAi models,
     INodeCaller caller, ISecretGuard secrets, TimeProvider clock, ILogger<MyTaskAnalysis> logger,
-    string? storageRoot = null) : IMyTaskAnalysis
+    string? storageRoot = null, ISidebarActivity? sidebar = null) : IMyTaskAnalysis
 {
     private readonly string settingsPath = Path.Combine(storageRoot ?? Path.Combine(AppStorage.Root, "my-tasks"), "analysis.json");
     private readonly SemaphoreSlim settingsLock = new(1);

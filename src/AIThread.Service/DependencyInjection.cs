@@ -70,6 +70,7 @@ public static class DependencyInjection
         // Stateless or self-synchronized services backed by IDbContextFactory: safe as singletons,
         // which the orchestrator and background workers need.
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ISidebarActivity, SidebarActivity>();
         services.AddSingleton<IMyTaskService, MyTaskService>();
         services.AddSingleton<IMyTaskCatalog, MyTaskCatalog>();
         services.AddSingleton<IMyTaskAnalysis, MyTaskAnalysis>();

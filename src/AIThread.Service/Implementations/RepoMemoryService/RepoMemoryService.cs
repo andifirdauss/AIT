@@ -17,7 +17,7 @@ public sealed partial class RepoMemoryService(IDbContextFactory<AIThreadDbContex
     BusinessMemoryStore business, IBusinessPageStore pages, IModuleRegistry modules, IMemoryAi ai, ISecretGuard secrets,
     TimeProvider clock, ILogger<RepoMemoryService> logger, string? stateDirectory = null, IRepositoryDiscovery? discovery = null,
     ILearningPolicyStore? policies = null, IKnowledgeReviewer? reviewer = null, IKnowledgeReminder? reminder = null,
-    ISharedKnowledge? shared = null)
+    ISharedKnowledge? shared = null, ISidebarActivity? sidebar = null)
     : IRepoMemoryService, IBackgroundLearning
 {
     private static readonly TimeSpan OfferInterval = TimeSpan.FromHours(8);

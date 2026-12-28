@@ -17,7 +17,7 @@ public sealed partial class BusinessDigestRunner(
     IBusinessEnvService envPages,
     IEventBus eventBus,
     IActivityLogService activityLog,
-    ILogger<BusinessDigestRunner> logger) : IBusinessDigestRunner
+    ILogger<BusinessDigestRunner> logger, ISidebarActivity sidebar) : IBusinessDigestRunner
 {
     // A run stops after this many batches; the rest waits for the next run.
     private const int MaxBatchesPerRun = 5;

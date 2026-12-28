@@ -12,6 +12,8 @@ Select a card to edit it or **Continue** to open the next unfinished step. **Ope
 
 Choose **Advance** for the full dashboard. In the sidebar, choose **Switch to Basic** to return. Direct links to `/Basic` and `/Advance` also remember your choice. Installations that already acknowledged the original privacy notice keep Advance until you switch.
 
+In the Advance sidebar, a blue dot marks a menu with work in progress. It pulses briefly, then stays visible until the work finishes. Examples include memory and project integration scans, node calls, and skill imports. **Log & diagnostics** lights up briefly when a new activity log arrives. The dot does not animate when your device requests reduced motion.
+
 ## My Tasks
 
 Open **My Tasks** from the Basic dashboard or the Advance menu. Type or paste into the chat box, then press **Send**. Each message creates one local task without an AI model or VPN. Use **Shift+Enter** for a new line. Paste an image or file at the cursor; if the clipboard does not supply a file, drag it in or choose **Attach**. Removing its marker detaches it. Preview PNG, JPEG, GIF, and WebP. Limits: 10 attachments, 25 MiB per file, and 50 MiB per task.

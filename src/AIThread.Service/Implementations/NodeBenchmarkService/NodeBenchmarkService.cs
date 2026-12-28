@@ -9,7 +9,7 @@ namespace AIThread.Service.Implementations;
 // Calls each distinct model of the pipeline a few times with a context as large as its nodes really read. Nodes that
 // share a model and a context size are measured once, so they do not compete with each other for it.
 public sealed partial class NodeBenchmarkService(INodeService nodes, INineRouterService router, IOptions<AIThreadOptions> options,
-    IDbContextFactory<AIThreadDbContext> dbFactory) : INodeBenchmarkService
+    IDbContextFactory<AIThreadDbContext> dbFactory, ISidebarActivity sidebar) : INodeBenchmarkService
 {
     private const int Samples = 3;
     private const int MaxReplyTokens = 512;

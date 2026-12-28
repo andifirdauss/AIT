@@ -10,7 +10,7 @@ namespace AIThread.Service.Background;
 
 // The two stores can be on different networks. A stalled server must not stop the other store's refresh.
 public sealed class MemoryReplicaWorker(SwitchableShortMemoryStore shortStore, LongMemoryStore longStore,
-    IActivityLogService activity, IEventBus events, ILogger<MemoryReplicaWorker> logger) : BackgroundService
+    IActivityLogService activity, IEventBus events, ILogger<MemoryReplicaWorker> logger, ISidebarActivity sidebar) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
         RefreshAsync("Short memory", shortStore.SyncAsync,
@@ -27,7 +27,8 @@ public sealed class MemoryReplicaWorker(SwitchableShortMemoryStore shortStore, L
         {
             try
             {
-                await sync(stoppingToken);
+                using (status().Enabled ? sidebar.Begin(SidebarArea.Memory) : null)
+                    await sync(stoppingToken);
                 var current = status();
                 if (current.Enabled && !current.Online && !offline)
                     activity.Warn("memory", Lang.T($"{level}: sinkronisasi tertunda. AIT memakai data lokal dan akan mencoba lagi. Periksa jaringan, VPN, atau izin akses.",

@@ -456,6 +456,8 @@ sent every 15 seconds when it is quiet.
 | `skill.changed` | `sourceId`, `status` (the source status), `action` (`added`, `deleted`) when present, `error` when it failed |
 | `incident.recorded` | `id` — a new incident in the Log menu (the event's `threadId` is set when it belongs to a thread) |
 | `business.changed` | `action` (`created`, `updated`, `deleted`, `running`, `finished`, `settings`), the page `id` and/or `projectKey` |
+| `sidebar.activity` | Menu areas with work in progress, sent when the connection opens and when active areas change. Not sent on single-thread streams. |
+| `sidebar.log` | A brief signal with no log contents, used by the sidebar activity indicator. |
 | `ping` | — |
 
 Example in the browser:

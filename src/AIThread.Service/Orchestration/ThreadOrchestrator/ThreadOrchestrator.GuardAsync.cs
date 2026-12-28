@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +21,9 @@ public sealed partial class ThreadOrchestrator
     {
         var cancellationToken = registration.Token;
         var thread = recorder.Thread;
+        using var activity = sidebar.Begin(SidebarArea.Dashboard
+            | (request.InteractiveWorkspace ? SidebarArea.MyTasks : SidebarArea.None)
+            | (request.Source == ThreadSource.ClaudeCode ? SidebarArea.Cli : SidebarArea.None));
         try
         {
             using var turn = nodeService.BeginTurn(cancellationToken);

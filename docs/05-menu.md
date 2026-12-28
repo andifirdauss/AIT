@@ -12,6 +12,8 @@ Klik kartu untuk mengeditnya atau **Lanjutkan** untuk membuka langkah yang belum
 
 Pilih **Advance** untuk membuka dasbor lengkap. Dari sidebar, pilih **Beralih ke Basic**. Tautan langsung `/Basic` dan `/Advance` juga menyimpan pilihan. Instalasi yang sudah mengakui pemberitahuan privasi lama tetap membuka Advance sampai Anda beralih.
 
+Di sidebar Advance, titik biru menandai menu yang sedang bekerja. Titik berdetak sebentar, lalu tetap terlihat sampai proses selesai. Contohnya pemindaian memori dan integrasi proyek, panggilan node, serta impor skill. Titik **Log & diagnostik** muncul sebentar ketika ada log aktivitas baru. Jika pengaturan perangkat mengurangi gerakan, titik tidak beranimasi.
+
 ## Tugas Saya
 
 Buka **Tugas Saya** dari dasbor Basic atau menu Advance. Ketik atau tempel pesan di kotak chat, lalu tekan **Kirim**. Setiap pesan menjadi satu tugas lokal, tanpa model AI atau VPN. **Shift+Enter** membuat baris baru. Tempel gambar atau file pada posisi kursor; jika clipboard tidak membawa file, seret file atau pilih **Lampirkan**. Menghapus penandanya melepas file. PNG, JPEG, GIF, dan WebP bisa dipratinjau. Batas: 10 lampiran, 25 MiB per file, dan 50 MiB per tugas.

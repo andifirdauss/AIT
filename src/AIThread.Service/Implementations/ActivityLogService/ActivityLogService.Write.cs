@@ -23,5 +23,6 @@ public sealed partial class ActivityLogService
         logger.Log(ToLogLevel(level), "[{Category}] {Message}", category, entry.Message);
         eventBus.Publish(AppEvent.Create(AppEventTypes.Log, ToDto(entry), threadId));
         queue.Enqueue(entry);
+        if (level != ActivityLevel.Debug) sidebar.RecordLog();
     }
 }
