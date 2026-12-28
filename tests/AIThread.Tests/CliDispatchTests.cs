@@ -38,12 +38,28 @@ public class CliDispatchTests
     [InlineData("--environment=Production typo")]
     [InlineData("--environment=")]
     [InlineData("setup auto --unknown")]
+    [InlineData("task")]
+    [InlineData("task add")]
+    [InlineData("task add ")]
+    [InlineData("task add one two")]
+    [InlineData("task list")]
     public void Invalid_invocation_never_reaches_a_command(string line)
     {
         var result = Cli.Classify(line.Split(' '), true);
         Assert.Equal(2, result.ExitCode);
         Assert.Null(result.Command);
         Assert.Contains("--help", result.Message);
+    }
+
+    [Theory]
+    [InlineData("Follow up tomorrow")]
+    [InlineData("--json")]
+    public void Task_add_dispatches_one_literal_message(string message)
+    {
+        var result = Cli.Classify(["task", "add", message, "--port", "6000"], false);
+        Assert.Equal("task", result.Command);
+        Assert.Equal(6000, result.Options!.Port);
+        Assert.Equal(message, result.Options.Rest[1]);
     }
 
     [Fact]

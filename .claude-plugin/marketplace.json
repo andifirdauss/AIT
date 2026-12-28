@@ -6,7 +6,7 @@
     {
       "name": "aithread",
       "source": "./integrations/claude-plugin/aithread",
-      "description": "Delegates every code change to AIT and installs AIT when it is missing."
+      "description": "Delegate code changes to AIT on request or with automatic CLI delegation explicitly enabled."
     }
   ]
 }

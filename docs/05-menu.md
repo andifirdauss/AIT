@@ -12,6 +12,16 @@ Klik kartu untuk mengeditnya atau **Lanjutkan** untuk membuka langkah yang belum
 
 Pilih **Advance** untuk membuka dasbor lengkap. Dari sidebar, pilih **Beralih ke Basic**. Tautan langsung `/Basic` dan `/Advance` juga menyimpan pilihan. Instalasi yang sudah mengakui pemberitahuan privasi lama tetap membuka Advance sampai Anda beralih.
 
+## Tugas Saya
+
+Buka **Tugas Saya** dari dasbor Basic atau menu Advance. Ketik atau tempel pesan di kotak chat, lalu tekan **Kirim**. Setiap pesan menjadi satu tugas lokal, tanpa model AI atau VPN. **Shift+Enter** membuat baris baru. Tempel gambar atau file pada posisi kursor; jika clipboard tidak membawa file, seret file atau pilih **Lampirkan**. Menghapus penandanya melepas file. PNG, JPEG, GIF, dan WebP bisa dipratinjau. Batas: 10 lampiran, 25 MiB per file, dan 50 MiB per tugas.
+
+Basic menampilkan daftar ringkas dan aksi tandai selesai/buka kembali. Advance menyediakan pencarian, filter status, repositori dan proyek, serta pengeditan pengelompokan, catatan lanjut, dan tautan sumber. Aplikasi yang terdaftar terpisah di repo yang sama tetap bisa dipilih terpisah. Tugas boleh hanya terkait repo atau belum dikelompokkan. **Ekspor (ZIP)** menyertakan pesan dan lampiran untuk cadangan. Tugas tidak ikut ke memori tim.
+
+**Analisis otomatis dengan AI** mati secara bawaan. Jika diaktifkan, AIT menyimpan tugas dulu lalu mengirim teks yang telah melewati penyamaran rahasia ke model yang dikonfigurasi. AI menyarankan judul, tenggat, dan pengelompokan; tidak membaca repo atau mengubah data tugas langsung. Lampiran hanya dikirim saat dipilih di **Analisis catatan**. Format analisis: PNG/JPEG/GIF/WebP sampai 6 MiB atau `.txt`, `.log`, `.md`, `.csv`, `.json` UTF-8 sampai 32 KiB. Isi gambar tidak disamarkan. Jika AI gagal atau tidak tersedia, tugas tetap tersimpan.
+
+**Kerjakan dengan AIT** membutuhkan pilihan proyek dan konfirmasi. AIT memulai thread dari catatan asli, tanpa lampiran. Hasil thread tidak menandai tugas selesai. Untuk catat dan pengingat lewat terminal, lihat [Integrasi CLI](03-integrasi-cli.md#tugas-saya-di-terminal).
+
 ## Navigasi Advance
 
 Menu sidebar dikelompokkan
@@ -562,6 +572,7 @@ refresh dan bisa ditautkan langsung.
   perintah* (`run_command`, juga `start_process`) beserta batas waktunya, *Planner boleh membaca halaman web & API*
   (`web_fetch`), *AIT boleh commit & push bila diminta*, model passthrough, proxy API key (beserta tautan ke
   menu [CLI](#cli), tempat integrasi CLI (Claude Code, omp, Codex, Gemini CLI, opencode, Qwen Code) dan hook Context Keeper diatur), batas planner/executor/paralel/timeout.
+  Kartu **Delegasi otomatis dari CLI** disimpan langsung, mati secara bawaan, dan terpisah dari pengaturan proxy.
 - **Build & verifikasi** (`#build`) — *Build & verifikasi otomatis*, timeout build, dan jumlah putaran perbaikan.
 - **Penyimpanan memory** (`#memory`) — provider short, long, dan business memory (bawaan, Redis untuk short saja,
   SQL Server, PostgreSQL, MySQL, Oracle, SQLite) beserta host/port/database/username/password, *Test koneksi* per kartu,

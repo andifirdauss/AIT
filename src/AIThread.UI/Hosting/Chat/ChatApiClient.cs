@@ -24,6 +24,7 @@ public sealed class ChatApiClient(int port) : IDisposable
     // The event stream stays open for the whole thread.
     private readonly HttpClient _stream = new() { Timeout = Timeout.InfiniteTimeSpan };
 
+    internal int Port => port;
     public string BaseUrl => $"http://localhost:{port}";
 
     public string ThreadUrl(Guid threadId) => $"{BaseUrl}/Thread/Detail/{threadId}";

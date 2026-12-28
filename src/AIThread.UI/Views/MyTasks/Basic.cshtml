@@ -1,0 +1,28 @@
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="@Lang.Current" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Lang.T("Tugas Saya", "My Tasks") · AIT</title>
+    <link rel="icon" href="~/img/aithread.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/basic.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/my-tasks.css" asp-append-version="true" />
+</head>
+<body class="basic">
+    <div class="basic-shell">
+        <header class="basic-bar">
+            <div class="basic-brand"><img src="~/img/aithread.svg" alt="" width="34" height="34" />AIT <span>Basic</span></div>
+            <div class="basic-tools"><a asp-controller="Home" asp-action="Basic">@Lang.T("Kembali ke dasbor", "Back to dashboard")</a></div>
+        </header>
+        <main id="basicMain"><partial name="_Tasks" model="true" /></main>
+    </div>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <partial name="_UiComponents" />
+    <partial name="_TaskScripts" />
+</body>
+</html>

@@ -1,5 +1,8 @@
 // AIT for oh-my-pi: retains the prompt/edit gate and answers AIT questions in the TUI.
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -22,6 +25,25 @@ const choiceResult = (choice: Choice) => ({
 
 function isInteractiveAit(ctx: ExtensionContext): boolean {
 	return ctx.mode === "tui" && ctx.hasUI && ctx.model?.provider === "AIT" && ctx.model.api === "anthropic-messages";
+}
+
+const cliSettings = join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "AIThread", "cli.json");
+
+async function remindMyTasks(ctx: ExtensionContext): Promise<void> {
+	try {
+		const settings = await readFile(cliSettings, "utf8").then(text => JSON.parse(text.replace(/^\uFEFF/, "")), () => null);
+		const configured = settings?.Port;
+		const port = Number.isInteger(configured) && configured > 0 && configured <= 65535 ? configured : 5225;
+		const options = { proxy: false, redirect: "error" as const, signal: AbortSignal.timeout(500) };
+		const response = await fetch(`http://127.0.0.1:${port}/api/my-tasks/count`, options);
+		if (!response.ok) return;
+		const result = await response.json();
+		if (result?.success === true && Number.isSafeInteger(result.data) && result.data > 0) {
+			ctx.ui.notify(settings?.Language === "en" ? `My Tasks: ${result.data}` : `Tugas Saya: ${result.data}`, "info");
+		}
+	} catch {
+		// The reminder is optional and never changes the input or starts AIT.
+	}
 }
 
 type GateAnswer = { additionalContext?: string; permissionDecision?: string; permissionDecisionReason?: string };
@@ -83,6 +105,13 @@ export default function (pi: ExtensionAPI): void {
 		if (!isInteractiveAit(ctx) || !payload || typeof payload !== "object" || !("messages" in payload)) return;
 		const metadata = "metadata" in payload && payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {};
 		return { ...payload, metadata: { ...metadata, aithread_choice: "omp-v1" } };
+	});
+
+	pi.on("input", (event, ctx) => {
+		if (ctx.mode !== "tui" || !ctx.hasUI || event.source !== "interactive") return;
+		const text = event.text.trim();
+		if (text.startsWith("/") || (!text && !event.images?.length)) return;
+		void remindMyTasks(ctx);
 	});
 
 	pi.on("before_agent_start", async (_event, ctx) => {

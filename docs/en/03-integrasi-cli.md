@@ -21,6 +21,12 @@ passthrough model, so the CLI keeps working as usual there, without memory.
 The model name the CLI sends is ignored on passthrough and shown as it is on orchestrated replies; the model really used
 is decided by Setting *Passthrough model* and the Nodes.
 
+## My Tasks in the terminal
+
+`aithread task add "Check the failed invoice export"` saves the note without calling an AI model. If AIT is not running, the note goes into the same local store without classification. When AIT is running, a recognized working folder can set the repository and project; an ambiguous app is left unspecified.
+
+Interactive `aithread chat` shows the number of unfinished tasks on submission. For oh-my-pi and OpenCode v2, reinstall the adapter (`aithread skill install omp` or `aithread skill install opencode`) and reopen the terminal. The notice contains no task titles, stays hidden at zero, and is not passed into headless output or model messages. CLIs without an interactive adapter do not show the notice.
+
 ## Through the CLI menu
 
 The recommended way. The **CLI** menu has cards for Claude Code, oh-my-pi, Codex CLI, Gemini CLI, opencode and Qwen
@@ -412,9 +418,10 @@ limit or cannot run a command in the background.
 
 ## Claude Code plugin (AIT as a skill)
 
-The no-setup way for Claude Code: the built-in AI stays the one you talk to, and every code change is delegated to AIT.
-Unlike the switch in the **CLI** menu, which sends every prompt to the proxy, questions are still answered by the
-built-in AI here. Do not use both at once; when a session already goes through AIT's proxy, the plugin stays silent.
+Claude Code keeps the model you choose. To let hooks ask the agent to delegate code changes to AIT, turn on
+**Setting → Proxy & orchestration → Automatic CLI delegation**. It is **off by default**, including after upgrading
+if you have not enabled it. This setting applies to all AIT delegation hooks on this computer, not to a proxy/provider
+connection you selected or to `aithread chat`. When the session already uses AIT's proxy, the hook stays silent.
 
 ```
 /plugin marketplace add andifirdauss/AIT
@@ -423,16 +430,15 @@ built-in AI here. Do not use both at once; when a session already goes through A
 
 The plugin lives in `integrations/claude-plugin/aithread`: the `aithread-orchestrator` skill and one hook.
 
-- **A prompt that changes code:** the AI loads the skill, writes a brief for AIT, waits with `thread wait`, and reports
-  the result. Claude Code may ask once for permission to use this skill.
-- **AIT not installed or not ready:** the AI asks for consent once, then runs `npm i -g aithread`, `doctor`,
-  `setup auto`, and `project add`. If declined, the plugin stays silent until `aithread skill on`.
-- **Enforcement:** the `PreToolUse` hook refuses `Edit`, `Write`, `MultiEdit`, and `NotebookEdit` on files inside a ready
-  project, except in `.claude/` and `.aithread/`. The `UserPromptSubmit` hook tells the model AIT's state in that folder.
-- **Permissions:** AIT's permission cards always go to the developer; the plugin does not use `-y`.
-- **Turning it off:** `aithread skill off [path]` for one project, `aithread skill on [path]` to turn it back on (stored
-  in `%LOCALAPPDATA%\AIThread\skill.json`). An AIT that is down or failing never locks the session: the hook lets edits
-  through when AIT does not answer.
+- **When on:** for code changes, the agent can send a brief with `aithread chat` without asking on every request. The
+  hook can also refuse direct file edits in a ready project. Permission cards *after* the thread starts still go to
+  the developer; the plugin does not use `-y`.
+- **When off or AIT is unreachable:** the updated hook does not inject instructions, suggest installing AIT, or block
+  edits. `aithread skill off [path]` excludes a project; `aithread skill on [path]` removes that exclusion without
+  turning on the global setting.
+- **After upgrading:** the new server keeps old hooks silent while connected and the setting is off. Update the Claude
+  Code plugin or rerun `aithread skill install <cli>` (or `all`) to refresh old skill and hook copies, including to
+  stop old hooks from suggesting AIT while the server is offline. Reopen the CLI session afterward.
 
 Limits:
 

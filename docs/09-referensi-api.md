@@ -50,6 +50,28 @@ Semua respons dibungkus:
 
 Error validasi → `400`, error 9router → `502`, tidak ditemukan → `404`, dengan `success: false` dan `message`.
 
+### Delegasi CLI
+
+Endpoint berikut hanya tersedia dari komputer lokal, dengan origin browser yang sama.
+
+| Method | Path | Body / query |
+|---|---|---|
+| `GET`, `PUT` | `/api/skill/delegation` | `enabled` wajib untuk `PUT`; bawaan `false` pada instalasi tanpa pilihan tersimpan. |
+| `GET` | `/api/skill/gate` | `cwd` wajib. Mengembalikan `NotAProject` tanpa nama atau root proyek jika delegasi mati. |
+
+### Tugas Saya
+
+`/api/my-tasks` hanya tersedia dari komputer lokal. Permintaan browser harus berasal dari origin AIT yang sama.
+
+| Method | Path relatif ke `/api/my-tasks` | Body / query |
+|---|---|---|
+| `GET` | `/`, `/count`, `/overview`, `/{id}`, `/catalog`, `/classify` | Daftar: `search`, `status`, `repositoryKey`, `projectId`, `projectSubpath`, `unclassifiedOnly`, `repositoryOnly`. Klasifikasi: `cwd`. |
+| `POST` | `/`, `/upload` | JSON `message`, `classification`, `cwd`; unggah multipart dengan `message` dan file `attachment-<slot>`. |
+| `PATCH` | `/{id}/status`, `/{id}/metadata` | `status`: `New`, `InProgress`, `Waiting`, `Done`; metadata: field yang diubah dibungkus `{ "value": ... }`. |
+| `GET` | `/export`, `/{id}/export`, `/{id}/attachments/{attachmentId}` | ZIP atau file asli; `preview=true` hanya untuk gambar raster yang didukung. |
+| `GET`, `PUT` | `/settings` | `automatic` bawaan `false`. |
+| `POST` | `/{id}/analyze`, `/{id}/work` | Analisis: `attachmentIds` opsional, kosong secara bawaan. Thread eksplisit: `projectId` wajib. |
+
 ### Pengaturan & 9router
 
 | Method | Path | Body / query |

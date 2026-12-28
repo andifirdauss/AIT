@@ -1,5 +1,6 @@
-using System.Net;
+using AIThread.API.Infrastructure;
 using AIThread.Common.DTOs;
+using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
@@ -12,15 +13,38 @@ namespace AIThread.API.Controllers;
 // Answers only on this machine, like the other hook targets.
 [ApiController]
 [Route("api/skill")]
-public class SkillGateController(ISkillGateService gate) : ControllerBase
+[CliDelegationLocal]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class SkillGateController(ISkillGateService gate, ICliDelegationSettings delegation) : ControllerBase
 {
+    public sealed record DelegationSettings(bool? Enabled);
+
+    [HttpGet("delegation")]
+    public ApiResponse<DelegationSettings> GetDelegation() => ApiResponse<DelegationSettings>.Ok(new(delegation.IsEnabled()));
+
+    [HttpPut("delegation")]
+    public ActionResult<ApiResponse<DelegationSettings>> SetDelegation(DelegationSettings request)
+    {
+        if (request.Enabled is not { } enabled)
+            throw new AppValidationException(Lang.T("Pilih apakah delegasi CLI diaktifkan.", "Specify whether CLI delegation is enabled."));
+
+        try { delegation.SetEnabled(enabled); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<DelegationSettings>.Fail(
+                Lang.T("Pengaturan delegasi CLI tidak bisa disimpan.", "CLI delegation settings could not be saved.")));
+        }
+        return ApiResponse<DelegationSettings>.Ok(new(enabled));
+    }
+
     [HttpGet("gate")]
     public async Task<ActionResult<ApiResponse<SkillGateDto>>> Gate([FromQuery] string? cwd, CancellationToken cancellationToken)
     {
-        if (HttpContext.Connection.RemoteIpAddress is { } address && !IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address))
-            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<SkillGateDto>.Fail(Lang.T("Hanya bisa dari komputer ini.", "Only available from this computer.")));
         if (string.IsNullOrWhiteSpace(cwd)) throw new AppValidationException(Lang.T("cwd wajib diisi.", "cwd is required."));
 
-        return ApiResponse<SkillGateDto>.Ok(await gate.GetAsync(cwd, cancellationToken));
+        // Legacy hooks already treat NotAProject as silent, for both prompts and edits.
+        return ApiResponse<SkillGateDto>.Ok(delegation.IsEnabled()
+            ? await gate.GetAsync(cwd, cancellationToken)
+            : new(SkillGateState.NotAProject, null, null));
     }
 }

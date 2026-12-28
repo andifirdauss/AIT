@@ -21,6 +21,12 @@ passthrough, sehingga CLI tetap bekerja seperti biasa di sana, tanpa memory.
 Nama model yang dikirim CLI diabaikan pada passthrough dan tampil apa adanya pada balasan orkestrasi; model yang
 sebenarnya dipakai ditentukan Pengaturan *Passthrough model* dan Node.
 
+## Tugas Saya di terminal
+
+`aithread task add "Cek export invoice yang gagal"` langsung menyimpan catatan tanpa model AI. Jika AIT tidak berjalan, catatan disimpan di penyimpanan lokal yang sama tanpa pengelompokan. Saat AIT berjalan, folder yang dikenali dapat mengisi repo dan proyek; AIT tidak menebak proyek yang ambigu.
+
+`aithread chat` interaktif menampilkan jumlah tugas belum selesai pada prompt. Untuk oh-my-pi dan OpenCode v2, pasang ulang adapter (`aithread skill install omp` atau `aithread skill install opencode`) dan buka ulang terminal. Pengingat ini tidak menampilkan judul, tidak muncul saat jumlah nol, dan tidak masuk ke output headless atau model. CLI tanpa adapter interaktif tidak menampilkan pengingat.
+
 ## Lewat menu CLI
 
 Cara yang disarankan. Menu **CLI** punya kartu untuk Claude Code, oh-my-pi, Codex CLI, Gemini CLI, opencode, dan
@@ -412,9 +418,10 @@ tool shell-nya punya batas waktu atau tidak bisa menjalankan perintah di backgro
 
 ## Plugin Claude Code (AIT sebagai skill)
 
-Cara tanpa setup untuk Claude Code: AI bawaan tetap menjadi lawan bicara, dan setiap perubahan kode didelegasikan ke
-AIT. Berbeda dengan switch di menu **CLI** yang mengarahkan semua prompt ke proxy, di sini tanya jawab tetap dijawab AI
-bawaan. Jangan memakai keduanya sekaligus; bila sesi sudah lewat proxy AIT, plugin diam.
+Claude Code tetap memakai model yang Anda pilih. Agar hook dapat meminta agen mendelegasikan perubahan kode ke AIT,
+aktifkan **Pengaturan → Proxy & orkestrasi → Delegasi otomatis dari CLI**. Bawaannya **mati**, juga setelah upgrade
+bila Anda belum mengaktifkannya. Pengaturan ini berlaku di komputer ini untuk semua hook CLI AIT, bukan untuk
+provider/proxy AIT yang Anda pilih sendiri atau perintah `aithread chat`. Bila sesi sudah lewat proxy AIT, hook diam.
 
 ```
 /plugin marketplace add andifirdauss/AIT
@@ -423,16 +430,15 @@ bawaan. Jangan memakai keduanya sekaligus; bila sesi sudah lewat proxy AIT, plug
 
 Isi plugin ada di `integrations/claude-plugin/aithread`: skill `aithread-orchestrator` dan satu hook.
 
-- **Prompt yang mengubah kode:** AI memuat skill, menulis brief untuk AIT, menunggu lewat `thread wait`, lalu
-  melaporkan hasilnya. Claude Code bisa meminta izin sekali untuk memakai skill ini.
-- **AIT belum terpasang atau belum siap:** AI meminta persetujuan satu kali, lalu menjalankan `npm i -g aithread`,
-  `doctor`, `setup auto`, dan `project add`. Bila ditolak, plugin diam sampai `aithread skill on`.
-- **Paksaan:** hook `PreToolUse` menolak `Edit`, `Write`, `MultiEdit`, dan `NotebookEdit` pada file di dalam project
-  yang siap, kecuali di `.claude/` dan `.aithread/`. Hook `UserPromptSubmit` memberi tahu model status AIT di folder itu.
-- **Izin:** kartu izin AIT selalu ditanyakan ke developer; plugin tidak memakai `-y`.
-- **Mematikan:** `aithread skill off [path]` untuk satu project, `aithread skill on [path]` untuk menyalakan lagi
-  (disimpan di `%LOCALAPPDATA%\AIThread\skill.json`). AIT yang mati atau bermasalah tidak pernah mengunci sesi: hook
-  mengizinkan edit bila AIT tidak menjawab.
+- **Saat aktif:** untuk permintaan perubahan kode, agen dapat mengirim brief dengan `aithread chat` tanpa konfirmasi
+  per permintaan. Hook juga dapat menolak edit langsung pada file proyek yang siap. Kartu izin yang muncul *setelah*
+  thread dimulai tetap harus dijawab developer; plugin tidak memakai `-y`.
+- **Saat mati atau AIT tidak bisa dihubungi:** hook versi baru tidak menyisipkan instruksi, menyarankan instalasi,
+  atau menghalangi edit. `aithread skill off [path]` mengecualikan proyek; `aithread skill on [path]` menghapus
+  pengecualian itu, bukan menyalakan pengaturan global.
+- **Setelah upgrade:** versi server baru membuat hook lama diam saat tersambung dan pengaturan mati. Perbarui plugin
+  Claude Code atau jalankan kembali `aithread skill install <cli>` (atau `all`) untuk memperbarui salinan skill dan hook
+  lama, termasuk agar hook lama tidak menyarankan AIT saat server offline. Buka ulang sesi CLI setelah itu.
 
 Batasan:
 

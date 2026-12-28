@@ -29,6 +29,10 @@
     {
         <link rel="stylesheet" href="~/css/knowledge-inbox.css" asp-append-version="true" />
     }
+    @if (controller == "MyTasks")
+    {
+        <link rel="stylesheet" href="~/css/my-tasks.css" asp-append-version="true" />
+    }
     <link rel="stylesheet" href="~/AIThread.UI.styles.css" asp-append-version="true" />
 </head>
 <body>
@@ -44,6 +48,7 @@
             @* Icons are one stroke SVG sprite so they share size and weight in every font (the old Unicode glyphs did not). *@
             <svg class="d-none" aria-hidden="true">
                 <symbol id="nav-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></symbol>
+                <symbol id="nav-tasks" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12 3 3 5-6" /></symbol>
                 <symbol id="nav-project" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></symbol>
                 <symbol id="nav-memory" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5" /><path d="M4 5.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6" /><path d="M4 11.5v6c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-6" /></symbol>
                 <symbol id="nav-setup" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="m8.5 12 2.5 2.5 4.5-5" /></symbol>
@@ -65,6 +70,7 @@
             <nav class="app-nav" aria-label="@Lang.T("Navigasi utama", "Main navigation")">
                 <div class="app-nav-section">@Lang.T("Ruang kerja", "Workspace")</div>
                 <a class="app-nav-link @Active("Home") @Active("Thread")" asp-controller="Home" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-dashboard" /></svg>@Lang.T("Dasbor", "Dashboard")</a>
+                <a class="app-nav-link @Active("MyTasks")" asp-controller="MyTasks" asp-action="Index"><svg class="app-nav-icon" aria-hidden="true"><use href="#nav-tasks" /></svg>@Lang.T("Tugas Saya", "My Tasks")</a>
                 <a class="app-nav-link @Active("Project")" asp-controller="Project" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-project" /></svg>@Lang.T("Proyek", "Project")</a>
                 <div class="app-nav-group" data-nav-group="memory">
                     <button type="button" class="app-nav-link @Active("Memory") @Active("KnowledgeInbox")" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-memory"><svg class="app-nav-icon"><use href="#nav-memory" /></svg>@Lang.T("Memori", "Memory")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>

@@ -70,6 +70,9 @@ public static class DependencyInjection
         // Stateless or self-synchronized services backed by IDbContextFactory: safe as singletons,
         // which the orchestrator and background workers need.
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IMyTaskService>(sp => new MyTaskService(timeProvider: sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IMyTaskCatalog, MyTaskCatalog>();
+        services.AddSingleton<IMyTaskAnalysis, MyTaskAnalysis>();
         services.AddSingleton<IModelHealth, ModelHealth>();
         services.AddSingleton<ISettingService, SettingService>();
         services.AddSingleton<IClaudeCliAdapter, ClaudeCliAdapter>();
@@ -114,6 +117,7 @@ public static class DependencyInjection
         services.AddSingleton<ISetupService, SetupService>();
         services.AddSingleton<ISetupProfileService, SetupProfileService>();
         services.AddSingleton<ISkillGateService, SkillGateService>();
+        services.AddSingleton<ICliDelegationSettings, CliDelegationSettings>();
         services.AddSingleton<IClaudeSettingsService, ClaudeSettingsService>();
         services.AddSingleton<ICliIntegration, ClaudeCodeIntegration>();
         services.AddSingleton<ICliIntegration>(sp => new OhMyPiProviderIntegration(sp.GetRequiredService<ISettingService>()));
@@ -221,6 +225,7 @@ public static class DependencyInjection
         services.AddHostedService<DiscoveryWorker>();
         services.AddHostedService<ScanWorker>();
         services.AddHostedService<LearningWorker>();
+        services.AddHostedService<MyTaskAnalysisWorker>();
         services.AddHostedService<ActivityLogWriter>();
         services.AddHostedService<NineRouterAutoStartWorker>();
         services.AddHostedService<RouterMonitorWorker>();

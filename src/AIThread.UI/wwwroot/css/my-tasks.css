@@ -1,0 +1,66 @@
+.my-tasks .my-task-actions,
+.my-task-dialog .my-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.my-task-filters,
+.my-task-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .75rem;
+}
+
+.my-task-filters > div,
+.my-task-fields > div { min-width: 0; }
+
+.my-task-saved:not([hidden]) {
+  display: grid;
+  justify-items: end;
+  gap: .75rem;
+  margin-bottom: 1rem;
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.my-task-bubble {
+  max-width: min(100%, 42rem);
+  padding: .75rem 1rem;
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg) var(--bs-border-radius-lg) .25rem var(--bs-border-radius-lg);
+}
+
+.my-task-message { white-space: pre-wrap; }
+.my-task-bubble, .my-task-message, .my-task-dialog, #myTaskRows { overflow-wrap: anywhere; }
+.my-task-files:not([hidden]) { margin-top: .75rem; }
+.my-task-files li + li { margin-top: .25rem; }
+.my-task-inline { padding: 0; border: 0; vertical-align: baseline; white-space: normal; text-align: start; }
+.my-task-basic-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.my-task-basic-row > div:first-child { flex: 1 1 12rem; min-width: 0; }
+.my-task-title { text-align: start; overflow-wrap: anywhere; }
+#myTaskMessage.is-drop-target { outline: 2px dashed var(--bs-primary); outline-offset: 2px; }
+
+.my-task-dialog {
+  width: min(48rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  padding: 0;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--bs-box-shadow-lg);
+}
+
+html:has(.my-task-dialog[open]) { overflow: hidden; }
+.my-task-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+body:has(#myTaskWork) #aitDialogMessage { white-space: pre-wrap; overflow-wrap: anywhere; }
+.my-task-dialog > .win-bar { position: sticky; top: 0; z-index: 1; padding: .625rem .875rem; background: var(--bs-tertiary-bg); }
+.my-task-dialog-body { padding: 1rem; }
+.my-task-dialog-body > div > section + section { margin-top: 1.25rem; border-top: 1px solid var(--bs-border-color); padding-top: 1rem; }
+.my-task-preview img { display: block; max-width: 100%; max-height: 65vh; margin-inline: auto; object-fit: contain; }
+.my-task-preview img[hidden] { display: none; }
+.my-task-preview img:not([src]) { display: none; }
+@media (max-width: 575px) { .my-task-dialog .my-task-actions > .btn { white-space: normal; } }

@@ -32,6 +32,47 @@
     el('maxFixRounds').value = s.maxFixRounds;
   }
 
+  const delegationSwitch = el('cliDelegation');
+  const delegationStatus = el('cliDelegationStatus');
+  const delegationRetry = el('cliDelegationRetry');
+  const delegationUrl = '/api/skill/delegation';
+  const showDelegation = enabled => {
+    delegationSwitch.checked = enabled;
+    delegationStatus.classList.remove('text-danger');
+    delegationStatus.textContent = enabled
+      ? t('Aktif di komputer ini. Pengecualian proyek tetap berlaku.', 'On for this computer. Project exclusions still apply.')
+      : t('Nonaktif. Hook tidak akan mengarahkan agen ke AIT atau memblokir edit langsung.', 'Off. Hooks will not direct agents to AIT or block direct edits.');
+  };
+  async function loadDelegation() {
+    delegationSwitch.disabled = true;
+    delegationRetry.hidden = true;
+    delegationStatus.classList.remove('text-danger');
+    delegationStatus.textContent = t('Memuat pengaturan delegasi…', 'Loading delegation setting…');
+    try {
+      showDelegation((await api.get(delegationUrl)).enabled);
+      delegationSwitch.disabled = false;
+    } catch {
+      delegationStatus.classList.add('text-danger');
+      delegationStatus.textContent = t('Pengaturan delegasi tidak bisa dimuat.', 'Delegation setting could not be loaded.');
+      delegationRetry.hidden = false;
+    }
+  }
+  delegationRetry.addEventListener('click', loadDelegation);
+  delegationSwitch.addEventListener('change', async () => {
+    const enabled = delegationSwitch.checked;
+    delegationSwitch.disabled = true;
+    delegationStatus.classList.remove('text-danger');
+    delegationStatus.textContent = t('Menyimpan pengaturan delegasi…', 'Saving delegation setting…');
+    try {
+      showDelegation((await api.put(delegationUrl, { enabled })).enabled);
+      delegationSwitch.disabled = false;
+      delegationSwitch.focus();
+    } catch (error) {
+      toast(error.message, 'error');
+      await loadDelegation();
+    }
+  });
+
   async function loadModels(selected) {
     const select = el('passthroughModel');
     let html = t('<option value="">Otomatis — model node Wrapper</option>', '<option value="">Automatic — the Wrapper node model</option>');
@@ -705,6 +746,7 @@
   });
 
   load();
+  loadDelegation();
   loadMemoryStorage();
   loadSecurity();
   loadTelegram(false);

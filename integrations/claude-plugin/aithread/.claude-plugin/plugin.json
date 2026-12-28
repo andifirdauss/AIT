@@ -1,6 +1,6 @@
 {
   "name": "aithread",
-  "description": "Delegates every code change to AIT (planner, parallel executors, build, tests, memory) and installs AIT when it is missing.",
+  "description": "Delegate code changes to AIT on request or with automatic CLI delegation explicitly enabled.",
   "author": { "name": "AIT" },
   "repository": "https://github.com/andifirdauss/AIT"
 }

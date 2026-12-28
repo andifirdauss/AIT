@@ -1,0 +1,98 @@
+@model bool
+<div id="myTasks" class="my-tasks" data-mode="@(Model ? "basic" : "advanced")">
+    <div class="page-header">
+        <div>
+            <h1>@Lang.T("Tugas Saya", "My Tasks")</h1>
+            <p class="page-subtitle" id="myTaskCount" role="status">@Lang.T("Memuat jumlah tugas terbuka…", "Loading open task count…")</p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/api/my-tasks/export" download>@Lang.T("Ekspor semua (ZIP)", "Export all (ZIP)")</a>
+    </div>
+    <section class="card mb-4" aria-labelledby="myTaskCaptureHeading">
+        <div class="card-body">
+            <h2 id="myTaskCaptureHeading" class="fs-5">@Lang.T("Catat tugas", "Capture a task")</h2>
+            <p class="text-secondary">@Lang.T("Setiap pesan menjadi satu tugas lokal. Anda tidak perlu memilih proyek atau menunggu AI.", "Each message becomes one local task. No need to pick a project or wait for AI.")</p>
+            <p class="text-secondary small" id="myTaskCaptureProject" role="status" hidden></p>
+            <div id="myTaskSaved" class="my-task-saved" role="log" aria-label="@Lang.T("Tugas yang baru disimpan", "Newly saved tasks")" hidden></div>
+            <form id="myTaskComposer">
+                <label for="myTaskMessage" class="visually-hidden">@Lang.T("Pesan tugas", "Task message")</label>
+                <textarea id="myTaskMessage" class="form-control" rows="4" maxlength="100000" aria-describedby="myTaskMessageHelp" placeholder="@Lang.T("Tulis atau tempel catatan…", "Write or paste a note…")"></textarea>
+                <div id="myTaskMessageHelp" class="form-text">@Lang.T("Enter untuk kirim, Shift+Enter untuk baris baru. Tempel atau seret file ke catatan.", "Enter to send, Shift+Enter for a new line. Paste or drop files into the note.")</div>
+                <ul id="myTaskDraftFiles" class="my-task-files list-unstyled mb-0" aria-label="@Lang.T("Lampiran draf", "Draft attachments")" hidden></ul>
+                <p id="myTaskSendError" class="text-danger mb-0 mt-2" role="alert" hidden></p>
+                <div class="my-task-actions mt-3">
+                    <button id="myTaskAttach" class="btn btn-outline-secondary" type="button">@Lang.T("Lampirkan", "Attach")</button>
+                    <input id="myTaskFilePicker" type="file" multiple hidden />
+                    <button id="myTaskSend" class="btn btn-primary" type="submit" disabled>@Lang.T("Kirim", "Send")</button>
+                </div>
+            </form>
+        </div>
+    </section>
+    @if (!Model)
+    {
+        <details class="mb-4" id="myTaskSettings">
+            <summary>@Lang.T("Pengaturan analisis AI", "AI analysis settings")</summary>
+            <label class="form-check mt-2">
+                <input type="checkbox" class="form-check-input" id="myTaskAutomatic" disabled />
+                <span>@Lang.T("Analisis catatan baru secara otomatis", "Automatically analyze new notes")</span>
+            </label>
+            <p class="form-text mb-0">@Lang.T("Analisis otomatis mengirim teks catatan ke model AI yang dikonfigurasi setelah penyamaran rahasia. Lampiran tidak dikirim. Saran tidak mengubah tugas sampai diterapkan.", "Automatic analysis sends redacted note text to the configured AI model. Attachments are not sent. Suggestions do not change tasks until applied.")</p>
+            <p id="myTaskSettingsFeedback" class="form-text" role="status"></p>
+        </details>
+    }
+    <section aria-labelledby="myTaskListHeading">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 id="myTaskListHeading" class="fs-5 mb-0" tabindex="-1">@Lang.T("Daftar tugas", "Task list")</h2>
+            <button id="myTaskRefresh" class="btn btn-sm btn-outline-secondary" type="button">@Lang.T("Perbarui", "Refresh")</button>
+        </div>
+        <div class="my-task-filters mb-3">
+            @if (!Model)
+            {
+                <div><label class="form-label" for="myTaskSearch">@Lang.T("Cari tugas", "Search tasks")</label><input type="search" id="myTaskSearch" class="form-control" autocomplete="off" /></div>
+            }
+            <div><label class="form-label" for="myTaskStatusFilter">@Lang.T("Status", "Status")</label><select id="myTaskStatusFilter" class="form-select"></select></div>
+            @if (!Model)
+            {
+                <div><label class="form-label" for="myTaskRepoFilter">@Lang.T("Repositori", "Repository")</label><select id="myTaskRepoFilter" class="form-select"></select></div>
+                <div><label class="form-label" for="myTaskProjectFilter">@Lang.T("Proyek", "Project")</label><select id="myTaskProjectFilter" class="form-select"></select></div>
+            }
+        </div>
+        <p id="myTaskListError" class="text-danger" role="alert" hidden></p>
+        <p id="myTaskCatalogError" class="text-secondary" role="status" hidden></p>
+        <p id="myTaskListState" class="text-secondary" role="status"></p>
+        @if (Model)
+        {
+            <ul class="list-group" id="myTaskRows"></ul>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th scope="col">@Lang.T("Tugas", "Task")</th><th scope="col">@Lang.T("Status", "Status")</th><th scope="col">@Lang.T("Repositori", "Repository")</th><th scope="col">@Lang.T("Proyek", "Project")</th><th scope="col">@Lang.T("Diperbarui", "Updated")</th></tr></thead>
+                    <tbody id="myTaskRows"></tbody>
+                </table>
+            </div>
+        }
+        <div id="myTaskPager" class="d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3"></div>
+    </section>
+    <dialog id="myTaskDetail" class="my-task-dialog" aria-labelledby="myTaskDetailHeading">
+        <div class="win-bar">
+            <win-controls disabled="min,max" close-label="@Lang.T("Tutup", "Close")" />
+            <h2 class="fs-5 mb-0" id="myTaskDetailHeading" autofocus tabindex="-1">@Lang.T("Detail tugas", "Task details")</h2>
+        </div>
+        <div class="my-task-dialog-body">
+            <p id="myTaskDetailError" class="text-danger mb-0" role="alert" hidden></p>
+            <div id="myTaskDetailBody"></div>
+        </div>
+    </dialog>
+    <dialog id="myTaskPreview" class="my-task-dialog my-task-preview" aria-labelledby="myTaskPreviewHeading">
+        <div class="win-bar">
+            <win-controls disabled="min,max" close-label="@Lang.T("Tutup", "Close")" />
+            <h2 class="fs-5 mb-0" id="myTaskPreviewHeading"></h2>
+        </div>
+        <div class="my-task-dialog-body">
+            <img id="myTaskPreviewImage" alt="" />
+            <p id="myTaskPreviewError" role="status" hidden>@Lang.T("Pratinjau tidak tersedia. Unduh untuk membuka file.", "Preview unavailable. Download the file to open it.")</p>
+            <div class="mt-3"><a id="myTaskPreviewDownload" class="btn btn-outline-secondary" download>@Lang.T("Unduh file", "Download file")</a></div>
+        </div>
+    </dialog>
+</div>

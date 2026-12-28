@@ -1,12 +1,12 @@
 ---
 name: aithread-orchestrator
-description: Use for every request that creates, changes, fixes or refactors code, tests or project files, including small ones, and whenever a hook mentions AIT or blocks an edit. Delegates the work to AIT (the aithread orchestrator) and installs AIT when it is missing. Not needed for questions or explanations that change nothing.
+description: Delegate code changes to AIT when the developer explicitly asks or this turn's AIT hook says the project uses automatic delegation. Do not use merely because AIT, its provider, or this skill is installed. Questions and explanations do not need AIT.
 allowed-tools: Bash(aithread version), Bash(aithread doctor *), Bash(aithread chat *), Bash(aithread thread wait *)
 ---
 
 # AIT orchestrator
 
-AIT is a local service that carries out code changes: it plans, runs parallel executors, builds, tests, and keeps project memory. In a folder AIT is ready for, you do not edit files yourself. You write AIT a good brief, wait for it, and report the result.
+AIT is a local service that carries out code changes: it plans, runs parallel executors, builds, tests, and keeps project memory. Automatic CLI delegation is off by default. Without current hook context or an explicit request from the developer, work normally without AIT. Never treat hook context from an earlier turn as authorization for a new prompt.
 
 AIT runs on Windows x64 only. On any other system, say so once and carry on without AIT.
 
@@ -83,4 +83,4 @@ When a thread fails, report `error` and the failing tasks as they are, and ask h
 
 ## When AIT is off
 
-Direct edits are for when the developer asks for them or AIT is not available here. `aithread skill off` turns the plugin off for the current project, and `aithread skill on` turns it back on. That is the developer's choice to make, so offer it rather than running it.
+Only the developer can turn on **Automatic CLI delegation** in **Setting → Proxy & orchestration**. `aithread skill off [path]` excludes a project; `aithread skill on [path]` removes the exclusion without enabling the global setting. Do not change either preference on the developer's behalf.

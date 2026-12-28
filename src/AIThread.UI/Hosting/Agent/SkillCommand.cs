@@ -32,13 +32,12 @@ public static class SkillCommand
         settings.Save();
 
         Console.WriteLine(action == "on"
-            ? Lang.T($"Plugin AIT aktif untuk {folder}.", $"The AIT plugin is on for {folder}.")
-            : Lang.T($"Plugin AIT dimatikan untuk {folder}.", $"The AIT plugin is off for {folder}."));
+            ? Lang.T($"Pengecualian delegasi CLI untuk {folder} dihapus. Pengaturan global tidak berubah.", $"CLI delegation exclusion removed for {folder}. The global setting is unchanged.")
+            : Lang.T($"{folder} dikecualikan dari delegasi otomatis CLI.", $"{folder} is excluded from automatic CLI delegation."));
         return ChatCommand.Ok;
     }
 
-    // "all" means the CLIs that have been used on this computer. It works without a server, so 'npx aithread skill install'
-    // is enough: the skill installs AIT itself on the first prompt that changes code.
+    // "all" means the CLIs that have been used on this computer. Installation works without a server and does not opt in.
     private static int Install(string action, string target)
     {
         var installer = new SkillInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), AppPaths.HomeDir);

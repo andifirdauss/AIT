@@ -12,6 +12,16 @@ Select a card to edit it or **Continue** to open the next unfinished step. **Ope
 
 Choose **Advance** for the full dashboard. In the sidebar, choose **Switch to Basic** to return. Direct links to `/Basic` and `/Advance` also remember your choice. Installations that already acknowledged the original privacy notice keep Advance until you switch.
 
+## My Tasks
+
+Open **My Tasks** from the Basic dashboard or the Advance menu. Type or paste into the chat box, then press **Send**. Each message creates one local task without an AI model or VPN. Use **Shift+Enter** for a new line. Paste an image or file at the cursor; if the clipboard does not supply a file, drag it in or choose **Attach**. Removing its marker detaches it. Preview PNG, JPEG, GIF, and WebP. Limits: 10 attachments, 25 MiB per file, and 50 MiB per task.
+
+Basic shows a short list and mark-done/reopen actions. Advance adds search, status, repository and project filters, and editing for classification, follow-up notes, and the source link. Apps registered separately within one repository remain distinct. A task can belong to a repository only or remain unclassified. **Export (ZIP)** backs up notes and their attachments. Tasks are not shared through team memory.
+
+**Automatic AI analysis** is off by default. If enabled, AIT saves the task first, then sends redacted note text to the configured model. It suggests a title, due date, or classification without scanning the checkout or editing the task directly. Attachments are sent only when explicitly selected in **Analyze note**. Analysis accepts PNG/JPEG/GIF/WebP up to 6 MiB or UTF-8 `.txt`, `.log`, `.md`, `.csv`, or `.json` up to 32 KiB. Image contents are not redacted. Tasks stay saved if AI fails or is unavailable.
+
+**Work with AIT** requires a project and confirmation. It starts a thread using the original note, without attachments. Thread completion does not close the task. For capture and reminders in a terminal, see [CLI integration](03-integrasi-cli.md#my-tasks-in-the-terminal).
+
 ## Advance navigation
 
 The sidebar menu is grouped into
@@ -579,6 +589,7 @@ a refresh and can be linked directly.
   (`web_fetch`), *AIT may commit & push when asked*, the passthrough model,
   the proxy API key (with a link to the [CLI](#cli) menu, where the CLI integrations (Claude Code, omp, Codex, Gemini CLI,
   opencode, Qwen Code) and the Context Keeper hook are set), the planner/executor/parallel/timeout limits.
+  **Automatic CLI delegation** is saved immediately, off by default, and independent of the proxy settings.
 - **Build & verification** (`#build`) — *Automatic build & verification*, the build timeout, and the number of fix
   rounds.
 - **Memory storage** (`#memory`) — the provider of short, long and business memory (built-in, Redis for short only, SQL

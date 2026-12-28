@@ -38,10 +38,11 @@ public static class Cli
           setup auto        Buat node dari CLI resmi yang terpasang di komputer ini (dilewati bila node sudah lengkap)
           doctor            Periksa prasyarat, server, setup, project folder ini, dan langkah berikutnya
           project add [p]   Daftarkan folder p sebagai project (bawaan: folder saat ini)
+          task add "teks"   Catat tugas di Tugas Saya tanpa memanggil model
           thread wait <id>  Tunggu thread (exit 0 selesai, 1 gagal/batal, 3 menunggu izin/jawaban, 4 masih berjalan)
           thread approve <id> once|always|deny|wait|independent|branch
                             Jawab permintaan izin thread
-          skill on|off [p]  Nyalakan/matikan paksaan plugin AIT untuk folder p (bawaan: project folder ini)
+          skill on|off [p]  Hapus/tambah pengecualian delegasi CLI untuk proyek (pengaturan global tetap)
           skill install|uninstall <cli>
                             Pasang/lepas skill + hook AIT di codex, gemini, opencode, qwen, omp, atau all
           version, --version, -v  Tampilkan versi
@@ -86,10 +87,11 @@ public static class Cli
           setup auto        Create the nodes from the official CLIs installed on this computer (skipped when the nodes are complete)
           doctor            Check the prerequisites, server, setup, this folder's project and the next step
           project add [p]   Register folder p as a project (default: the current folder)
+          task add "text"   Save a note to My Tasks without calling a model
           thread wait <id>  Wait for a thread (exit 0 completed, 1 failed/cancelled, 3 waiting for permission/an answer, 4 still running)
           thread approve <id> once|always|deny|wait|independent|branch
                             Answer a thread's permission request
-          skill on|off [p]  Turn the AIT plugin's enforcement on/off for folder p (default: this folder's project)
+          skill on|off [p]  Remove/add a project exclusion for CLI delegation (global setting unchanged)
           skill install|uninstall <cli>
                             Add/remove AIT's skill + hook in codex, gemini, opencode, qwen, omp, or all
           version, --version, -v  Show the version
@@ -115,7 +117,7 @@ public static class Cli
 
     private static string Help => Lang.T(HelpIndonesian, HelpEnglish);
 
-    private static readonly string[] Commands = ["serve", "tray", "stop", "status", "logs", "open", "autostart", "setup", "chat", "doctor", "project", "thread", "skill", "menu"];
+    private static readonly string[] Commands = ["serve", "tray", "stop", "status", "logs", "open", "autostart", "setup", "chat", "doctor", "project", "task", "thread", "skill", "menu"];
 
     public static string Version { get; } =
         (Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "1.0.0").Split('+')[0];
@@ -137,7 +139,7 @@ public static class Cli
             return args.Length == 1 ? new(null, ExitCode: 0, Message: Help) : Invalid();
         if (!Commands.Contains(command)) return IsHostInvocation(args) ? new("plain") : Invalid();
 
-        var options = Options.Parse(args.Length == 0 ? [] : args[1..]);
+        var options = Options.Parse(args.Length == 0 ? [] : args[1..], task: command == "task");
         if (options.Error is not null) return Invalid(options.Error);
         var rest = options.Rest;
         var action = rest.FirstOrDefault()?.ToLowerInvariant();
@@ -150,7 +152,7 @@ public static class Cli
             || command != "chat" && (options.Project is not null || options.Prompt is not null || options.Continue || options.Resume is not null || options.Detach))
             return Invalid();
 
-        if (rest.Any(arg => arg.StartsWith('-') && !(command == "logs" && action == "export" && arg == "--days")))
+        if (command != "task" && rest.Any(arg => arg.StartsWith('-') && !(command == "logs" && action == "export" && arg == "--days")))
             return Invalid();
         if (command == "chat" && rest.Count > 0)
             return Invalid(Lang.T("Prompt diberikan lewat -p \"...\".", "Provide a prompt with -p \"...\"."));
@@ -159,6 +161,7 @@ public static class Cli
             "logs" => action is null or "export",
             "setup" => action is null || action == "auto" && rest.Count == 1 || action is "import" or "export" && rest.Count == 2,
             "autostart" => rest.Count == 1,
+            "task" => action == "add" && rest.Count == 2 && !string.IsNullOrWhiteSpace(rest[1]),
             "project" or "thread" or "skill" => true, // These commands validate their exact arguments before doing work.
             _ => rest.Count == 0
         };
@@ -232,6 +235,7 @@ public static class Cli
             case "setup": return await SetupCommand.RunAsync(port, options.Rest, options.Yes);
             case "doctor": return await DoctorCommand.RunAsync(port, options.Start, options.Json);
             case "project": return await ProjectCommand.RunAsync(port, options.Rest, options.Json);
+            case "task": return await MyTaskCommand.AddAsync(port, options.Rest[1]);
             case "thread": return await ThreadCommand.RunAsync(port, options.Rest, options.Timeout, options.Json);
             case "skill": return await SkillCommand.RunAsync(port, options.Rest);
             case "chat": return await ChatCommand.RunAsync(port, new ChatOptions(options.Project, options.Prompt, options.Yes, options.Continue, options.Resume, options.Detach, options.Json));
@@ -507,7 +511,7 @@ public static class Cli
     public sealed record Options(int? Port, bool Open, bool Follow, IReadOnlyList<string> Rest, string? Error, bool Yes = false, string? Project = null,
         string? Prompt = null, bool Continue = false, string? Resume = null, bool Json = false, bool Detach = false, bool Start = false, int? Timeout = null)
     {
-        public static Options Parse(string[] args)
+        public static Options Parse(string[] args, bool task = false)
         {
             int? port = null, timeout = null;
             bool open = false, follow = false, yes = false, resumeLast = false, json = false, detach = false, start = false;
@@ -516,6 +520,12 @@ public static class Cli
 
             for (var i = 0; i < args.Length; i++)
             {
+                if (task && rest.Count == 1 && string.Equals(rest[0], "add", StringComparison.OrdinalIgnoreCase))
+                {
+                    rest.Add(args[i]);
+                    continue;
+                }
+
                 switch (args[i])
                 {
                     case "--port":

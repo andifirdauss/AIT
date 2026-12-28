@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AIThread.API.Controllers;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Service.Implementations;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.UI.Hosting;
@@ -118,6 +120,25 @@ public class SkillIntegrationTests
     }
 
     [Fact]
+    public void Delegation_requires_explicit_opt_in_and_preserves_legacy_project_exclusions()
+    {
+        using var workspace = new TempWorkspace();
+        const string legacy = """{"declined":false,"disabledRoots":["C:/work/other"]}""";
+        var skillFile = workspace.Write("skill.json", legacy);
+        ICliDelegationSettings settings = new CliDelegationSettings(workspace.Root);
+
+        Assert.False(settings.IsEnabled());
+        settings.SetEnabled(true);
+        Assert.True(new CliDelegationSettings(workspace.Root).IsEnabled());
+        Assert.Equal(legacy, File.ReadAllText(skillFile));
+
+        settings.SetEnabled(false);
+        Assert.False(new CliDelegationSettings(workspace.Root).IsEnabled());
+        workspace.Write("cli-delegation.json", "\"true\"");
+        Assert.False(settings.IsEnabled());
+    }
+
+    [Fact]
     public async Task Gate_follows_the_folder_and_the_pipeline()
     {
         await using var harness = await OrchestrationHarness.CreateAsync(configureServices: _ => { });
@@ -142,6 +163,18 @@ public class SkillIntegrationTests
         var ready = await gate.GetAsync(Path.Combine(project, "src", "not-created-yet"));
         Assert.Equal(SkillGateState.Ready, ready.State);
         Assert.Equal(project, ready.ProjectRoot, ignoreCase: true);
+
+        ICliDelegationSettings delegation = new CliDelegationSettings(workspace.Root);
+        var controller = new SkillGateController(gate, delegation);
+        var cwd = Path.Combine(project, "src");
+        var off = (await controller.Gate(cwd, default)).Value?.Data;
+        Assert.Equal(new SkillGateDto(SkillGateState.NotAProject, null, null), off);
+
+        controller.SetDelegation(new(true));
+        Assert.Equal(ready, (await controller.Gate(cwd, default)).Value?.Data);
+
+        controller.SetDelegation(new(false));
+        Assert.Equal(off, (await controller.Gate(cwd, default)).Value?.Data);
     }
 
     [Theory]

@@ -110,6 +110,12 @@
       <div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-secondary" data-discovery-open="${esc(project.id)}">${t('Integrasi proyek', 'Project integrations')}</button>
       <button class="btn btn-outline-secondary" id="basicSettings">${t('Ubah penyiapan', 'Edit setup')}</button></div></div>
       <div class="basic-status" role="status"></div>
+      <section class="basic-surface health-center" aria-labelledby="basicMyTasksTitle">
+        <div class="step-header"><div><h2 id="basicMyTasksTitle">${t('Tugas Saya', 'My Tasks')}</h2><p id="basicMyTasksCount" role="status">${t('Memuat jumlah tugas terbuka…', 'Loading open task count…')}</p></div>
+        <div class="d-flex gap-2 flex-wrap"><a class="btn btn-primary" href="/Basic/MyTasks?projectId=${encodeURIComponent(project.id)}#myTaskMessage">${t('Catat tugas', 'Capture a task')}</a>
+        <a class="btn btn-outline-secondary" href="/Basic/MyTasks">${t('Lihat semua tugas', 'View all tasks')}</a></div></div>
+        <ul id="basicMyTaskRows" class="list-unstyled mb-0 mt-2" hidden></ul>
+      </section>
       <section class="basic-surface health-center" data-repo-draft aria-labelledby="basicDraftTitle">
         <div class="step-header"><div><h2 id="basicDraftTitle">${t('Kotak masuk pengetahuan', 'Knowledge Inbox')}</h2><p role="status">${t('Memuat ringkasan semua proyek…', 'Loading all projects…')}</p></div>
         <a class="btn btn-outline-primary" href="/KnowledgeInbox">${t('Buka kotak masuk', 'Open inbox')}</a></div>
@@ -123,6 +129,31 @@
     const healthHost = host.querySelector('#healthHost');
     let disposed = false, sequence = 0, saving = false, healthSnapshot;
     const summary = host.querySelector('[data-repo-draft] p');
+    const taskCount = host.querySelector('#basicMyTasksCount');
+    const taskRows = host.querySelector('#basicMyTaskRows');
+    let loadingTasks = false;
+    async function refreshTasks() {
+      if (disposed || loadingTasks || document.hidden) return;
+      loadingTasks = true;
+      try {
+        const result = await api.get('/api/my-tasks/overview');
+        if (disposed) return;
+        const count = fmt.number(result.openCount);
+        taskCount.textContent = t(`Tugas terbuka di semua proyek: ${count}`, `Open tasks across all projects: ${count}`);
+        taskRows.replaceChildren(...result.recent.map(task => {
+          const row = document.createElement('li');
+          const link = document.createElement('a');
+          link.className = 'text-break';
+          link.href = `/Basic/MyTasks?taskId=${encodeURIComponent(task.id)}`;
+          link.textContent = task.title;
+          row.append(link);
+          return row;
+        }));
+        taskRows.hidden = result.recent.length === 0;
+      } catch {
+        if (!disposed) taskCount.textContent = t('Jumlah tugas belum tersedia.', 'Task count unavailable.');
+      } finally { loadingTasks = false; }
+    }
     let loadingInbox = false;
     async function refreshInbox() {
       if (disposed || loadingInbox || document.hidden) return;
@@ -224,13 +255,18 @@
     }
     document.dispatchEvent(new CustomEvent('aithread:discovery-dashboard', { detail: project.id }));
     refreshInbox();
+    refreshTasks();
     document.addEventListener('visibilitychange', refreshInbox);
-    const timer = setInterval(() => { refresh(); refreshInbox(); }, 30000);
+    document.addEventListener('visibilitychange', refreshTasks);
+    window.addEventListener('pageshow', refreshTasks);
+    const timer = setInterval(() => { refresh(); refreshInbox(); refreshTasks(); }, 30000);
     return () => {
       disposed = true;
       update = null;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshInbox);
+      document.removeEventListener('visibilitychange', refreshTasks);
+      window.removeEventListener('pageshow', refreshTasks);
     };
   }
   window.AIThread.basicDashboard = { open };

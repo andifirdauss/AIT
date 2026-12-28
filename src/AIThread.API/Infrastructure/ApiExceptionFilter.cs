@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Common.Localization;
 using AIThread.Service.Models;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public sealed class ApiExceptionFilter : IExceptionFilter
         {
             BusinessPageConflictException ex => (StatusCodes.Status409Conflict, ex.Message),
             AppValidationException ex => (StatusCodes.Status400BadRequest, ex.Message),
+            MyTaskValidationException ex => (StatusCodes.Status400BadRequest, Lang.T(ex.MessageId, ex.MessageEn)),
             NineRouterException ex => (StatusCodes.Status502BadGateway, ex.Message),
             OrchestrationException ex => (StatusCodes.Status409Conflict, ex.Message),
             Service.Databases.DatabaseToolException ex => (StatusCodes.Status400BadRequest, ex.Message),

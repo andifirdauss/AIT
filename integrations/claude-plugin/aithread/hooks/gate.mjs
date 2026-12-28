@@ -7,15 +7,15 @@
 // It always fails open: whatever goes wrong here, the developer's session keeps working. The text is read by the model,
 // and is written as plain facts, as the hook documentation advises.
 // "gate.mjs decline" records that the developer said no to installing AIT.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const HOME = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "AIThread");
 const SETTINGS_FILE = path.join(HOME, "skill.json");
+const DELEGATION_FILE = path.join(HOME, "cli-delegation.json");
 const SKILL = "aithread-orchestrator";
 const GATE_TIMEOUT_MS = 1500;
-const MANIFESTS = ["package.json", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml", "composer.json"];
 // Claude Code's own files and AIT's project settings are not the code AIT works on.
 const OWN_FOLDERS = new Set([".claude", ".codex", ".gemini", ".qwen", ".opencode", ".omp", ".agents", ".aithread"]);
 const PROMPT_EVENTS = new Set(["UserPromptSubmit", "BeforeAgent"]);
@@ -62,38 +62,12 @@ const isProxied = (port) =>
     }
   });
 
-const isInstalled = () => {
-  const folders = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
-  if (process.env.APPDATA) folders.push(path.join(process.env.APPDATA, "npm"));
-  return folders.some((folder) => ["aithread.cmd", "aithread.exe", "aithread"].some((name) => existsSync(path.join(folder, name))));
-};
-
-// A repository above the folder, or a manifest in it. Without AIT running this is all that can be known.
-const looksLikeProject = (start) => {
-  let current = path.resolve(start);
-  while (true) {
-    if (existsSync(path.join(current, ".git"))) return true;
-    const parent = path.dirname(current);
-    if (parent === current) break;
-    current = parent;
-  }
-
-  try {
-    return readdirSync(start).some((name) => MANIFESTS.includes(name) || /\.(sln|slnx|csproj)$/i.test(name));
-  } catch {
-    return false;
-  }
-};
-
-// reachable false: no server answered. data null: it answered but could not say; then the hook stays out of the way.
 const askGate = async (port, folder) => {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/skill/gate?cwd=${encodeURIComponent(folder)}`, { signal: AbortSignal.timeout(GATE_TIMEOUT_MS) });
-    if (!response.ok) return { reachable: true, data: null };
-    return { reachable: true, data: (await response.json())?.data ?? null };
-  } catch (error) {
-    // fetch reports a refused connection as a TypeError; a slow or garbled answer still came from a server.
-    return { reachable: error?.name !== "TypeError", data: null };
+    return response.ok ? (await response.json())?.data ?? null : null;
+  } catch {
+    return null;
   }
 };
 
@@ -109,15 +83,7 @@ const readInput = async () => {
 
 const say = (hookSpecificOutput) => process.stdout.write(JSON.stringify({ hookSpecificOutput }));
 
-const describe = (gate, cwd, config) => {
-  if (!gate.reachable) {
-    if (!looksLikeProject(cwd)) return null;
-    return isInstalled()
-      ? `AIT (the aithread orchestrator) is installed but its server is not running. The ${SKILL} skill starts it when a request changes code.`
-      : `AIT (the aithread orchestrator) is not installed on this computer. The ${SKILL} skill holds the install steps, which need one confirmation from the developer, when a request changes code.`;
-  }
-
-  const data = gate.data;
+const describe = (data, cwd, config) => {
   if (!data || data.state === "NotAProject" || isDisabled(config, cwd, data.projectRoot)) return null;
   const project = `"${data.projectName}" (${data.projectRoot})`;
   switch (data.state) {
@@ -153,7 +119,7 @@ const onEdit = async (input, port, config) => {
     if (file.split(path.sep).some((part) => OWN_FOLDERS.has(part.toLowerCase()))) continue;
 
     const folder = path.dirname(file);
-    const { data } = await askGate(port, folder);
+    const data = await askGate(port, folder);
     if (data?.state !== "Ready" || isDisabled(config, folder, data.projectRoot)) continue;
 
     const reason = `${file} belongs to AIT project "${data.projectName}", whose code changes are made by AIT. The ${SKILL} skill delegates this change. If AIT cannot do it, the developer decides; 'aithread skill off' lets edits through for this project.`;
@@ -175,7 +141,7 @@ const main = async () => {
   const input = await readInput();
   const port = aitPort();
   const config = settings();
-  if (!input || config.declined || isProxied(port)) return;
+  if (!input || readJson(DELEGATION_FILE) !== true || config.declined || isProxied(port)) return;
 
   if (PROMPT_EVENTS.has(input.hook_event_name)) await onPrompt(input, port, config);
   else if (EDIT_EVENTS.has(input.hook_event_name)) await onEdit(input, port, config);

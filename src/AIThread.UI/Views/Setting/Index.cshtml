@@ -66,6 +66,17 @@
     </div>
 
     <div class="tab-pane setting-pane" id="tab-proxy" role="tabpanel" aria-labelledby="proxy-tab" tabindex="0">
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="cliDelegation" aria-describedby="cliDelegationHint cliDelegationStatus" disabled />
+                    <label class="form-check-label" for="cliDelegation">@Lang.T("Delegasi otomatis dari CLI", "Automatic CLI delegation")</label>
+                </div>
+                <p id="cliDelegationHint" class="form-text mb-2">@Lang.T("Bawaan mati. Jika aktif, hook dapat meminta agen CLI mendelegasikan perubahan kode ke AIT dan memblokir edit langsung pada proyek yang siap, tanpa konfirmasi per permintaan. Pilihan ini langsung disimpan dan tidak mengubah model, proxy, atau penggunaan AIT secara manual.", "Off by default. When on, hooks can ask CLI agents to delegate code changes to AIT and block direct edits in ready projects without asking for each request. This switch saves immediately and does not change the model, proxy, or manual use of AIT.")</p>
+                <p id="cliDelegationStatus" class="small text-secondary mb-0" role="status">@Lang.T("Memuat pengaturan delegasi…", "Loading delegation setting…")</p>
+                <button id="cliDelegationRetry" type="button" class="btn btn-outline-secondary btn-sm mt-2" hidden>@Lang.T("Muat ulang", "Reload")</button>
+            </div>
+        </div>
         <div class="card">
             <div class="card-body">
                 <div class="form-check form-switch mb-2">

@@ -32,6 +32,7 @@
         <header class="basic-bar">
             <div class="basic-brand"><img src="~/img/aithread.svg" alt="" width="34" height="34" />AIT <span>Basic</span></div>
             <div class="basic-tools">
+                <a class="basic-tasks-link" asp-controller="MyTasks" asp-action="Basic">@Lang.T("Tugas Saya", "My Tasks")</a>
                 <button id="changeLanguage" hidden><svg class="b-icon" aria-hidden="true"><use href="#b-globe"/></svg>@Lang.T("Bahasa", "Language")</button>
                 <a asp-controller="Home" asp-action="Advance" aria-label="@Lang.T("Beralih ke Advance", "Switch to Advance")">Advance <svg class="b-icon" aria-hidden="true"><use href="#b-arrow"/></svg></a>
             </div>

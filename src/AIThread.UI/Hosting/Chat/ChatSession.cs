@@ -62,6 +62,7 @@ public sealed class ChatSession
             }
         }
 
+        using var myTasks = new MyTaskClient(_api.Port);
         while (true)
         {
             var input = _editor.Read();
@@ -87,6 +88,10 @@ public sealed class ChatSession
                     _renderer.Success(RepoScanReply.Success(status));
                     continue;
                 }
+
+                var count = await myTasks.CountOpenAsync(cancellationToken);
+                if (count > 0)
+                    _renderer.Info(Lang.T($"Tugas Saya: {count}", $"My Tasks: {count}"));
 
                 var threadId = await _api.StartThreadAsync(_project.Id, prompt, images, _sessionId, cancellationToken);
                 if (await _api.GetRepoNoticeAsync(_project.Id, TextLanguage.LangOfPrompt(prompt), cancellationToken) is { } notice)

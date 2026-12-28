@@ -50,6 +50,28 @@ Every response is wrapped:
 
 Validation error → `400`, 9router error → `502`, not found → `404`, with `success: false` and `message`.
 
+### CLI delegation
+
+These endpoints are local-only and require the same origin for browser requests.
+
+| Method | Path | Body / query |
+|---|---|---|
+| `GET`, `PUT` | `/api/skill/delegation` | `enabled` is required for `PUT`; defaults to `false` without a saved choice. |
+| `GET` | `/api/skill/gate` | `cwd` is required. Returns `NotAProject` without a project name or root when delegation is off. |
+
+### My Tasks
+
+`/api/my-tasks` is local-only. Browser requests must come from the same AIT origin.
+
+| Method | Path relative to `/api/my-tasks` | Body / query |
+|---|---|---|
+| `GET` | `/`, `/count`, `/overview`, `/{id}`, `/catalog`, `/classify` | List: `search`, `status`, `repositoryKey`, `projectId`, `projectSubpath`, `unclassifiedOnly`, `repositoryOnly`. Classification: `cwd`. |
+| `POST` | `/`, `/upload` | JSON `message`, `classification`, `cwd`; multipart upload with `message` and `attachment-<slot>` files. |
+| `PATCH` | `/{id}/status`, `/{id}/metadata` | `status`: `New`, `InProgress`, `Waiting`, `Done`; wrap each edited metadata field as `{ "value": ... }`. |
+| `GET` | `/export`, `/{id}/export`, `/{id}/attachments/{attachmentId}` | ZIP or original file; `preview=true` for supported raster images only. |
+| `GET`, `PUT` | `/settings` | `automatic` defaults to `false`. |
+| `POST` | `/{id}/analyze`, `/{id}/work` | Analysis: optional `attachmentIds`, empty by default. Explicit thread: `projectId` required. |
+
 ### Setting & 9router
 
 | Method | Path | Body / query |
