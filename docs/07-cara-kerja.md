@@ -393,12 +393,14 @@ Path dinormalisasi (`\` → `/`, relatif terhadap root). Penolakan tercatat di l
 - Tugas tanpa ketergantungan langsung berjalan; tugas lain mulai begitu semua `dependsOn`-nya **berhasil**. Jika
   salah satu gagal, tugas penunggu **dilewati**.
 - Dua batas berlaku bersamaan: *Maks paralel* (per thread) dan *Max paralel* tiap node (lintas semua thread).
-- Executor dipilih: slot kosong terbanyak → prioritas terkecil → bergiliran. Bila executor itu tetap gagal (429/408/5xx)
-  setelah retry 9router, tugas dilanjutkan oleh [node cadangannya](02-konfigurasi.md#node-cadangan) (bila dipilih).
+- Mode **Kapasitas** memilih Executor berdasarkan slot kosong, lalu prioritas dan giliran. Mode **Adaptif** juga menilai
+  riwayat dan batas backend. Jika model tetap tidak tersedia setelah retry yang berlaku, tugas dapat dilanjutkan oleh
+  [node cadangan](02-konfigurasi.md#node-cadangan) yang dikonfigurasi.
 - Sebelum menulis file untuk pertama kali, isi asli file dicatat agar thread bisa dibatalkan
   ([rollback](04-penggunaan.md#membatalkan-perubahan-file-rollback)).
   Setelah setiap penulisan, hash isi yang ditulis juga dicatat.
-- Waktu eksekusi = rantai tugas terpanjang. Dasbor membandingkannya dengan total waktu kerja executor (speedup).
+- Durasi eksekusi terukur berbeda dari estimasi jalur kritis. Antrean dan batas kapasitas juga dapat memengaruhi durasi.
+  Lihat [Orkestrasi adaptif dan performa](13-orkestrasi-adaptif.md) untuk interpretasi Benchmark, pengelompokan tugas, dan pemulihan.
 
 ### Hapus, pindah file, dan pindah member C#
 

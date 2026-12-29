@@ -539,6 +539,8 @@ The *Business memory* submenu item — see [Business memory](06-memory.md#busine
 
 ## Node
 
+For executor selection, slot settings, and **Benchmark** usage, see [Adaptive orchestration and performance](13-orkestrasi-adaptif.md).
+
 **Node groups** save worker combinations across all projects. For example, create a *Daily* group with one Executor and a *Review* group with two Executors and a Reviewer. A node can belong to multiple groups with a different priority in each.
 
 1. Choose **Manual mode** or a group to copy. Select **Create group from selection**, give it a name and optionally add notes. Notes are not sent to models.

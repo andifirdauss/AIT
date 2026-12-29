@@ -395,6 +395,8 @@ Aturannya:
 
 ### Alur kerja node
 
+Untuk contoh per thread, pilihan konfigurasi, dan cara membaca hasilnya, lihat [Orkestrasi adaptif dan performa](13-orkestrasi-adaptif.md).
+
 AIT memilih jalur **Cepat**, **Standar**, atau **Mendalam** dari file dan modul yang diketahui, lalu menilai ulang dari rencana. Jalur cepat memakai peta lebih ringkas; jalur mendalam meminta investigasi independen per area dan menjaga Wrapper bila dikonfigurasi. Ketiganya mempertahankan izin, build, review, unit test, dan Auto Testing yang berlaku. Tugas siap mendahulukan rantai dependensi terpanjang yang sudah diketahui sewaktu slot terbuka, termasuk saat batch baru datang lewat `commit_tasks`.
 
 Untuk pertanyaan pasti, `investigate` dapat langsung menjalankan `lookup` lokal tanpa satu giliran model tambahan. Hanya tool baca yang sudah didelegasikan, maksimal delapan lookup per sesi planning aktif, dengan hasil yang dibatasi. Investigasi yang lebih luas tetap memakai Tools Node. Tools Node tanpa `read_file` tidak bisa meminta kutipan file lewat `report_findings`.

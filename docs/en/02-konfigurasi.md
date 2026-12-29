@@ -399,6 +399,8 @@ The rules:
 
 ### Node workflow paths
 
+For a worked thread example, configuration suggestions, and help reading results, see [Adaptive orchestration and performance](13-orkestrasi-adaptif.md).
+
 AIT chooses **Fast**, **Standard**, or **Deep** from known files and modules, then refines the choice from the plan. Fast uses a smaller overview; Deep asks for independent investigations by area and keeps the Wrapper when configured. All paths preserve applicable approval, build, review, unit tests, and Auto Testing. When a slot opens, ready tasks on the longest known dependency chain go first, including when new batches arrive through `commit_tasks`.
 
 For exact questions, `investigate` can run a local `lookup` without an extra model turn. Only delegated read tools are eligible, with at most eight lookups per active planning session and bounded output. Broader investigations still use a Tools Node. A Tools Node without `read_file` cannot request file excerpts through `report_findings`.

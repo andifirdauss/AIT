@@ -15,6 +15,7 @@ output di CLI, log, pesan API, dan Telegram.
 
 > **Panduan lengkap pemakaian ada di [docs/](docs/README.md)** (English: [docs/en/](docs/en/README.md)) — instalasi, konfigurasi, integrasi CLI,
 > penggunaan sehari-hari, memory, cara kerja, troubleshooting, dan referensi API.
+> Untuk memilih mode Executor, membaca Benchmark, dan menyetel paralelisme, lihat [Orkestrasi adaptif dan performa](docs/13-orkestrasi-adaptif.md).
 
 ```
 CLI (Claude Code, Codex, Gemini CLI, …) ──(base URL)──► AIT /v1/messages · /v1/chat/completions

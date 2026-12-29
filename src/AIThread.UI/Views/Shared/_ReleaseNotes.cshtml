@@ -6,6 +6,22 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.1",
+            Lang.T("Panduan baru untuk memilih Executor, menyetel paralelisme, dan membaca hasil Benchmark.",
+                "A new guide to choosing executors, tuning concurrency, and reading Benchmark results."),
+            Lang.T("Penjelasan alur kerja dan pengaturan performa tersebar di beberapa bab.",
+                "Workflow and performance settings were explained across several chapters."),
+            Lang.T("Bab 13 mengumpulkan sepuluh optimasi dalam satu panduan, dengan contoh thread dan langkah pemecahan masalah.",
+                "Chapter 13 brings all ten optimizations into one guide with a worked thread example and troubleshooting steps."),
+            Lang.T("Buka Dokumentasi → Bab 13. Mulai dari Membaca Benchmark untuk mengambil baseline sebelum mengubah pengaturan.",
+                "Open Docs → Chapter 13. Start with Reading Benchmark to collect a baseline before changing settings."),
+            [
+                Lang.T("Panduan mencakup konfigurasi hemat biaya, cepat, dan berorientasi kualitas, termasuk backend CLI.",
+                    "The guide covers cost, speed, and quality configurations, including CLI backends."),
+                Lang.T("Rilis ini memperbarui dokumentasi tanpa mengubah perilaku orkestrasi.",
+                    "This release updates the documentation without changing orchestration behavior.")
+            ],
+            [new(Lang.T("Baca panduan orkestrasi", "Read the orchestration guide"), "/Docs/13-orkestrasi-adaptif")]),
         new("1.32.0",
             Lang.T("Lihat waktu tunggu tiap tugas dan coba jumlah slot lain di Node → Benchmark, tanpa memanggil model.",
                 "Inspect task wait times and try a different slot count in Node → Benchmark without calling a model."),

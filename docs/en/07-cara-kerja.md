@@ -402,13 +402,14 @@ Paths are normalized (`\` → `/`, relative to the root). Rejections are recorde
 - Tasks without dependencies run right away; other tasks start as soon as all their `dependsOn` tasks **succeeded**. When
   one of them fails, the waiting tasks are **skipped**.
 - Two limits apply at the same time: *Max parallel* (per thread) and each node's *Max parallel* (across all threads).
-- The executor is chosen: most free slots → lowest priority → in turn. When that executor still fails (429/408/5xx) after
-  9router's retries, the task continues on its [fallback node](02-konfigurasi.md#fallback-node) (when one is chosen).
+- **Capacity** mode selects an executor by free slots, then priority and rotation. **Adaptive** also considers history
+  and backend limits. If the model remains unavailable after applicable retries, a configured
+  [fallback node](02-konfigurasi.md#fallback-node) can take over.
 - Before a file is written for the first time, its original content is recorded so the thread can be undone
   ([rollback](04-penggunaan.md#undoing-file-changes-rollback)). After every write, the hash of the written content is
   recorded too.
-- Execution time = the longest chain of tasks. The Dashboard compares it with the total working time of the executors
-  (speedup).
+- Measured execution time differs from the critical-path estimate. Queues and capacity limits can also affect elapsed time.
+  See [Adaptive orchestration and performance](13-orkestrasi-adaptif.md) for Benchmark interpretation, task grouping, and recovery.
 
 ### Deleting, moving files, and moving C# members
 

@@ -56,6 +56,7 @@ AIT bisa tampil dalam **Bahasa Indonesia** atau **English**: pilih di kotak baha
 | 10 | [Pengembangan](10-pengembangan.md) | Struktur solusi, build, test, migrasi, titik ekstensi, dua bahasa |
 | 11 | [Prompt dari Telegram](11-telegram.md) | Bot Telegram pribadi untuk prompt jarak jauh: setup, perintah, progres live, keamanan, troubleshooting |
 | 12 | [Keamanan & privasi](12-keamanan.md) | Penyamaran secret sebelum ke model, pemulihan saat menulis file, file kredensial yang diblokir, aturan per project, data yang disimpan & dikirim, batasan |
+| 13 | [Orkestrasi adaptif dan performa](13-orkestrasi-adaptif.md) | Cara node berbagi konteks, memilih model, menyesuaikan slot, memulihkan kegagalan, dan membaca Benchmark |
 
 | — | [Alur planner ke eksekutor](alur-planner-eksekutor.md) ([PDF](alur-planner-eksekutor.pdf)) | Ringkasan satu halaman alur planner → eksekutor: persiapan, loop planner, `commit_tasks`/`PlanStream`, `submit_plan` & validator, serah terima ke `ExecutionEngine`, verifikasi |
 

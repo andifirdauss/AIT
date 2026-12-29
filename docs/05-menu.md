@@ -530,6 +530,8 @@ Sub menu *Business memory* — lihat [Business memory](06-memory.md#business-mem
 
 ## Node
 
+Untuk memilih mode Executor, mengatur slot, dan menggunakan **Benchmark**, lihat [Orkestrasi adaptif dan performa](13-orkestrasi-adaptif.md).
+
 **Grup node** menyimpan kombinasi pekerja untuk semua proyek. Contohnya, buat grup *Harian* dengan satu Executor dan grup *Review* dengan dua Executor dan Reviewer. Satu node boleh ada di beberapa grup dengan prioritas berbeda.
 
 1. Pilih **Mode manual** atau grup yang ingin disalin. Klik **Buat grup dari pilihan**, beri nama dan, jika perlu, catatan. Catatan tidak masuk ke prompt.
