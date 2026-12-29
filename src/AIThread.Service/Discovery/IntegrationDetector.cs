@@ -21,19 +21,19 @@ public static partial class IntegrationDetector
     {
         ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(root) || root.StartsWith(@"\\") || root.StartsWith("//"))
-            return new([], [], [], [], true);
+            return new([], [], [], [], true, UnresolvedHttp: []);
         var folder = new DirectoryInfo(root);
-        if (IsTestProject(folder.Name)) return new([], [], [], [], false);
+        if (IsTestProject(folder.Name)) return new([], [], [], [], UnresolvedHttp: []);
         var scan = new Scan(folder.FullName, ct);
         try
         {
             if (folder.Parent == null || !folder.Exists || SecretPaths.IsProtected(folder.FullName, null, null))
-                return new([], [], [], [], true);
+                return new([], [], [], [], true, UnresolvedHttp: []);
             for (var dir = folder; dir != null; dir = dir.Parent)
-                if (Linked(dir)) return new([], [], [], [], true);
+                if (Linked(dir)) return new([], [], [], [], true, UnresolvedHttp: []);
             var settings = new FileInfo(Path.Combine(folder.FullName, ProjectKeyResolver.OverrideFile));
             if (settings.Directory is { Exists: true } parent && (Linked(parent) || Nested(parent)
-                || settings.Exists && (Linked(settings) || settings.Length > MaxFile))) return new([], [], [], [], true);
+                || settings.Exists && (Linked(settings) || settings.Length > MaxFile))) return new([], [], [], [], true, UnresolvedHttp: []);
             scan.Walk(folder, SecretPolicy.Load(folder.FullName));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { scan.Partial = true; }
@@ -185,18 +185,26 @@ public static partial class IntegrationDetector
         public IntegrationProfile Result()
         {
             ct.ThrowIfCancellationRequested();
+            if (httpSources.Count != 0)
+            {
+                ScanCSharpHttp(httpSources.Where(s => s.File.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToArray());
+                foreach (var (file, text) in httpSources)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) ScanWebHttp(file, text);
+                }
+            }
             var self = names.Select(Key).ToHashSet(IgnoreCase);
             var links = new List<IntegrationHint>();
             foreach (var (key, signal) in hints.OrderBy(p => p.Key, IgnoreCase))
             {
-                if (self.Contains(key)) continue;
-                if (signal.Kind is "http" or "openapi" && signal.Contracts.Any(c => c.Contains(" /"))
-                    && signal.Contracts.Where(c => c.Contains(" /")).All(served.Contains)) continue;
+                if (self.Contains(key) && !signal.Sites.Any(s => s.Kind == "external")) continue;
                 links.Add(new(signal.Name, signal.Kind, Sensitive.IsMatch(signal.File) ? signal.Kind : signal.File,
                     signal.Contracts.Order(IgnoreCase).ToArray(), signal.Remote, signal.Sites.ToArray()));
             }
             return new(names.Order(IgnoreCase).ToArray(), contracts.Order(IgnoreCase).ToArray(),
-                modules.Order(IgnoreCase).ToArray(), links.ToArray(), Partial, providers.ToArray());
+                modules.Order(IgnoreCase).ToArray(), links.ToArray(), Partial, providers.ToArray(),
+                unresolvedHttp.OrderBy(s => s.Path, IgnoreCase).ThenBy(s => s.Line).ThenBy(s => s.Contract, IgnoreCase).ToArray());
         }
     }
 }

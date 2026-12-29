@@ -1,12 +1,74 @@
 (() => {
   'use strict';
-  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, debounce, stream, renderRouterPill, routerKeyState } = window.AIThread;
+  const { isEn, t, api, toast, escapeHtml, fmt, initThreadList, debounce, stream, renderRouterPill, routerKeyState, renderSetupStatus } = window.AIThread;
 
   const levelOrder = { Debug: 0, Info: 1, Success: 2, Warning: 3, Error: 4 };
   const maxLogLines = 300;
   let logPaused = false;
+  let setupStatus;
+  let summary = null;
+  let router = null;
+  let summaryRequest = 0;
+  let setupRequest = 0;
+  let lastNotices = '';
 
   const el = id => document.getElementById(id);
+  const readinessStatus = el('readinessStatus');
+  const readinessNotices = el('dashboardNotices');
+
+  function renderReadiness() {
+    const pending = setupStatus?.steps.filter(step => step.required && !step.done) ?? [];
+    const hasPending = pending.length > 0;
+    const routerIssue = router && (!router.isOnline || router.apiKeyValid === false || router.modelCount === 0);
+    let status = setupStatus === undefined ? t('Sedang memeriksa kesiapan…', 'Checking readiness…')
+      : t('Status kesiapan belum diketahui', 'Readiness unknown');
+    if (hasPending) {
+      const steps = pending.map(step => step.title).join(', ');
+      status = isEn ? `Setup incomplete. Remaining steps: ${steps}.` : `Penyiapan belum selesai. Langkah tersisa: ${steps}.`;
+    } else if (setupStatus?.isComplete && summary) {
+      status = !summary.pipeline.isReady ? t('Penyiapan selesai. Pipeline orkestrasi belum siap.', 'Setup complete. The orchestration pipeline is not ready.')
+        : summary.databaseConnected && router && !routerIssue ? t('Penyiapan selesai. Pipeline siap.', 'Setup complete. Pipeline ready.')
+          : t('Penyiapan selesai', 'Setup complete');
+    }
+    if (readinessStatus.textContent !== status) readinessStatus.textContent = status;
+    el('dashboardSetup').classList.toggle('d-none', !hasPending);
+    el('dashboardCapture').classList.toggle('btn-primary', !hasPending);
+    el('dashboardCapture').classList.toggle('btn-outline-secondary', hasPending);
+
+    const notices = [];
+    if (routerIssue) {
+      const problem = !router.isOnline ? t('9router tidak terhubung.', '9router is unreachable.')
+        : router.apiKeyValid === false ? `9router: ${routerKeyState(router)[0]}.`
+          : t('9router belum memiliki model.', '9router has no models.');
+      notices.push(`${problem} ${t('Permintaan model melalui 9router terdampak.', 'Model requests routed through 9router are affected.')}`);
+    }
+    if (summary && !summary.databaseConnected) {
+      notices.push(t('Basis data tidak terhubung. Riwayat thread tidak dapat dimuat.', 'The database is unreachable. Thread history cannot load.'));
+    }
+    if (summary?.memory.shortOffline) {
+      notices.push(t('Memori jangka pendek memakai salinan lokal sampai sinkronisasi berhasil.', 'Short memory is using a local copy until sync succeeds.'));
+    } else if (summary && !summary.redisConnected) {
+      notices.push(t('Memori jangka pendek tidak terhubung. Memori baru diarahkan ke memori jangka panjang.', 'Short memory is unreachable. New memories are routed to long memory.'));
+    }
+    if (summary?.memory.longOffline) {
+      notices.push(t('Memori jangka panjang memakai salinan lokal.', 'Long memory is using a local copy.'));
+    }
+    if (summary?.databaseConnected && !summary.pipeline.isReady && summary.pipeline.issues.length) {
+      notices.push(`${t('Kesiapan pipeline', 'Pipeline readiness')}: ${summary.pipeline.issues.join(' ')}`);
+    }
+    const lines = notices.map(message => `<li>${escapeHtml(message)}</li>`).join('');
+    if (lastNotices !== lines) {
+      lastNotices = lines;
+      readinessNotices.innerHTML = lines;
+    }
+    el('dashboardAttention').classList.toggle('d-none', notices.length === 0);
+    el('btnRecheckRouter').classList.toggle('d-none', !routerIssue);
+  }
+
+  document.addEventListener('aithread:setup-status', event => {
+    setupStatus = event.detail;
+    renderReadiness();
+  });
 
   function setState(prefix, ok, text, detail, warn = false) {
     el(`${prefix}Dot`).className = `status-dot ${ok ? (warn ? 'warn' : 'ok') : 'err'}`;
@@ -16,9 +78,11 @@
 
   function renderRouter(status) {
     if (!status) {
-      setState('router', false, t('Belum dicek', 'Not checked yet'), t('Atur URL 9router di menu Pengaturan.', 'Set the 9router URL in the Setting menu.'));
+      if (!router) setState('router', true, t('Belum dicek', 'Not checked yet'), '', true);
       return;
     }
+    if (router && status.checkedAt < router.checkedAt) return;
+    router = status;
     const [keyText, keyWarn] = routerKeyState(status);
     setState('router', status.isOnline, status.isOnline ? (keyWarn ? t('Online · cek API key', 'Online · check the API key') : 'Online') : 'Offline',
       status.isOnline
@@ -37,7 +101,7 @@
     try {
       const result = await api.post('/api/router/start');
       toast(result.message, result.isOnline ? 'success' : 'warning');
-      renderRouter(await api.get('/api/router/status?refresh=true'));
+      await recheckRouter();
     } catch (error) {
       toast(error.message, 'error');
     } finally {
@@ -46,7 +110,7 @@
     }
   }
 
-  function renderSummary(summary) {
+  function renderSummary() {
     renderRouter(summary.router);
     const { shortOffline, longOffline } = summary.memory;
     setState('redis', summary.redisConnected || shortOffline, shortOffline ? t('Salinan lokal', 'Local copy') : summary.redisConnected ? t('Terhubung', 'Connected') : t('Tidak terhubung', 'Not connected'),
@@ -70,10 +134,45 @@
   }
 
   async function loadSummary() {
+    const request = ++summaryRequest;
     try {
-      renderSummary(await api.get('/api/dashboard/summary'));
+      const result = await api.get('/api/dashboard/summary');
+      if (request !== summaryRequest) return;
+      summary = result;
+      renderSummary();
+    } catch (error) {
+      if (request !== summaryRequest) return;
+      summary = null;
+      toast(error.message, 'error');
+    }
+    renderReadiness();
+  }
+
+  async function refreshSetup() {
+    const request = ++setupRequest;
+    try {
+      const result = await api.get('/api/setup/status');
+      if (request === setupRequest) renderSetupStatus(result);
+    } catch {
+      if (request === setupRequest && setupStatus === undefined) {
+        setupStatus = null;
+        renderReadiness();
+      }
+    }
+  }
+
+  async function recheckRouter() {
+    const buttons = [el('btnRefreshRouter'), el('btnRecheckRouter')];
+    if (buttons[0].disabled) return;
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+      renderRouter(await api.get('/api/router/status?refresh=true'));
+      renderReadiness();
+      await refreshSetup();
     } catch (error) {
       toast(error.message, 'error');
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
     }
   }
 
@@ -103,18 +202,7 @@
       };
     }
     return { rows: await api.get(search ? `/api/threads?take=100&search=${encodeURIComponent(search)}` : '/api/threads?take=25') };
-  }, t('Belum ada thread. Hubungkan CLI melalui menu CLI, lalu jalankan perintah dari folder proyek.',
-    'No threads yet. Connect your CLI from the CLI menu, then run a command from the project folder.'));
-
-  async function loadProjects() {
-    try {
-      const projects = await api.get('/api/projects');
-      el('runProject').innerHTML = t('<option value="">Pilih project…</option>', '<option value="">Choose a project…</option>') +
-        projects.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
-    } catch {
-      // The run form stays usable once the database is back.
-    }
-  }
+  }, t('Belum ada thread', 'No threads yet'));
 
   function logLine(entry) {
     const threadLink = entry.threadId ? ` <a href="/Thread/Detail/${entry.threadId}" class="small">thread</a>` : '';
@@ -147,28 +235,10 @@
     while (panel.children.length > maxLogLines) panel.lastElementChild.remove();
   }
 
-  async function runThread() {
-    const projectId = el('runProject').value;
-    const prompt = el('runPrompt').value.trim();
-    if (!projectId || !prompt) {
-      toast(t('Pilih project dan isi prompt terlebih dahulu.', 'Choose a project and fill in a prompt first.'), 'warning');
-      return;
-    }
-    const button = el('btnRun');
-    button.disabled = true;
-    try {
-      const threadId = await api.post('/api/threads', { projectId, prompt });
-      window.location.href = `/Thread/Detail/${threadId}`;
-    } catch (error) {
-      toast(error.message, 'error');
-      button.disabled = false;
-    }
-  }
-
   const refreshThreads = debounce(loadThreads, 400);
   const refreshSummary = debounce(loadSummary, 800);
+  const refreshReadiness = debounce(() => { refreshSummary(); refreshSetup(); }, 400);
 
-  el('btnRun').addEventListener('click', runThread);
   el('logLevel').addEventListener('change', loadLogs);
   // Red window button: empty the view; new entries keep arriving.
   el('logWindow').addEventListener('win:close', () => {
@@ -179,27 +249,28 @@
     event.target.textContent = logPaused ? t('Lanjutkan', 'Resume') : t('Jeda', 'Pause');
   });
   el('btnStartRouter').addEventListener('click', startRouter);
-  el('btnRefreshRouter').addEventListener('click', async () => {
-    try {
-      renderRouter(await api.get('/api/router/status?refresh=true'));
-    } catch (error) {
-      toast(error.message, 'error');
-    }
-  });
+  el('btnRefreshRouter').addEventListener('click', recheckRouter);
+  el('btnRecheckRouter').addEventListener('click', recheckRouter);
 
   loadSummary();
+  refreshSetup();
   loadThreads();
-  loadProjects();
   loadLogs();
 
   stream('types=log,router,thread.created,thread.updated,memory,project,node', {
     'log': payload => appendLog(payload.data),
-    'router.status': payload => renderRouter(payload.data),
+    'router.status': payload => {
+      const previous = router;
+      renderRouter(payload.data);
+      renderReadiness();
+      if (previous && (previous.isOnline !== router.isOnline || previous.apiKeyValid !== router.apiKeyValid
+        || (previous.modelCount === 0) !== (router.modelCount === 0))) refreshReadiness();
+    },
     'thread.created': () => { refreshThreads(); refreshSummary(); },
     'thread.updated': () => { refreshThreads(); refreshSummary(); },
     'memory.changed': refreshSummary,
     'memory.extracted': window.AIThread.memoryToast,
-    'project.changed': () => { refreshSummary(); loadProjects(); },
-    'node.changed': refreshSummary
+    'project.changed': refreshReadiness,
+    'node.changed': refreshReadiness
   });
 })();

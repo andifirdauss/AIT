@@ -119,6 +119,26 @@ body {
   color: #fff;
 }
 
+.app-nav-link.app-nav-section-toggle {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.app-nav-section-items {
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-nav-section-group.open > .app-nav-section-items {
+  display: flex;
+}
+
+.app-nav-section-group.open > button > .app-nav-section-badge {
+  display: none;
+}
+
 .app-nav-icon,
 .app-icon {
   width: 1.1rem;
@@ -152,7 +172,7 @@ body {
   transition: transform 0.15s ease;
 }
 
-.app-nav-group.open .app-nav-chevron {
+.app-nav-group.open > button > .app-nav-chevron {
   transform: rotate(90deg);
 }
 
@@ -165,7 +185,7 @@ body {
   border-left: 1px solid rgba(174, 182, 196, 0.18);
 }
 
-.app-nav-group.open .app-nav-sub {
+.app-nav-group.open > .app-nav-sub {
   display: flex;
 }
 
@@ -354,6 +374,10 @@ body {
   flex-wrap: wrap;
 }
 
+.dashboard-log.win-minimized .win-actions {
+  display: none;
+}
+
 .dashboard-log .log-message {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -445,12 +469,14 @@ body {
 #threadPager .btn-group { max-width: 100%; }
 #threadPager button { min-width: 0; overflow-wrap: anywhere; }
 .thread-table { table-layout: fixed; }
-.thread-table :is(th, td) { overflow-wrap: anywhere; }
+.thread-table th { white-space: nowrap; }
+.thread-table td { overflow-wrap: anywhere; }
 .thread-table :is(.thread-count, .thread-duration, .thread-speedup, .thread-tokens) {
   width: 6rem;
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+.thread-table .thread-speedup { width: 8rem; }
 .thread-table .thread-time { width: 8rem; }
 .thread-table .thread-status { width: 8.5rem; }
 .thread-table .thread-status .badge {

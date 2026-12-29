@@ -120,5 +120,91 @@
     return { set(list, reset = false) { items = list; draw(reset); } };
   }
 
-  window.AIThread.ui = { ask, confirmAction, editText, dataTable, pager, bindRowLinks };
+  // Validate novalidate forms explicitly so a field can be made visible before it receives focus.
+  function formValidation(form, { reveal, extraMessage } = {}) {
+    const errors = new Map();
+
+    function messageFor(field) {
+      if (!field.willValidate) return '';
+      const validity = field.validity;
+      if (validity.badInput) return t('Masukkan angka yang valid.', 'Enter a valid number.');
+      if (validity.valueMissing || (field.required && field.type === 'text' && !field.value.trim())) {
+        return t('Bidang ini wajib diisi.', 'This field is required.');
+      }
+      if (validity.typeMismatch && field.type === 'url') return t('Masukkan URL lengkap.', 'Enter a complete URL.');
+      if (validity.rangeUnderflow || validity.rangeOverflow) {
+        if (field.min && field.max) return isEn
+          ? `Enter a value between ${field.min} and ${field.max}.`
+          : `Masukkan nilai antara ${field.min} dan ${field.max}.`;
+        if (validity.rangeUnderflow) return isEn ? `Enter at least ${field.min}.` : `Masukkan minimal ${field.min}.`;
+        return isEn ? `Enter at most ${field.max}.` : `Masukkan maksimal ${field.max}.`;
+      }
+      if (validity.stepMismatch) return field.step
+        ? (isEn ? `Use increments of ${field.step}.` : `Gunakan kelipatan ${field.step}.`)
+        : t('Masukkan bilangan bulat.', 'Enter a whole number.');
+      if (validity.tooLong) return isEn ? `Use at most ${field.maxLength} characters.` : `Gunakan maksimal ${field.maxLength} karakter.`;
+      if (!validity.valid) return t('Periksa nilai ini.', 'Check this value.');
+      return extraMessage?.(field) || '';
+    }
+
+    function update(field, message) {
+      let feedback = errors.get(field);
+      if (!feedback && !message) return;
+      if (message) {
+        if (!feedback) {
+          feedback = document.createElement('div');
+          feedback.className = 'invalid-feedback d-block';
+          feedback.id = `${field.id}-error`;
+          (field.closest('[data-validation-anchor]') || field).after(feedback);
+          errors.set(field, feedback);
+          field.classList.add('is-invalid');
+          field.setAttribute('aria-invalid', 'true');
+          const description = field.getAttribute('aria-describedby');
+          field.setAttribute('aria-describedby', description ? `${description} ${feedback.id}` : feedback.id);
+        }
+        feedback.textContent = message;
+      } else {
+        errors.delete(field);
+        feedback.remove();
+        field.classList.remove('is-invalid');
+        field.removeAttribute('aria-invalid');
+        const description = field.getAttribute('aria-describedby').split(' ').filter(id => id !== feedback.id).join(' ');
+        if (description) field.setAttribute('aria-describedby', description);
+        else field.removeAttribute('aria-describedby');
+      }
+      const group = field.closest('[data-validation-group]');
+      if (group) group.querySelector('[data-validation-status]').hidden = !group.querySelector('.is-invalid');
+    }
+
+    function refresh() {
+      for (const field of errors.keys()) update(field, messageFor(field));
+    }
+    form.addEventListener('input', event => {
+      if (errors.has(event.target)) update(event.target, messageFor(event.target));
+    });
+    form.addEventListener('change', refresh);
+
+    return {
+      refresh,
+      reset() {
+        for (const field of errors.keys()) update(field, '');
+      },
+      async validate() {
+        let first = null;
+        for (const field of form.elements) {
+          const message = messageFor(field);
+          update(field, message);
+          if (message) first ??= field;
+        }
+        if (!first) return true;
+        const details = first.closest('details');
+        if (details) details.open = true;
+        if (reveal) await reveal(first);
+        first.focus();
+        return false;
+      }
+    };
+  }
+
+  window.AIThread.ui = { ask, confirmAction, editText, dataTable, pager, bindRowLinks, formValidation };
 })();

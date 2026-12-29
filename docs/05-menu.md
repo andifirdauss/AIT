@@ -40,12 +40,10 @@ Arsip disimpan dengan proteksi data lokal di `%LOCALAPPDATA%\AIThread\thread-art
 
 ## Navigasi Advance
 
-Menu sidebar dikelompokkan
-menjadi *Ruang kerja* (Dasbor, Project, Memory — dipakai sehari-hari), *Konfigurasi* (Penyiapan, Node, Skill, CLI, Pengaturan) dan
-*Bantuan* (Dokumentasi, Log & diagnostik, Panduan memulai, Catatan rilis). Memori, Pengaturan, dan Log & diagnostik
-terbagi menjadi beberapa bagian yang dipilih lewat sub menu di sidebar (halamannya tidak punya tab): klik menu induk
-hanya membuka/menutup sub menu, klik sub menu membuka halaman itu dengan satu bagian saja. Sub menu halaman yang sedang
-dibuka selalu terbuka; buka/tutup menu lain diingat browser. Badge *Perlu review* dan *Insiden* tampil di sub menu.
+**Dasbor**, **Tugas Saya**, **Proyek**, dan **Memori** selalu berada di **Ruang kerja**. **Konfigurasi** dan **Bantuan**
+bisa dilipat tanpa mengubah urutan menu; grup halaman yang sedang dibuka tampil terbuka. Browser mengingat pilihan
+buka atau lipat. Penanda penyiapan tertunda dan insiden tetap terlihat saat grupnya tertutup. Klik **Memori**,
+**Pengaturan**, atau **Log & diagnostik** untuk membuka pilihan bagiannya di sidebar.
 Link `/Setting#telegram`, `/Memory#bisnis`, dsb. tetap membuka bagiannya. Pill di kiri bawah sidebar menunjukkan status 9router; tombol *Ganti tema* beralih
 antara mode gelap dan terang, dan kotak bahasa beralih antara Bahasa Indonesia dan English
 ([Bahasa tampilan](02-konfigurasi.md#bahasa-tampilan)).
@@ -65,9 +63,9 @@ bar (simbolnya muncul saat kursor di atasnya):
 Double-click title bar = layar penuh; Esc keluar dari layar penuh. Status lipat panel log diingat browser. Banner dan
 notifikasi hanya punya tombol merah.
 
-**Penyiapan belum selesai.** Selama masih ada langkah wajib [Penyiapan](#penyiapan) yang belum selesai, link *Penyiapan* di sidebar
-menampilkan angka (mis. `2/4`) dan di atas tiap halaman muncul banner *Penyiapan AIT belum selesai* berisi langkah yang
-tersisa. Tombol merah banner menyembunyikannya sampai ada langkah lain yang belum selesai.
+**Penyiapan belum selesai.** Dasbor menampilkan langkah yang tersisa dan **Lanjutkan setup** di ringkasan kesiapan.
+Di halaman lain selain [Penyiapan](#penyiapan), banner bisa ditutup sampai ada langkah lain yang tertunda.
+Tautan **Penyiapan** di sidebar menunjukkan progres, misalnya `2/4`.
 
 **Panduan memulai.** Popup bergambar berisi 9 langkah: mengenal AIT, memasang AIT, menyiapkan 9router, koneksi 9router,
 model per peran, Project, CLI, mulai bekerja, dan selesai. Geser, klik titik, atau pakai tombol panah ← → untuk berpindah
@@ -78,7 +76,12 @@ grup *Bantuan* sidebar (melanjutkan dari langkah terakhir yang dilihat) atau *Pa
 
 ## Dasbor
 
-**Kartu status**
+**Kesiapan AIT** tampil di atas pencarian dan **Thread terbaru**. Pilih **Catat tugas** untuk membuka Tugas Saya
+langsung di kotak catatan, tanpa memilih proyek atau menjalankan thread. Analisis otomatis tetap mengikuti pengaturan
+Tugas Saya. Jika setup tertunda, **Lanjutkan setup** menjadi tindakan utama; **Catat tugas** tetap tersedia.
+Gangguan yang diketahui dan **Cek ulang 9router** muncul di ringkasan, tanpa membuka rincian teknis.
+
+Di bawah **Thread terbaru**, buka **Status layanan** untuk melihat kartu berikut.
 
 | Kartu | Isi |
 |---|---|
@@ -87,7 +90,7 @@ grup *Bantuan* sidebar (melanjutkan dari langkah terakhir yang dilihat) atau *Pa
 | Database | Terhubung atau tidak, jumlah long memory dan thread. |
 | Pipeline node | Siap / belum lengkap, beserta catatannya. |
 
-**Statistik**: thread hari ini (dan total), thread yang sedang berjalan, success rate 100 thread terakhir,
+**Statistik & token**: thread hari ini (dan total), thread yang sedang berjalan, success rate 100 thread terakhir,
 rata-rata speedup paralel, token hari ini (planner + executor + wrapper), jumlah project dan memory.
 
 **Thread terbaru**: 25 thread terakhir. ID singkat, proyek, cuplikan prompt, dan status tetap terlihat pada layar sempit.
@@ -98,7 +101,8 @@ metrik seperti speedup dan total token tetap tersedia di **Waktu & token** pada 
 Pada layar sempit, buka **Menu** di sebelah logo AIT untuk membuka navigasi, tema, dan pilihan bahasa. Tekan Esc
 untuk menutup menu dan mengembalikan fokus ke tombol **Menu**.
 
-**Log langsung**: log terbaru di atas. Filter level (*Info+* default, *Semua (debug)*, *Warning+*, *Error*) dan
+**Log langsung** mulai terlipat; buka dengan tombol kuning. Dasbor mengingat pilihan itu di browser. Log terbaru di atas.
+Filter level (*Info+* default, *Semua (debug)*, *Warning+*, *Error*) dan
 tombol *Jeda*. Log debug berisi panggilan tool planner dan request passthrough.
 
 ## AIT Knowledge Hub
@@ -217,6 +221,10 @@ Daftar codebase yang dikenal AIT. Satu project = satu folder root, yaitu folder 
   penyimpanan bersama tetap ada kecuali Anda mencentang opsi penghapusan untuk seluruh tim lalu memilih **Hapus untuk semua**. **Batal** pada dialog mana pun membatalkan seluruh penghapusan. Bila clone lain dari repository yang sama masih terdaftar, memory-nya pindah ke
   clone itu.
 
+**Detail proyek** terbuka di **Ringkasan** (sesi CLI dan thread). Pilih **Kode & memori** untuk struktur kode, modul,
+dan memori proyek, **Pengujian** untuk unit test, akun uji, dan skenario, **Git & deployment** untuk Git dan deployment,
+atau **Database & izin** untuk koneksi, lingkungan, dan hak akses.
+
 **Detail project**: kartu **Izin AIT** (izin *selalu* yang diberikan di mesin ini: jenis, target, pemberi, terakhir
 dipakai, badge *pola* / *semua perintah*, tombol *Cabut*, dan form *Tambah izin perintah* untuk perintah persis atau pola seperti `npm install *`;
 lihat [Izin developer](04-penggunaan.md#izin-developer)), stack, kartu **Project key** (key efektif, sumbernya, dan isian *Key manual*), kartu **Git** (hanya
@@ -231,14 +239,12 @@ di dalam project, sesi CLI (id sesi, jumlah thread, terakhir aktif), thread
 project ini, dan tautan ke memory-nya. Tabel sesi, thread, modul, peta kode, dan riwayat gabung modul tampil
 10 baris per halaman (*‹ Sebelumnya* / *Berikutnya ›*; navigasi hanya muncul bila isinya lebih dari 10). Halaman yang
 sedang dibuka tetap saat data diperbarui otomatis; mengganti pencarian atau filter peta kode kembali ke halaman 1.
-Di bawah thread:
+Di **Kode & memori**:
 
 - **Peta kode**: modul, layer, area, dan sumber (aturan/AI/manual) tiap file, dengan pencarian dan filter modul.
   *Ubah* / *Atur file* (path atau nama class) menyimpan koreksi manual; *Scan* memetakan file yang belum terpetakan.
 - **Riwayat gabung modul**: merge otomatis dan manual beserta jumlah memory/file/halaman yang dipindah; *Batalkan*
   mengembalikannya.
-
-Di bawah kedua kolom, selebar halaman:
 
 - **Modul**: daftar modul project (deskripsi, alias, jumlah memory dan file; klik jumlah file untuk memfilter peta kode). *Atur* mengganti nama (termasuk huruf
   besar/kecil), mengubah deskripsi/alias, atau menggabungkan modul ke modul lain; *Cek modul ganda* mencari modul yang terpisah tidak sengaja. Lihat
@@ -257,7 +263,8 @@ hasilnya untuk proyek ini saja, bukan untuk wiki bisnis, file ekspor Hub atau pe
 
 ### Unit test
 
-Kartu **Unit test** (di bawah Modul) menampilkan [katalog unit test](07-cara-kerja.md#unit-test) project ini. Katalog
+Di **Pengujian**, kartu **Unit test** menampilkan [katalog unit test](07-cara-kerja.md#unit-test) dan hasil yang sudah
+tersimpan. Pilih **Gagal terakhir** tanpa menekan **Jalankan semua**. Katalog
 dan pengaturannya dipakai bersama semua developer project (lewat project key) dan disimpan bersama long memory.
 
 - Baris info: mode, aturan test baru, runner yang dikenali beserta masalahnya (mis. *jalankan npm install dulu*),
@@ -282,7 +289,7 @@ dan pengaturannya dipakai bersama semua developer project (lewat project key) da
 
 ### Database
 
-Kartu **Database** (di bawah Unit test) berisi database project yang boleh dibaca planner dan Tester, dan boleh diubah
+Kartu **Database** di **Database & izin** berisi database project yang boleh dibaca planner dan Tester, dan boleh diubah
 planner. Koneksi disimpan **di mesin ini saja** (tabel `ProjectDatabases`), dan password dienkripsi Data Protection.
 Model hanya melihat nama koneksi, jenis database, environment, dan keterangan; connection string tidak pernah dikirim.
 
@@ -387,7 +394,7 @@ Opsi di `appsettings.json` (section `AIThread:Databases`):
 
 ### Akun uji
 
-Kartu **Akun uji** (di bawah Unit test) berisi akun yang dipakai node Tester untuk [berganti user](07-cara-kerja.md#akun-uji-berganti-user)
+Kartu **Akun uji** di **Pengujian** berisi akun yang dipakai node Tester untuk [berganti user](07-cara-kerja.md#akun-uji-berganti-user)
 saat testing, misalnya pengaju, atasan, approver per level, dan admin. Akun dibagi ke semua developer project lewat
 project key; tanpa project key kartu menjelaskan bahwa akun belum bisa disimpan. Semua developer project boleh mengubahnya.
 
@@ -413,7 +420,9 @@ hasil terakhir, dan tautan ke thread asalnya.
 
 ### Integrasi proyek
 
-Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk di folder kerja lokal, termasuk perubahan yang belum di-commit. Buka **Integrasi proyek** di Dasbor Basic atau menu Proyek untuk meninjau ulang. Proyek lama diperiksa saat dibuka di sini. AIT mencocokkan konfigurasi layanan, pemanggilan HTTP, referensi proyek dan paket, OpenAPI, gRPC, topik pesan, Compose, submodule dan konfigurasi CI. Ini saran berbasis pola, bukan bukti koneksi langsung atau status server. Tidak perlu model AI untuk pencarian ini.
+Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk di folder kerja lokal, termasuk perubahan yang belum di-commit. Buka **Integrasi proyek** di Dasbor Basic atau menu Proyek untuk meninjau ulang. AIT juga memeriksa referensi proyek dan paket, gRPC, topik pesan, Compose, submodule dan konfigurasi CI; OpenAPI menyumbang bukti kontrak. Tidak perlu model AI untuk pencarian ini.
+
+Untuk HTTP, AIT mencari kode yang mengirim request dan tujuan di luar aplikasi yang bisa ditelusuri dari kode serta konfigurasi lokal. Registrasi klien, redirect, dan key URL tanpa panggilan tidak menjadi kandidat. Jika host atau pola endpoint baru diketahui dari database, lookup registry, atau pengaturan runtime, lihat lokasi panggilan di **Panggilan HTTP yang tujuannya belum bisa ditelusuri**. Temuan ini tidak masuk daftar kandidat. Pemindaian tidak mengirim request dan tidak memeriksa koneksi atau status server.
 
 - Tinjau sumber, kontrak dan kandidat. **Cari sekali** hanya memeriksa penanda repo di folder induk. **Izinkan dan cari** mengingat folder kerja untuk pencarian berikutnya pada mesin ini. Cabut izin lewat daftar lokasi. Pencarian dibatasi 3 tingkat, 512 folder dan 12.000 entri per lokasi. AIT tidak otomatis menghubungkan hasil, sekalipun hanya ada satu kandidat.
 - Pilih proyek terdaftar atau akar repo lokal dan konfirmasi sebelum AIT mendaftarkan serta memeriksa target. URL Git boleh disimpan tanpa mengunduh. Klon hanya untuk HTTPS publik dengan konfirmasi dan folder tujuan baru. Untuk repo privat gunakan Git perusahaan dan VPN bila perlu. **Tanpa akses**, **Layanan eksternal**, **Abaikan** dan **Ingatkan nanti** (8 jam) tidak mengunduh kode. Saat offline, gunakan checkout lokal atau tinjau kontrak tanpa menyimpulkan implementasinya.
@@ -603,7 +612,8 @@ refresh dan bisa ditautkan langsung.
 - **Proxy & orkestrasi** (`#proxy`) — saklar orkestrasi, progres, *Eksekusi selama planning* & *Planner boleh bertanya*, *Planner boleh menjalankan
   perintah* (`run_command`, juga `start_process`) beserta batas waktunya, *Planner boleh membaca halaman web & API*
   (`web_fetch`), *AIT boleh commit & push bila diminta*, model passthrough, proxy API key (beserta tautan ke
-  menu [CLI](#cli), tempat integrasi CLI (Claude Code, omp, Codex, Gemini CLI, opencode, Qwen Code) dan hook Context Keeper diatur), batas planner/executor/paralel/timeout.
+  menu [CLI](#cli), tempat integrasi CLI dan hook Context Keeper diatur). Buka **Batas eksekusi** untuk langkah planner,
+  retry executor, maks paralel, dan timeout permintaan. Membuka bagian ini tidak mengubah izin atau menyimpan pengaturan.
   Kartu **Delegasi otomatis dari CLI** disimpan langsung, mati secara bawaan, dan terpisah dari pengaturan proxy.
 - **Build & verifikasi** (`#build`) — *Build & verifikasi otomatis*, timeout build, dan jumlah putaran perbaikan.
 - **Penyimpanan memory** (`#memory`) — provider short, long, dan business memory (bawaan, Redis untuk short saja,

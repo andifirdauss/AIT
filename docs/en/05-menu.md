@@ -40,13 +40,11 @@ Backups use local data protection under `%LOCALAPPDATA%\AIThread\thread-artifact
 
 ## Advance navigation
 
-The sidebar menu is grouped into
-*Workspace* (Dashboard, Project, Memory — used every day), *Configuration* (Setup, Node, Skill, CLI, Setting) and *Help* (Docs,
-Log & diagnostics, Getting started, Release notes). Memory, Setting, and Log & diagnostics are split into
-sections picked from a submenu in the sidebar (the pages have no tabs): clicking the parent menu only folds/unfolds
-the submenu, clicking a submenu item opens that page with that one section. The submenu of the open page is always
-unfolded; the fold state of the other menus is remembered by the browser. The *Needs review* and *Incidents* badges
-show in the submenu. Links such as `/Setting#telegram` or `/Memory#bisnis` still open their section. The pill at the bottom left of the sidebar shows the 9router status; the *Switch theme* button toggles
+**Dashboard**, **My Tasks**, **Project**, and **Memory** stay under **Workspace**. Collapse **Configuration** or
+**Help** without changing the menu order. The group containing the current page opens on load; the browser remembers
+which others you opened. Setup and incident markers remain visible on collapsed groups. Select **Memory**, **Setting**,
+or **Log & diagnostics** to show its sections in the sidebar. Links such as `/Setting#telegram` or `/Memory#bisnis`
+still open their section. The pill at the bottom left of the sidebar shows the 9router status; the *Switch theme* button toggles
 between dark and light mode, and the language box switches between Bahasa Indonesia and English
 ([Display language](02-konfigurasi.md#display-language)).
 
@@ -65,9 +63,9 @@ title bar (their symbols show when the cursor is over them):
 Double-click the title bar = full screen; Esc leaves full screen. The fold state of log panels is remembered by the
 browser. Banners and notifications only have the red button.
 
-**Setup not finished.** As long as a required [Setup](#setup) step is not finished, the *Setup* link in the sidebar shows
-a number (e.g. `2/4`) and an *AIT setup is not finished* banner with the remaining steps shows at the top of every page.
-The banner's red button hides it until another step is unfinished.
+**Setup not finished.** The Dashboard readiness summary shows what is left and offers **Continue setup**. On other pages
+except [Setup](#setup), you can dismiss the setup banner until another step needs attention. The sidebar's **Setup** link
+shows progress, such as `2/4`.
 
 **Getting started.** An illustrated popup with 9 steps: meeting AIT, installing AIT, preparing 9router, the 9router
 connection, a model per role, Project, CLI, starting work, and done. Swipe, click a dot or use the ← → arrow keys to move
@@ -78,7 +76,12 @@ menu in the sidebar's *Help* group (continues from the last step seen) or *Illus
 
 ## Dashboard
 
-**Status cards**
+**AIT readiness** comes before search and **Latest threads**. Select **Capture a task** to go straight to the note box in
+My Tasks without choosing a project or running a thread. Automatic analysis still follows your My Tasks setting. If setup
+is incomplete, **Continue setup** is the primary action; **Capture a task** remains available. Known service problems and
+**Check 9router again** appear in the summary without opening the technical panels.
+
+Below **Latest threads**, open **Service status** to see these cards.
 
 | Card | Content |
 |---|---|
@@ -87,7 +90,7 @@ menu in the sidebar's *Help* group (continues from the last step seen) or *Illus
 | Database | Connected or not, the number of long memories and threads. |
 | Node pipeline | Ready / not complete, with its notes. |
 
-**Statistics**: threads today (and in total), running threads, the success rate of the last 100 threads, the average
+**Statistics & tokens**: threads today (and in total), running threads, the success rate of the last 100 threads, the average
 parallel speedup, tokens today (planner + executor + wrapper), the number of projects and memories.
 
 **Latest threads**: the last 25 threads. The short ID, project, prompt preview, and status stay visible on narrow screens.
@@ -99,7 +102,8 @@ the same table.
 On narrow screens, select **Menu** next to the AIT logo for navigation, theme, and language. Press Esc to close the
 menu and return focus to the **Menu** button.
 
-**Live log**: newest entries at the top. A level filter (*Info+* default, *All (debug)*, *Warning+*, *Error*) and a
+**Live log** starts collapsed. Use the yellow button to open it; the browser remembers this choice. Newest entries appear
+at the top. A level filter (*Info+* default, *All (debug)*, *Warning+*, *Error*) and a
 *Pause* button. The debug log holds planner tool calls and passthrough requests.
 
 ## AIT Knowledge Hub
@@ -221,6 +225,10 @@ The list of codebases AIT knows. One project = one root folder, i.e. a folder ho
   Shared memory stays unless you select the team-wide deletion option and then **Delete for everyone**. **Cancel** in either dialog stops the entire deletion. When another clone of the same repository is still registered, its
   memory moves to that clone.
 
+**Project detail** opens on **Overview** (CLI sessions and threads). Select **Code & memory** for code structure, modules,
+and project memory, **Testing** for unit tests, test accounts, and scenarios, **Git & deployment** for Git and deployments,
+or **Database & permissions** for connections, environments, and access.
+
 **Project detail**: the **AIT permissions** card (the *always* permissions given on this machine: kind, target, given
 by, last used, a *pattern* / *all commands* badge, a *Revoke* button, and the *Add a command permission* form for an exact command or a
 pattern like `npm install *`; see [Developer permission](04-penggunaan.md#developer-permission)), the stack, the
@@ -235,15 +243,13 @@ pass, how many summarized/skipped/failed, the newest commits, *Summarize now*; s
 project, CLI sessions (session id, number of threads, last active), this project's
 threads, and a link to its memory. The session, thread, module, code map and module merge history tables show 10 rows
 per page (*‹ Previous* / *Next ›*; the navigation only shows when there are more than 10). The open page stays when the
-data refreshes automatically; changing the search or the code map filter goes back to page 1. Below the threads:
+data refreshes automatically; changing the search or the code map filter goes back to page 1. Under **Code & memory**:
 
 - **Code map**: the module, layer, area and source (rule/AI/manual) of each file, with a search and a module filter.
   *Change* / *Set file* (a path or a class name) stores a manual correction; *Scan* maps the files that are not mapped
   yet.
 - **Module merge history**: automatic and manual merges with the number of memories/files/pages moved; *Undo* reverts
   them.
-
-Below both columns, across the page:
 
 - **Modules**: the project's module list (description, aliases, number of memories and files; click the file count to
   filter the code map). *Manage* renames (including upper/lower case), changes the description/aliases, or merges the
@@ -263,7 +269,8 @@ use of the index.
 
 ### Unit tests
 
-The **Unit tests** card (below Modules) shows this project's [unit test catalog](07-cara-kerja.md#unit-tests). The
+Under **Testing**, the **Unit tests** card shows this project's [unit test catalog](07-cara-kerja.md#unit-tests) and its
+saved results. Select **Failed last run** without selecting **Run all**. The
 catalog and its settings are shared by every developer of the project (through the project key) and stored together
 with long memory.
 
@@ -290,7 +297,7 @@ with long memory.
 
 ### Database
 
-The **Database** card (below Unit tests) holds the project databases the planner and the Tester may read, and the planner
+The **Database** card under **Database & permissions** holds the project databases the planner and the Tester may read, and the planner
 may change. Connections are kept **on this machine only** (table `ProjectDatabases`), and the password is encrypted with
 Data Protection. The model only sees the connection name, engine, environment and description; the connection string
 is never sent.
@@ -396,7 +403,7 @@ Options in `appsettings.json` (section `AIThread:Databases`):
 
 ### Test accounts
 
-The **Test accounts** card (below Unit tests) holds the accounts the Tester node uses to
+The **Test accounts** card under **Testing** holds the accounts the Tester node uses to
 [switch users](07-cara-kerja.md#test-accounts-switching-users) while testing, for example the requester, the manager,
 the approver per level and the admin. Accounts are shared with every developer of the project through the project key;
 without a project key the card explains that accounts cannot be saved yet. Every developer of the project may change
@@ -424,7 +431,9 @@ number of steps, roles with their accounts (missing ones are marked), the last r
 
 ### Project integrations
 
-When you register a project or start a deep scan, AIT looks for signals in its local working directory, including uncommitted changes. Open **Project integrations** on the Basic dashboard or in Projects to review them. Existing projects are inspected when opened here. Signals include service configuration, HTTP calls, project and package references, OpenAPI, gRPC, message topics, Compose, submodules and CI configuration. Pattern matches are suggestions, not proof of live connectivity or remote freshness. Discovery does not require an AI model.
+When you register a project or start a deep scan, AIT looks for signals in its local working directory, including uncommitted changes. Open **Project integrations** on the Basic dashboard or in Projects to review them. AIT also checks project and package references, gRPC, message topics, Compose, submodules and CI configuration; OpenAPI supplies contract evidence. No AI model is required for this search.
+
+For HTTP, AIT looks for code that sends a request and a destination outside the application that can be traced through source files and local configuration. Client registration, redirects and URL settings alone are not candidates. If the host or endpoint pattern depends on a database, registry lookup or runtime settings, see the call site under **HTTP calls with untraced destinations**. These findings are not candidates. The scan does not send requests or verify connectivity or server status.
 
 - Review sources, contracts and candidates. **Search once** checks repository markers under the parent folder. **Allow and search** remembers a workspace for future searches on this machine. Revoke permission from the locations list. Searches cover up to three levels, 512 folders and 12,000 entries per location. Even a single candidate is never automatically linked.
 - Choose a registered project or a local repository root and confirm before AIT registers and inspects the target. Save a Git address without downloading, or confirm a public HTTPS clone into a new directory. For private repositories, use your company Git client and VPN if needed. **No access**, **External service**, **Ignore** and **Remind me later** (eight hours) do not download code. Offline, use local checkouts or inspect contracts without assuming implementation details.
@@ -619,8 +628,9 @@ a refresh and can be linked directly.
 - **Proxy & orchestration** (`#proxy`) — the orchestration switch, progress, *Execute while planning* & *Planner may ask*, *The planner may run
   commands* (`run_command`, also `start_process`) with its timeout, *The planner may read web pages & APIs*
   (`web_fetch`), *AIT may commit & push when asked*, the passthrough model,
-  the proxy API key (with a link to the [CLI](#cli) menu, where the CLI integrations (Claude Code, omp, Codex, Gemini CLI,
-  opencode, Qwen Code) and the Context Keeper hook are set), the planner/executor/parallel/timeout limits.
+  and the proxy API key (with a link to the [CLI](#cli) menu for integrations and the Context Keeper hook).
+  Open **Execution limits** for planner steps, executor retries, max parallel tasks, and the request timeout.
+  Opening it does not change permissions or save settings.
   **Automatic CLI delegation** is saved immediately, off by default, and independent of the proxy settings.
 - **Build & verification** (`#build`) — *Automatic build & verification*, the build timeout, and the number of fix
   rounds.

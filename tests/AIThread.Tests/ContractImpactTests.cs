@@ -48,7 +48,7 @@ public sealed class ContractImpactTests
         (await db.Projects.SingleAsync()).ProjectKey = "orders";
         db.Projects.Add(consumer);
         await db.SaveChangesAsync();
-        client.Write("checkout.js", "// fetch('/api/orders/0')\nfetch('/api/orders/42?search=private-value');\napi.post('/api/orders/42');");
+        client.Write("checkout.js", "// fetch('/api/orders/0')\nfetch('http://orders/api/orders/42?search=private-value');\napi.post('/api/orders/42');");
         await Git(h.Project, "init", "-q");
         h.Project.Write("Orders.cs", """
             [Route("api/orders")]
@@ -241,7 +241,7 @@ public sealed class ContractImpactTests
         var downstream = new Project { RootPath = other.Root, ProjectKey = "warehouse", Name = "Warehouse" };
         db.Projects.Add(downstream);
         await db.SaveChangesAsync();
-        other.Write("sync.js", "fetch('/api/store/status');");
+        other.Write("sync.js", "fetch('http://store/api/store/status');");
         var edge = Assert.Single((await discovery.ReportAsync(downstream.Id, default)).Links);
         await discovery.ChangeAsync(downstream.Id, new("link", downstream.Id, edge.Hint.Name, consumer.Id, Confirm: true), h.Service<IProjectService>(), default);
         var scope = await discovery.ImpactScopeAsync(h.ProjectId, default);

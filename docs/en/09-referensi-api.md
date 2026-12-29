@@ -285,7 +285,7 @@ Kind`, or the old label when unlabeled), `module`, `layers[]`, `kind`, `area`, `
 
 ### Project integrations
 
-All writes below require `X-AIT-Discovery: 1`. Reports include `preferences`, `analyzing`, `analysisError` and `links[].advice` when available.
+All writes below require `X-AIT-Discovery: 1`. Reports include `preferences`, `analyzing`, `analysisError` and `links[].advice` when available. `unresolvedHttp` lists request locations whose HTTP destination could not be traced; these findings do not appear in `links`.
 
 - `POST /api/discovery/{id}/settings`: `{ enabled, onChange, useTeam, confirm }`. Enabling requires `confirm: true` and queues analysis.
 - `POST /api/discovery/{id}/analyze`: `{}` or `{ sourceId, name, note }` (up to 1,000 characters). Read the report again until `analyzing` is false.

@@ -45,8 +45,8 @@ public sealed class DiscoveryAnalysisTests
         }
         const string route = "app.MapGet(\"/api/payment/process\", () => 42);";
         provider.Write("Api.cs", route);
-        h.Project.Write("cart.js", "// cart\nfetch('/api/payment/process?key=secret-value');");
-        h.Project.Write("pending.js", "fetch('/api/stock/list');");
+        h.Project.Write("cart.js", "// cart\nfetch('http://payment/api/payment/process?key=secret-value');");
+        h.Project.Write("pending.js", "fetch('http://stock/api/stock/list');");
         var observer = new Observer();
         var bus = h.Service<IEventBus>();
         var projects = h.Service<IProjectService>();
@@ -91,7 +91,7 @@ public sealed class DiscoveryAnalysisTests
             await discovery.ChangeAsync(source, reject, projects, ct);
             var reloaded = await Open().ReportAsync(source, ct);
             Assert.True(Assert.Single(reloaded.Links, l => l.Hint.Name == "stock").Rejected);
-            h.Project.Write("cart.js", "// moved\n// cart\nfetch('/api/payment/process');");
+            h.Project.Write("cart.js", "// moved\n// cart\nfetch('http://payment/api/payment/process');");
             await discovery.ChangeAsync(source, new("scan", source, ""), projects, ct);
             var changed = await Finish();
             Assert.Equal(3, observer.Calls.Count);

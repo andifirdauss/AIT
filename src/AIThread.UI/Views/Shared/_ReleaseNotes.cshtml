@@ -6,6 +6,25 @@
 @{
     var releases = new Release[]
     {
+        new("1.31.0",
+            Lang.T("Catat tugas langsung dari dasbor Advance dan tinjau integrasi HTTP berdasarkan bukti pemanggilan.",
+                "Capture tasks from the Advance dashboard and review HTTP integrations backed by request evidence."),
+            Lang.T("Dasbor menampilkan detail layanan sebelum thread terbaru. Nama klien atau pengaturan URL saja bisa dianggap sebagai integrasi HTTP.",
+                "The dashboard showed service details before recent threads. A client name or URL setting alone could count as an HTTP integration."),
+            Lang.T("Dasbor mendahulukan kesiapan dan pekerjaan terbaru. Scan HTTP hanya mengusulkan integrasi jika kode mengirim permintaan dan tujuannya bisa ditelusuri.",
+                "The dashboard puts readiness and recent work first. The HTTP scan only suggests an integration when code sends a request and its destination can be traced."),
+            Lang.T("Buka Advance untuk mencatat tugas, atau buka Integrasi proyek dan pilih Pindai ulang untuk meninjau bukti permintaan.",
+                "Open Advance to capture a task, or open Project integrations and select Rescan to review request evidence."),
+            [
+                Lang.T("Panggilan HTTP yang tujuannya baru diketahui saat aplikasi berjalan dicatat terpisah, bukan dijadikan kandidat.",
+                    "HTTP calls whose destination is only known at runtime are listed separately, not suggested as candidates."),
+                Lang.T("Di Detail proyek, buka Pengujian → Gagal terakhir untuk melihat hasil tersimpan tanpa menjalankan tes ulang.",
+                    "In Project details, open Testing → Last failed to see saved results without rerunning tests."),
+                Lang.T("Batas orkestrasi dan parameter model tetap tersedia di panel lipat. Judul kolom Percepatan tampil satu baris.",
+                    "Orchestration limits and model parameters remain available in expandable panels. The Speedup column heading stays on one line.")
+            ],
+            [new(Lang.T("Panduan integrasi proyek", "Project integrations guide"), Lang.T("/Docs/05-menu#integrasi-proyek", "/Docs/05-menu#project-integrations")),
+             new(Lang.T("Panduan dasbor Advance", "Advance dashboard guide"), Lang.T("/Docs/05-menu#basic-dan-advance", "/Docs/05-menu#basic-and-advance"))]),
         new("1.30.1",
             Lang.T("Lihat menu yang sedang bekerja lewat indikator aktivitas di sidebar Advance.",
                 "See which menus have work in progress with activity indicators in the Advance sidebar."),

@@ -2,6 +2,8 @@
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var appVersion = AIThread.UI.Hosting.Cli.Version;
     string Active(string name) =>string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var configurationActive = controller is "Setup" or "Node" or "Skill" or "Cli" or "Setting";
+    var helpActive = controller is "Docs" or "Log";
 }
 <!DOCTYPE html>
 <html lang="@Lang.Current" data-bs-theme="dark">
@@ -87,7 +89,11 @@
                     </div>
                 </div>
 
-                <div class="app-nav-section">@Lang.T("Konfigurasi", "Configuration")</div>
+                <div class="app-nav-group app-nav-section-group @(configurationActive ? "open" : "")" data-nav-group="configuration">
+                <button type="button" class="app-nav-link app-nav-section-toggle" data-nav-toggle aria-expanded="@(configurationActive ? "true" : "false")" aria-controls="nav-configuration">
+                    @Lang.T("Konfigurasi", "Configuration")<span class="badge text-bg-warning app-nav-section-badge d-none" id="setupGroupBadge">@Lang.T("Setup tertunda", "Setup pending")</span><svg class="app-nav-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+                <div class="app-nav-section-items" id="nav-configuration">
                 <a class="app-nav-link @Active("Setup")" data-activity-area="setup" asp-controller="Setup" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-setup" /></svg>@Lang.T("Penyiapan", "Setup")<span class="app-nav-badge d-none" id="setupBadge"></span></a>
                 <a class="app-nav-link @Active("Node")" data-activity-area="node" asp-controller="Node" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-node" /></svg>Node</a>
                 <a class="app-nav-link @Active("Skill")" data-activity-area="skill" asp-controller="Skill" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-skill" /></svg>Skill</a>
@@ -105,10 +111,17 @@
                     </div>
                 </div>
 
-                <div class="app-nav-section">@Lang.T("Bantuan", "Help")</div>
+                </div>
+                </div>
+
+                <div class="app-nav-group app-nav-section-group @(helpActive ? "open" : "")" data-nav-group="help">
+                <button type="button" class="app-nav-link app-nav-section-toggle" data-nav-toggle aria-expanded="@(helpActive ? "true" : "false")" aria-controls="nav-help">
+                    @Lang.T("Bantuan", "Help")<span class="badge text-bg-danger app-nav-section-badge d-none" id="incidentGroupBadge">@Lang.T("Insiden", "Incidents")</span><svg class="app-nav-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+                <div class="app-nav-section-items" id="nav-help">
                 <a class="app-nav-link @Active("Docs")" asp-controller="Docs" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-docs" /></svg>@Lang.T("Dokumentasi", "Docs")</a>
                 <div class="app-nav-group" data-nav-group="log">
-                    <button type="button" class="app-nav-link @Active("Log")" data-activity-area="log" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-log"><svg class="app-nav-icon"><use href="#nav-log" /></svg>@Lang.T("Log & diagnostik", "Log & diagnostics")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
+                    <button type="button" class="app-nav-link @Active("Log")" data-activity-area="log" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-log"><svg class="app-nav-icon"><use href="#nav-log" /></svg>@Lang.T("Log & diagnostik", "Log & diagnostics")<span class="badge text-bg-danger d-none" id="logIncidentMarker">@Lang.T("Insiden", "Incidents")</span><svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
                     <div class="app-nav-sub" id="nav-sub-log">
                         <a class="app-nav-sublink" href="/Log#incidents" data-sub-tab="incidents">@Lang.T("Insiden", "Incidents")<span class="badge text-bg-danger d-none" id="incidentBadge"></span></a>
                         <a class="app-nav-sublink" data-activity-area="log" href="/Log#activity" data-sub-tab="activity">@Lang.T("Log aktivitas", "Activity log")</a>
@@ -118,6 +131,8 @@
                 <button type="button" class="app-nav-link" id="onboardingOpen"><svg class="app-nav-icon"><use href="#nav-guide" /></svg>@Lang.T("Panduan memulai", "Getting started")</button>
                 <button type="button" class="app-nav-link" data-bs-toggle="modal" data-bs-target="#releaseNotesModal"><svg class="app-nav-icon" aria-hidden="true"><use href="#nav-log" /></svg>@Lang.T("Catatan rilis", "Release notes")</button>
                 <button type="button" class="app-nav-link" id="securityNoticeOpen"><svg class="app-nav-icon"><use href="#nav-shield" /></svg>@Lang.T("Keamanan & privasi", "Security & privacy")</button>
+                </div>
+                </div>
             </nav>
             <div class="app-sidebar-footer">
                 <a class="btn btn-sm btn-outline-secondary btn-sidebar w-100 mb-2" asp-controller="Home" asp-action="Basic">@Lang.T("Beralih ke Basic", "Switch to Basic")</a>
@@ -134,7 +149,7 @@
         </aside>
         <main class="app-main" role="main">
             <partial name="_ReleaseNotes" />
-            @if (!string.Equals(controller, "Setup", StringComparison.OrdinalIgnoreCase))
+            @if (!string.Equals(controller, "Setup", StringComparison.OrdinalIgnoreCase) && ViewData["DashboardReadiness"] is not true)
             {
                 @* Shown by site.js (initSetupStatus) while a required setup step is still open. *@
                 <div id="setupNotice" class="alert alert-warning win-dismissible fade show mb-4 d-none" role="alert">

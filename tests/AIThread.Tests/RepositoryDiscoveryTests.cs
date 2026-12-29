@@ -23,7 +23,7 @@ public sealed class RepositoryDiscoveryTests
 
     private static async Task Seed(OrchestrationHarness h)
     {
-        h.Project.Write("checkout.js", "fetch('/api/payment/process');");
+        h.Project.Write("checkout.js", "fetch('http://payment/api/payment/process');");
         await using var db = await h.CreateDbAsync();
         (await db.Projects.SingleAsync()).ProjectKey = "shop";
         await db.SaveChangesAsync();
@@ -38,7 +38,7 @@ public sealed class RepositoryDiscoveryTests
         await Seed(h);
         var root = h.ProjectId;
         siblings.Write("Payment.API/package.json", "{}");
-        siblings.Write("Payment.API/next.js", "fetch('/api/shop/purchase');");
+        siblings.Write("Payment.API/next.js", "fetch('http://shop/api/shop/purchase');");
         siblings.Write("PaymentService/package.json", "{}");
         var service = Open(h, state);
         var projects = h.Service<IProjectService>();
@@ -77,16 +77,16 @@ public sealed class RepositoryDiscoveryTests
         using var state = new TempWorkspace();
         await using var h = await OrchestrationHarness.CreateAsync();
         await Seed(h);
-        h.Project.Write("Master-Data/wwwroot/js/theme-demo.js", "fetch('/search.php');");
-        h.Project.Write("src/Fixtures/client.js", "fetch('/api/demo/items');");
+        h.Project.Write("Master-Data/wwwroot/js/theme-demo.js", "fetch('https://themes.example.com/search.php');");
+        h.Project.Write("src/Fixtures/client.js", "fetch('http://demo/api/demo/items');");
         var service = Open(h, state);
         var id = h.ProjectId;
         var first = await service.ReportAsync(id, default);
         Assert.Contains(first.Links, l => l.Hint.Name == "search.php" && l.Status == "pending");
         Assert.Contains(first.Links, l => l.Hint.Name == "demo" && l.Status == "pending");
 
-        h.Project.Write("Master-Data/wwwroot/theme/src/search.js", "fetch('/search.php');");
-        h.Project.Write("MasterData.Tests/Fixtures/client.js", "fetch('/api/demo/items');");
+        h.Project.Write("Master-Data/wwwroot/theme/src/search.js", "fetch('https://themes.example.com/search.php');");
+        h.Project.Write("MasterData.Tests/Fixtures/client.js", "fetch('http://demo/api/demo/items');");
         File.Delete(Path.Combine(h.Project.Root, "Master-Data/wwwroot/js/theme-demo.js"));
         File.Delete(Path.Combine(h.Project.Root, "src/Fixtures/client.js"));
         var updated = await service.ChangeAsync(id, new("scan", id, ""), null, default);
@@ -94,6 +94,42 @@ public sealed class RepositoryDiscoveryTests
         var stored = Assert.Single((await Open(h, state).ReportAsync(id, default)).Links);
         Assert.Equal("payment", stored.Hint.Name);
         Assert.Contains("GET /api/payment/process", stored.Hint.Contracts);
+    }
+
+    [Fact]
+    public async Task OpeningAnOlderProfileRefreshesUnreviewedHintsAndRetainsDecisions()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await Seed(h);
+        h.Project.Write("appsettings.json", """{"RedirectUrl":"/signed-in"}""");
+        h.Project.Write("Sync.cs", """
+            using System.Net.Http;
+            public class Sync(HttpClient http) {
+                public Task Run(string configuredUrl) => http.GetAsync(configuredUrl);
+            }
+            """);
+        var id = h.ProjectId;
+        const string evidence = "appsettings.json";
+        var staleHint = new IntegrationHint("Redirect", "config", evidence, []);
+        var decision = new IntegrationHint("legacy", "http", "legacy.js", ["GET /legacy"]);
+        await File.WriteAllTextAsync(Path.Combine(state.Root, "links.json"), System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Entries = new Dictionary<Guid, object>
+            {
+                [id] = new
+                {
+                    Owner = new { Id = id, Key = "shop", Name = "Shop", Root = h.Project.Root },
+                    Profile = new IntegrationProfile([], [], [], [staleHint]),
+                    Choices = new[] { new { Hint = decision, Status = "external" } }
+                }
+            }
+        }));
+        var report = await Open(h, state).ReportAsync(id, default);
+        Assert.DoesNotContain(report.Links, row => row.Hint.Name == "Redirect");
+        Assert.Contains(report.Links, row => row.Hint.Name == "legacy" && row.Status == "external");
+        Assert.Contains(report.Links, row => row.Hint.Name == "payment" && row.Hint.Contracts.Contains("GET /api/payment/process"));
+        Assert.True(Assert.Single(report.UnresolvedHttp!) is { Path: "Sync.cs", Line: 3, ProjectId: var sourceId } && sourceId == id);
     }
 
     [Fact]

@@ -336,9 +336,12 @@
       input.value = model.id;
       input.setCustomValidity('');
       close();
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
-    input.addEventListener('focus', () => open());
+    input.addEventListener('focus', () => {
+      if (!input.hasAttribute('aria-invalid')) open();
+    });
     input.addEventListener('click', () => open());
     input.addEventListener('input', () => {
       input.setCustomValidity('');
@@ -417,10 +420,11 @@
 
   // Only planners read for themselves; the limit means nothing while the switch is off.
   function renderDirectRead(checked, percent) {
-    el('nodeDirectReadBox').classList.toggle('d-none', el('nodeRole').value !== 'Planner');
+    const isPlanner = el('nodeRole').value === 'Planner';
+    el('nodeDirectReadBox').classList.toggle('d-none', !isPlanner);
     el('nodeDirectRead').checked = checked;
     el('nodeDirectReadPercent').value = percent;
-    el('nodeDirectReadPercent').disabled = !checked;
+    el('nodeDirectReadPercent').disabled = !isPlanner || !checked;
   }
 
   el('nodeDirectRead').addEventListener('change', () => {
@@ -487,6 +491,26 @@
       : t('Semua tool kembali dijalankan planner. Klik Simpan untuk menyimpan.', 'All tools are back with the planner. Click Save to store them.'));
   });
 
+  const nodeForm = el('nodeForm');
+  const nodeValidation = window.AIThread.ui.formValidation(nodeForm);
+  const nodeParameters = el('nodeParameters');
+  const nodeParameterValues = el('nodeParameterValues');
+  const parameterFields = [
+    [el('nodeTemperature'), t('Temperatur', 'Temperature')],
+    [el('nodeMaxTokens'), t('Maks token', 'Max tokens')],
+    [el('nodeConcurrency'), t('Maks paralel', 'Max parallel')],
+    [el('nodePriority'), t('Prioritas', 'Priority')]
+  ];
+
+  function renderParameterValues() {
+    nodeParameterValues.textContent = parameterFields.map(([field, label]) => {
+      if (!field.validity.valid) return `${label}: —`;
+      const value = field.id === 'nodeTemperature' ? field.value || t('bawaan', 'default') : fmt.number(field.value);
+      return `${label}: ${value}`;
+    }).join(' · ');
+  }
+  nodeParameters.addEventListener('input', renderParameterValues);
+
   function applyRoleDefaults(role) {
     const d = defaults[role];
     el('nodeMaxTokens').value = d.maxTokens;
@@ -531,7 +555,12 @@
     renderDelegations(node?.toolDelegations || []);
     renderDirectRead(node?.directRead ?? false, node?.directReadPercent ?? 100);
     renderAutoTesting(node?.autoTesting ?? false);
-    el('nodeModalTitle').textContent = node ? `Edit node · ${node.name}` : t('Tambah node', 'Add node');
+    nodeParameters.open = false;
+    nodeValidation.reset();
+    renderParameterValues();
+    el('nodeModalTitle').textContent = node
+      ? (isEn ? `Edit node · ${node.name}` : `Ubah node · ${node.name}`)
+      : t('Tambah node', 'Add node');
     modal.show();
   }
 
@@ -541,7 +570,10 @@
   }
 
   el('nodeRole').addEventListener('change', () => {
-    if (!el('nodeId').value) applyRoleDefaults(el('nodeRole').value);
+    if (!el('nodeId').value) {
+      applyRoleDefaults(el('nodeRole').value);
+      renderParameterValues();
+    }
     renderFallbackOptions(el('nodeFallback').value);
     updateFallbackAllButton();
     renderDelegations(readDelegations());
@@ -575,8 +607,9 @@
     return id ? api.put(`/api/nodes/${id}`, nodeBody()) : api.post('/api/nodes', nodeBody());
   }
 
-  el('nodeForm').addEventListener('submit', async event => {
+  nodeForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!await nodeValidation.validate()) return;
     try {
       await saveNode(el('nodeId').value);
       modal.hide();
@@ -590,6 +623,7 @@
   // The role-wide fallback touches the other nodes, so it is its own action: it saves the node first (its own fallback
   // included), then hands that choice to every sibling of the role. Nothing is stored when a chain would loop.
   el('btnFallbackAll').addEventListener('click', async () => {
+    if (!await nodeValidation.validate()) return;
     const button = el('btnFallbackAll');
     const id = el('nodeId').value;
     const role = el('nodeRole').value;

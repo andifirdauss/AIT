@@ -19,6 +19,7 @@ public sealed partial class RepositoryDiscovery
         }
         folders.ExceptWith(state.Entries.Values.Select(x => x.Owner.Root));
         var links = new List<RepositoryLink>();
+        var unresolved = new List<DiscoveryEvidence>();
         var available = false;
         var binding = StoreKey();
         foreach (var (source, depth, ancestors) in Graph(state, root.Owner.Id))
@@ -27,6 +28,11 @@ public sealed partial class RepositoryDiscovery
             if (root.Preferences.UseTeam && await TeamAsync(source, ct)) available = true;
             if (!root.Preferences.UseTeam) { source.Team = []; available = store.IsExternal; }
             partial |= source.Dirty || source.Profile?.Partial != false || !Directory.Exists(node.Root);
+            foreach (var site in source.Profile?.UnresolvedHttp ?? [])
+            {
+                if (unresolved.Count == 256) { partial = true; break; }
+                unresolved.Add(new(node.Id, site.Path, site.Line, site.Kind, site.Contract));
+            }
             foreach (var hint in Hints(source))
             {
                 ct.ThrowIfCancellationRequested();
@@ -53,6 +59,6 @@ public sealed partial class RepositoryDiscovery
             links.ToArray(), partial, available, links.Any(x => x.Status is "pending" or "missing"), root.Preferences,
             _running.ContainsKey(root.Owner.Id), _failures.Contains(root.Owner.Id) ? Lang.T(
                 "Sebagian integrasi belum dapat dianalisis. Tinjau bukti lokal atau coba lagi.",
-                "Some integrations could not be analyzed. Review local evidence or try again.") : null);
+                "Some integrations could not be analyzed. Review local evidence or try again.") : null, unresolved.ToArray());
     }
 }

@@ -320,6 +320,23 @@
     document.dispatchEvent(new CustomEvent('aithread:hub-notice', { detail: data }));
   }
 
+  let incidentMarkerRequest = 0;
+
+  function setIncidentMarker(hasIncidents) {
+    document.getElementById('incidentGroupBadge')?.classList.toggle('d-none', !hasIncidents);
+    document.getElementById('logIncidentMarker')?.classList.toggle('d-none', !hasIncidents);
+  }
+
+  async function refreshIncidentMarker() {
+    const request = ++incidentMarkerRequest;
+    try {
+      const incidents = await api.get('/api/diagnostics/incidents?take=1');
+      if (request === incidentMarkerRequest) setIncidentMarker(incidents.length > 0);
+    } catch {
+      // Keep the last known marker if diagnostics is unavailable.
+    }
+  }
+
   function sidebarActivity() {
     const activityText = t('Ada aktivitas', 'Activity in progress');
     const links = Array.from(document.querySelectorAll('.app-nav [data-activity-area]'), link => {
@@ -357,7 +374,11 @@
     const handlers = {
       'sidebar.activity': ({ data }) => { areas = new Set(data); render(); },
       'sidebar.log': flashLog,
-      'incident.recorded': flashLog
+      'incident.recorded': () => {
+        incidentMarkerRequest++;
+        setIncidentMarker(true);
+        flashLog();
+      }
     };
     return { reset, handlers };
   }
@@ -722,6 +743,8 @@
 
   function renderSetupStatus(status) {
     const open = status.steps.filter(s => s.required && !s.done);
+    document.getElementById('setupGroupBadge')?.classList.toggle('d-none', status.isComplete);
+    document.dispatchEvent(new CustomEvent('aithread:setup-status', { detail: status }));
     const badge = document.getElementById('setupBadge');
     if (badge) {
       badge.textContent = `${status.requiredDone}/${status.requiredCount}`;
@@ -749,6 +772,7 @@
   }
 
   async function initSetupStatus() {
+    if (document.getElementById('readinessStatus')) return; // The dashboard refreshes setup alongside service status.
     const notice = document.getElementById('setupNotice');
     notice?.addEventListener('closed.bs.alert', () => {
       try {
@@ -879,25 +903,25 @@
   // remembered per menu on this browser.
   function initNavGroups() {
     const groups = Array.from(document.querySelectorAll('.app-nav-group'));
-    const storeKey = group => `aithread.nav.${group.dataset.navGroup}`;
-    const setOpen = (group, open) => {
-      group.classList.toggle('open', open);
-      group.querySelector('[data-nav-toggle]').setAttribute('aria-expanded', String(open));
-    };
     groups.forEach(group => {
+      const button = group.querySelector(':scope > [data-nav-toggle]');
+      const key = `aithread.nav.${group.dataset.navGroup}`;
+      const setOpen = open => {
+        group.classList.toggle('open', open);
+        button.setAttribute('aria-expanded', String(open));
+      };
       let stored = null;
-      try { stored = localStorage.getItem(storeKey(group)); } catch { /* not remembered */ }
-      // The open page has no tabs of its own, so its submenu is always shown on load.
-      setOpen(group, !!group.querySelector('.app-nav-link.active') || stored === 'open');
-      group.querySelector('[data-nav-toggle]').addEventListener('click', () => {
+      try { stored = localStorage.getItem(key); } catch { /* not remembered */ }
+      setOpen(!!group.querySelector('.app-nav-link.active') || stored === 'open');
+      button.addEventListener('click', () => {
         const open = !group.classList.contains('open');
-        setOpen(group, open);
-        try { localStorage.setItem(storeKey(group), open ? 'open' : 'closed'); } catch { /* not remembered */ }
+        setOpen(open);
+        try { localStorage.setItem(key, open ? 'open' : 'closed'); } catch { /* not remembered */ }
       });
     });
 
-    // On the menu's own page a submenu link only changes the hash: the hash picks the tab, and the open tab marks its link.
-    const current = groups.find(group => group.querySelector('.app-nav-link.active'));
+    // Match only the page's own submenu; enclosing section toggles do not control tabs.
+    const current = groups.find(group => group.querySelector(':scope > [data-nav-toggle].active'));
     if (!current) return;
     const tabs = () => Array.from(document.querySelectorAll('.nav-tabs [data-bs-toggle="tab"][data-tab]'));
     const mark = name => current.querySelectorAll('.app-nav-sublink')
@@ -928,6 +952,8 @@
     if (!hubSubscribed) stream('types=hub.notice', {});
     initMobileMenu();
     initNavGroups();
+    refreshIncidentMarker();
+    document.addEventListener('aithread:incidents-deleted', refreshIncidentMarker);
     initThemeToggle();
     initLanguageSelect();
     initUpdateBar();

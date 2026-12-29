@@ -1,119 +1,121 @@
 @{
     ViewData["Title"] = Lang.T("Dasbor", "Dashboard");
+    ViewData["DashboardReadiness"] = true;
 }
 
 <div class="page-header">
-    <div>
-        <h1>@Lang.T("Dasbor", "Dashboard")</h1>
-        <p class="page-subtitle">@Lang.T("Kesiapan pipeline AIT, thread terbaru, dan log langsung", "AIT pipeline readiness, latest threads, and live log")</p>
-    </div>
-    <div class="d-flex gap-2 flex-wrap">
-        <button type="button" class="btn btn-primary btn-sm d-none" id="btnStartRouter" title="@Lang.T("Menyalakan 9router di komputer ini (dipasang dengan npm bila belum ada)", "Start 9router on this computer (installed with npm when missing)")">@Lang.T("Jalankan 9router", "Start 9router")</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRefreshRouter">@Lang.T("Cek ulang 9router", "Check 9router again")</button>
-    </div>
+    <h1>@Lang.T("Dasbor", "Dashboard")</h1>
 </div>
 
-<div class="dashboard-stats row g-3 mb-3">
-    <div class="col-md-6 col-xl-3">
-        <div class="card h-100 stat-card"><div class="card-body">
-            <div class="stat-label">9router</div>
-            <div class="d-flex align-items-center gap-2 mt-1"><span id="routerDot" class="status-dot"></span><span class="stat-value fs-5" id="routerState">…</span></div>
-            <div class="stat-hint mt-1" id="routerDetail">&nbsp;</div>
-        </div></div>
-    </div>
-    <div class="col-md-6 col-xl-3">
-        <div class="card h-100 stat-card"><div class="card-body">
-            <div class="stat-label">@Lang.T("Memori jangka pendek", "Short memory")</div>
-            <div class="d-flex align-items-center gap-2 mt-1"><span id="redisDot" class="status-dot"></span><span class="stat-value fs-5" id="redisState">…</span></div>
-            <div class="stat-hint mt-1" id="redisDetail">&nbsp;</div>
-        </div></div>
-    </div>
-    <div class="col-md-6 col-xl-3">
-        <div class="card h-100 stat-card"><div class="card-body">
-            <div class="stat-label">@Lang.T("Basis data", "Database")</div>
-            <div class="d-flex align-items-center gap-2 mt-1"><span id="dbDot" class="status-dot"></span><span class="stat-value fs-5" id="dbState">…</span></div>
-            <div class="stat-hint mt-1" id="dbDetail">&nbsp;</div>
-        </div></div>
-    </div>
-    <div class="col-md-6 col-xl-3">
-        <div class="card h-100 stat-card dashboard-pipeline"><div class="card-body">
-            <div class="stat-label">@Lang.T("Kesiapan pipeline", "Pipeline readiness")</div>
-            <div class="d-flex align-items-center gap-2 mt-1"><span id="pipelineDot" class="status-dot"></span><span class="stat-value fs-5" id="pipelineState">…</span></div>
-            <div class="stat-hint mt-1" id="pipelineDetail">&nbsp;</div>
-        </div></div>
-    </div>
-</div>
-
-<div class="dashboard-stats row g-3 mb-4">
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Thread hari ini", "Threads today")</div><div class="stat-value" id="statToday">–</div><div class="stat-hint" id="statTotal">&nbsp;</div>
-    </div></div></div>
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Sedang berjalan", "Running")</div><div class="stat-value" id="statActive">–</div><div class="stat-hint">@Lang.T("thread aktif", "active threads")</div>
-    </div></div></div>
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Tingkat keberhasilan", "Success rate")</div><div class="stat-value" id="statSuccess">–</div><div class="stat-hint">@Lang.T("100 thread terakhir", "last 100 threads")</div>
-    </div></div></div>
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Speedup paralel", "Parallel speedup")</div><div class="stat-value" id="statSpeedup">–</div><div class="stat-hint">@Lang.T("kerja executor ÷ waktu nyata", "executor work ÷ real time")</div>
-    </div></div></div>
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Token hari ini", "Tokens today")</div><div class="stat-value" id="statTokens">–</div><div class="stat-hint">planner + executor + wrapper</div>
-    </div></div></div>
-    <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
-        <div class="stat-label">@Lang.T("Proyek · Memori", "Projects · Memory")</div><div class="stat-value" id="statProjects">–</div><div class="stat-hint" id="statMemory">&nbsp;</div>
-    </div></div></div>
-</div>
-
-<div class="row g-3">
-    <div class="col-xl-8">
-        @* Hidden for now; the markup stays so pages/home.js keeps working and the card can come back by dropping d-none. *@
-        <div class="card mb-3 d-none">
-            <div class="card-header">@Lang.T("Jalankan prompt", "Run a prompt")</div>
-            <div class="card-body">
-                <p class="small text-secondary mb-2">@Lang.T("Uji pipeline tanpa CLI: pilih project terdaftar, tulis permintaan, lalu pantau thread-nya.", "Test the pipeline without a CLI: choose a registered project, write a request, then follow its thread.")</p>
-                <div class="row g-2">
-                    <div class="col-md-4">
-                        <select class="form-select" id="runProject"><option value="">@Lang.T("Pilih project…", "Choose a project…")</option></select>
-                    </div>
-                    <div class="col-md-8">
-                        <textarea class="form-control" id="runPrompt" rows="2" placeholder="@Lang.T("Contoh: tambahkan kolom deskripsi pada form User (UI, JS, API, service, validasi, DDL)", "Example: add a description column to the User form (UI, JS, API, service, validation, DDL)")"></textarea>
-                    </div>
-                </div>
-                <div class="text-end mt-2">
-                    <button type="button" class="btn btn-primary" id="btnRun">@Lang.T("Jalankan thread", "Run thread")</button>
-                </div>
+<section class="card mb-3" aria-labelledby="readinessHeading">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <h2 class="h6 mb-1" id="readinessHeading">@Lang.T("Kesiapan AIT", "AIT readiness")</h2>
+                <p class="mb-0" id="readinessStatus" role="status">@Lang.T("Sedang memeriksa kesiapan…", "Checking readiness…")</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a class="btn btn-primary d-none" id="dashboardSetup" asp-controller="Setup" asp-action="Index">@Lang.T("Lanjutkan setup", "Continue setup")</a>
+                <a class="btn btn-primary" id="dashboardCapture" asp-controller="MyTasks" asp-action="Index" asp-fragment="myTaskMessage">@Lang.T("Catat tugas", "Capture a task")</a>
             </div>
         </div>
-
-        <div class="card">
-            <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <h2 class="h6 mb-0" id="threadTableTitle">@Lang.T("Thread terbaru", "Latest threads")</h2>
-                <label class="visually-hidden" for="threadSearch">@Lang.T("Cari ID thread, prompt, atau proyek", "Search by thread ID, prompt, or project")</label>
-                <input type="search" class="form-control form-control-sm thread-search" id="threadSearch" maxlength="200" placeholder="@Lang.T("Cari thread…", "Search threads…")" />
-            </div>
-            <partial name="_ThreadTable" />
+        <div class="border-top mt-3 pt-3 d-none" id="dashboardAttention">
+            <ul class="small mb-0 ps-3" id="dashboardNotices" aria-live="polite"></ul>
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-2 d-none" id="btnRecheckRouter">@Lang.T("Cek ulang 9router", "Check 9router again")</button>
         </div>
     </div>
+</section>
 
-    <div class="col-xl-4">
-        <div class="card win dashboard-log" id="logWindow" data-win-id="dashboard-log" data-win-persist>
-            <div class="card-header win-bar">
-                <win-controls close-label="@Lang.T("Kosongkan log", "Clear log")" />
-                <span class="win-title">@Lang.T("Log langsung", "Live log")</span>
-                <div class="win-actions">
-                    <select class="form-select form-select-sm w-auto" id="logLevel" aria-label="@Lang.T("Level log", "Log level")">
-                        <option value="Info" selected>Info+</option>
-                        <option value="Debug">@Lang.T("Semua (debug)", "All (debug)")</option>
-                        <option value="Warning">Warning+</option>
-                        <option value="Error">Error</option>
-                    </select>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPauseLog">@Lang.T("Jeda", "Pause")</button>
-                </div>
+<section class="card mb-3" aria-labelledby="threadTableTitle">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h2 class="h6 mb-0" id="threadTableTitle">@Lang.T("Thread terbaru", "Latest threads")</h2>
+        <label class="visually-hidden" for="threadSearch">@Lang.T("Cari ID thread, prompt, atau proyek", "Search by thread ID, prompt, or project")</label>
+        <input type="search" class="form-control form-control-sm thread-search" id="threadSearch" maxlength="200" placeholder="@Lang.T("Cari thread…", "Search threads…")" />
+    </div>
+    <partial name="_ThreadTable" />
+</section>
+
+<details class="card mb-3">
+    <summary class="card-header">@Lang.T("Status layanan", "Service status")</summary>
+    <div class="card-body">
+        <div class="d-flex gap-2 flex-wrap mb-3">
+            <button type="button" class="btn btn-outline-primary btn-sm d-none" id="btnStartRouter" title="@Lang.T("Menyalakan 9router di komputer ini (dipasang dengan npm bila belum ada)", "Start 9router on this computer (installed with npm when missing)")">@Lang.T("Jalankan 9router", "Start 9router")</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRefreshRouter">@Lang.T("Cek ulang 9router", "Check 9router again")</button>
+        </div>
+        <div class="dashboard-stats row g-3">
+            <div class="col-md-6 col-xl-3">
+                <div class="card h-100 stat-card"><div class="card-body">
+                    <div class="stat-label">9router</div>
+                    <div class="d-flex align-items-center gap-2 mt-1"><span id="routerDot" class="status-dot"></span><span class="stat-value fs-5" id="routerState">…</span></div>
+                    <div class="stat-hint mt-1" id="routerDetail">&nbsp;</div>
+                </div></div>
             </div>
-            <div class="log-panel" id="logPanel"><div class="empty-state">@Lang.T("Memuat log…", "Loading the log…")</div></div>
+            <div class="col-md-6 col-xl-3">
+                <div class="card h-100 stat-card"><div class="card-body">
+                    <div class="stat-label">@Lang.T("Memori jangka pendek", "Short memory")</div>
+                    <div class="d-flex align-items-center gap-2 mt-1"><span id="redisDot" class="status-dot"></span><span class="stat-value fs-5" id="redisState">…</span></div>
+                    <div class="stat-hint mt-1" id="redisDetail">&nbsp;</div>
+                </div></div>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <div class="card h-100 stat-card"><div class="card-body">
+                    <div class="stat-label">@Lang.T("Basis data", "Database")</div>
+                    <div class="d-flex align-items-center gap-2 mt-1"><span id="dbDot" class="status-dot"></span><span class="stat-value fs-5" id="dbState">…</span></div>
+                    <div class="stat-hint mt-1" id="dbDetail">&nbsp;</div>
+                </div></div>
+            </div>
+            <div class="col-md-6 col-xl-3">
+                <div class="card h-100 stat-card dashboard-pipeline"><div class="card-body">
+                    <div class="stat-label">@Lang.T("Kesiapan pipeline", "Pipeline readiness")</div>
+                    <div class="d-flex align-items-center gap-2 mt-1"><span id="pipelineDot" class="status-dot"></span><span class="stat-value fs-5" id="pipelineState">…</span></div>
+                    <div class="stat-hint mt-1" id="pipelineDetail">&nbsp;</div>
+                </div></div>
+            </div>
         </div>
     </div>
+</details>
+
+<details class="card mb-3">
+    <summary class="card-header">@Lang.T("Statistik & token", "Statistics & tokens")</summary>
+    <div class="card-body">
+        <div class="dashboard-stats row g-3">
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Thread hari ini", "Threads today")</div><div class="stat-value" id="statToday">–</div><div class="stat-hint" id="statTotal">&nbsp;</div>
+            </div></div></div>
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Sedang berjalan", "Running")</div><div class="stat-value" id="statActive">–</div><div class="stat-hint">@Lang.T("thread aktif", "active threads")</div>
+            </div></div></div>
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Tingkat keberhasilan", "Success rate")</div><div class="stat-value" id="statSuccess">–</div><div class="stat-hint">@Lang.T("100 thread terakhir", "last 100 threads")</div>
+            </div></div></div>
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Speedup paralel", "Parallel speedup")</div><div class="stat-value" id="statSpeedup">–</div><div class="stat-hint">@Lang.T("kerja executor ÷ waktu nyata", "executor work ÷ real time")</div>
+            </div></div></div>
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Token hari ini", "Tokens today")</div><div class="stat-value" id="statTokens">–</div><div class="stat-hint">planner + executor + wrapper</div>
+            </div></div></div>
+            <div class="col-6 col-lg-2"><div class="card stat-card h-100"><div class="card-body">
+                <div class="stat-label">@Lang.T("Proyek · Memori", "Projects · Memory")</div><div class="stat-value" id="statProjects">–</div><div class="stat-hint" id="statMemory">&nbsp;</div>
+            </div></div></div>
+        </div>
+    </div>
+</details>
+
+<div class="card win dashboard-log win-minimized" id="logWindow" data-win-id="dashboard-log" data-win-persist>
+    <div class="card-header win-bar">
+        <win-controls close-label="@Lang.T("Kosongkan log", "Clear log")" />
+        <span class="win-title">@Lang.T("Log langsung", "Live log")</span>
+        <div class="win-actions">
+            <select class="form-select form-select-sm w-auto" id="logLevel" aria-label="@Lang.T("Level log", "Log level")">
+                <option value="Info" selected>Info+</option>
+                <option value="Debug">@Lang.T("Semua (debug)", "All (debug)")</option>
+                <option value="Warning">Warning+</option>
+                <option value="Error">Error</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPauseLog">@Lang.T("Jeda", "Pause")</button>
+        </div>
+    </div>
+    <div class="log-panel" id="logPanel"><div class="empty-state">@Lang.T("Memuat log…", "Loading the log…")</div></div>
 </div>
 
 <environment include="Development">

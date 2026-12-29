@@ -284,7 +284,7 @@ bila belum berlabel), `module`, `layers[]`, `kind`, `area`, `keywords[]`, `label
 
 ### Integrasi proyek
 
-Semua aksi tulis berikut memakai header `X-AIT-Discovery: 1`. Laporan memuat `preferences`, `analyzing`, `analysisError` dan `links[].advice` bila ada.
+Semua aksi tulis berikut memakai header `X-AIT-Discovery: 1`. Laporan memuat `preferences`, `analyzing`, `analysisError` dan `links[].advice` bila ada. `unresolvedHttp` berisi lokasi request yang belum bisa dipetakan ke tujuan HTTP; temuan ini tidak muncul di `links`.
 
 - `POST /api/discovery/{id}/settings`: `{ enabled, onChange, useTeam, confirm }`. Mengaktifkan wajib `confirm: true` dan menjadwalkan analisis.
 - `POST /api/discovery/{id}/analyze`: `{}` atau `{ sourceId, name, note }` (catatan maksimal 1.000 karakter). Ambil ulang laporan hingga `analyzing` mati.

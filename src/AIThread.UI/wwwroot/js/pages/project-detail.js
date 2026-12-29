@@ -4,6 +4,60 @@
   const { pager } = window.AIThread.ui;
   const projectId = window.projectId;
   const el = id => document.getElementById(id);
+
+  function initActivityTabs() {
+    const tabList = el('projectActivityTabs');
+    const tabs = [...tabList.querySelectorAll('[data-bs-toggle="tab"]')];
+    const content = el('projectActivityContent');
+    const overview = tabs[0];
+    let restoring = false;
+
+    function restoreActivity() {
+      const hash = location.hash;
+      let id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* use the literal fragment */ }
+      const target = el(id);
+      // Hub change links can arrive before their article has been rendered.
+      const anchor = target || (id.startsWith('hub-change-') ? el('knowledgeHub') : null);
+      const pane = anchor?.closest('.tab-pane');
+      const tab = pane?.parentElement === content
+        ? tabs.find(button => button.getAttribute('aria-controls') === pane.id)
+        : overview;
+
+      restoring = true;
+      bootstrap.Tab.getOrCreateInstance(tab).show();
+      restoring = false;
+
+      // Native fragment scrolling cannot reach a card that was in a hidden tab.
+      if (target && pane?.parentElement === content && target !== pane) {
+        requestAnimationFrame(() => {
+          if (location.hash !== hash) return;
+          for (let details = target.parentElement.closest('details'); details && pane.contains(details); details = details.parentElement.closest('details')) {
+            details.open = true;
+          }
+          target.scrollIntoView();
+        });
+      }
+    }
+
+    tabList.addEventListener('show.bs.tab', event => {
+      // Back/Forward can leave a tab even while one of its windows is maximized.
+      const previous = event.relatedTarget?.getAttribute('aria-controls');
+      if (previous) el(previous).querySelectorAll('.win-maximized .win-max').forEach(button => button.click());
+    });
+    tabList.addEventListener('shown.bs.tab', event => {
+      if (restoring) return;
+      const url = event.target === overview
+        ? location.pathname + location.search
+        : '#' + event.target.getAttribute('aria-controls');
+      history.pushState(history.state, '', url);
+    });
+    window.addEventListener('hashchange', restoreActivity);
+    restoreActivity();
+  }
+
+  initActivityTabs();
+
   const sessionPager = pager('sessionPager', rows => {
     el('sessionRows').innerHTML = rows.length
       ? rows.map(s => `<tr><td class="mono" title="${escapeHtml(s.sessionId)}">${escapeHtml(s.sessionId.substring(0, 8))}</td><td>${s.threadCount}</td><td>${fmt.relative(s.lastSeenAt)}</td></tr>`).join('')

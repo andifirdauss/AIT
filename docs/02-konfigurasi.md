@@ -58,6 +58,9 @@ sebagai *Online · cek API key* (kuning) di Dasbor dan sebagai peringatan di log
 
 ### Proxy & orkestrasi
 
+**Cara kerja** terpisah dari **Izin**. Buka **Batas eksekusi** untuk langkah planner, retry executor,
+maks paralel, dan timeout permintaan. **Batas waktu perintah** tetap di bagian **Izin**, dekat saklar perintah.
+
 | Field | Default | Rentang | Keterangan |
 |---|---|---|---|
 | Orkestrasi aktif | aktif | — | Jika dimatikan, semua request CLI diteruskan ke 9router dengan *model passthrough* — CLI bekerja sebagai agen biasa. |
@@ -70,7 +73,7 @@ sebagai *Online · cek API key* (kuning) di Dasbor dan sebagai peringatan di log
 | Langkah planner | 24 | 3–100 | Maksimal putaran tool planner. Di langkah terakhir planner dipaksa mengirim rencana. |
 | Retry executor | 1 | 0–5 | Berapa kali executor boleh mencoba ulang bila editnya gagal diterapkan. |
 | Maks paralel | 8 | 1–64 | Batas tugas yang berjalan bersamaan **dalam satu thread**. |
-| Timeout (detik) | 600 | 30–3600 | Batas waktu satu panggilan model ke 9router. |
+| Timeout permintaan (detik) | 600 | 30–3600 | Batas waktu satu panggilan model ke 9router. |
 
 ### Build & verifikasi
 
@@ -177,6 +180,9 @@ Pengaturan → Penyimpanan memory; tempat penyimpanan wiki-nya tetap diatur di s
 | Nama developer | `git config user.name` | Dicatat pada halaman dan riwayat revisi, supaya tim tahu siapa (AIT siapa) yang mengubah. Kosong = `user.name` dari git config global (dibaca langsung dari `~/.gitconfig`); bila git juga tidak punya, AIT menanyakannya sekali lewat popup saat UI pertama dibuka. |
 
 ### Field node
+
+Isi **Nama**, **Role**, dan **Model** di bagian atas. **Parameter model & eksekusi** merangkum pengaturan aktif;
+buka untuk mengubah Temperature, Max tokens, Max paralel, atau Prioritas.
 
 | Field | Default (UI) | Keterangan |
 |---|---|---|

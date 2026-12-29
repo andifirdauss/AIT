@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const { locale, isEn, t, api, toast, escapeHtml, fmt, stream, debounce, renderRouterPill, routerKeyState } = window.AIThread;
-  const { pager } = window.AIThread.ui;
+  const { pager, formValidation } = window.AIThread.ui;
   const el = id => document.getElementById(id);
   let settings = null;
 
@@ -30,6 +30,7 @@
     el('buildEnabled').checked = s.buildEnabled;
     el('buildTimeout').value = s.buildTimeoutSeconds;
     el('maxFixRounds').value = s.maxFixRounds;
+    settingValidation.refresh();
   }
 
   const delegationSwitch = el('cliDelegation');
@@ -152,20 +153,27 @@
   }));
   showTab(location.hash.slice(1));
 
-  // The form is novalidate because the browser cannot report an invalid field inside a hidden tab;
-  // open that field's tab first, then let the browser show its message.
-  function revealInvalidField(form) {
-    const invalid = Array.from(form.elements).find(f => f.willValidate && !f.checkValidity());
-    if (!invalid) return false;
-    const pane = invalid.closest('.tab-pane');
-    if (pane) showTab(tabButtons.find(b => b.dataset.bsTarget === `#${pane.id}`)?.dataset.tab);
-    invalid.reportValidity();
-    return true;
-  }
+  const settingForm = el('settingForm');
+  const settingValidation = formValidation(settingForm, {
+    reveal(field) {
+      const pane = field.closest('.setting-pane');
+      if (pane.classList.contains('active')) return;
+      const button = tabButtons.find(b => b.dataset.bsTarget === `#${pane.id}`);
+      return new Promise(resolve => {
+        button.addEventListener('shown.bs.tab', resolve, { once: true });
+        showTab(button.dataset.tab);
+      });
+    },
+    extraMessage(field) {
+      if (field.id === 'routerUrl' && !/^https?:\/\//i.test(field.value)) {
+        return t('Gunakan URL 9router yang dimulai dengan http:// atau https://.', 'Use a 9router URL that starts with http:// or https://.');
+      }
+    }
+  });
 
-  el('settingForm').addEventListener('submit', async event => {
+  settingForm.addEventListener('submit', async event => {
     event.preventDefault();
-    if (revealInvalidField(event.currentTarget)) return;
+    if (!await settingValidation.validate()) return;
     const body = {
       nineRouterBaseUrl: el('routerUrl').value.trim(),
       nineRouterApiKey: el('routerKey').value.trim() || null,

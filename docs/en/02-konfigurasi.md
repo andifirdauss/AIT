@@ -61,6 +61,9 @@ shows as *Online · check API key* (yellow) on the Dashboard and as a warning in
 
 ### Proxy & orchestration
 
+**Workflow** is separate from **Permissions**. Open **Execution limits** for planner steps, executor retries,
+max parallel tasks, and the request timeout. **Command timeout** remains under **Permissions** next to the command switch.
+
 | Field | Default | Range | Details |
 |---|---|---|---|
 | Orchestration on | on | — | When off, every CLI request is forwarded to 9router with the *passthrough model* — the CLI works as a plain agent. |
@@ -73,7 +76,7 @@ shows as *Online · check API key* (yellow) on the Dashboard and as a warning in
 | Planner steps | 24 | 3–100 | The maximum number of planner tool rounds. At the last step the planner is forced to send its plan. |
 | Executor retries | 1 | 0–5 | How many times an executor may try again when its edit fails to apply. |
 | Max parallel | 8 | 1–64 | The limit of tasks running at the same time **within one thread**. |
-| Timeout (seconds) | 600 | 30–3600 | The time limit of one model call to 9router. |
+| Request timeout (seconds) | 600 | 30–3600 | The time limit of one model call to 9router. |
 
 ### Build & verification
 
@@ -183,6 +186,9 @@ See
 | Developer name | `git config user.name` | Recorded on pages and in the revision history, so the team knows who (whose AIT) changed what. Empty = `user.name` from the global git config (read straight from `~/.gitconfig`); when git has none either, AIT asks for it once in a popup when the UI is first opened. |
 
 ### Node fields
+
+Enter **Name**, **Role**, and **Model** at the top. **Model & execution parameters** summarizes the active settings;
+open it to change Temperature, Max tokens, Max parallel, or Priority.
 
 | Field | Default (UI) | Details |
 |---|---|---|

@@ -18,46 +18,46 @@ public sealed class IntegrationDetectorTests : IDisposable
     public void Dispose() => folder.Delete(true);
 
     [Fact]
-    public void ClientAndConfigurationEvidenceUsesPhysicalLinesAndNoEndpointValues()
+    public void NamedClientAndSendAsyncResolveOnlyActualRequests()
     {
         Put("appsettings.json", """
             {
               // contoh 中文
-              "Stock": { "BaseUrl": "https://undisclosed.example.com/hideMe" },
-              "Kios": {
-                "BaseUrl": "http://localhost:5040/hideMe"
-              }
+              "Stock": { "BaseUrl": "http://stock-api:8080/v1/" },
+              "RedirectUrl": "/after-login"
             }
             """);
-        Put("src/Startup.cs", "services.AddHttpClient(\"Stock\");\r\nservices.AddHttpClient<IKiosClient, KiosClient>();");
-        Put("src/KiosClient.cs", """
-            public class KiosClient(HttpClient http) {
-                public Task Save() => http.PostAsJsonAsync(
-                    "/api/items?key=hideMe",
-                    new ItemRequest());
+        Put("src/Startup.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddHttpClient("Stock", c => c.BaseAddress = new Uri(builder.Configuration["Stock:BaseUrl"]!));
+            builder.Services.AddHttpClient("ApiServiceRegistry");
+            """);
+        Put("src/Calls.cs", """
+            using System.Net.Http;
+            public class Calls(IHttpClientFactory factory) {
+                public async Task Load(string code) {
+                    var client = factory.CreateClient("Stock");
+                    await client.GetAsync("items?query=hideMe");
+                    var url = $"https://undisclosed.example.com/api/v1/Outbound/GlobalApi/GetBaseUrl?appName={code}";
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    await factory.CreateClient("default").SendAsync(request);
+                }
             }
             """);
-        Put("src/ui.js", "// fetch('/api/demo');\naxios.get('https://undisclosed.example.com/api/stock?test=hideMe');");
         var profile = IntegrationDetector.Read(Root, default);
-        var client = Assert.Single(profile.Hints, h => h.Name == "Kios");
-        Assert.Contains(client.Sites!, s => s is { Path: "appsettings.json", Line: 5, Kind: "config" });
-        Assert.DoesNotContain(client.Sites!, s => s.Kind is "internal" or "external");
-        Assert.Contains(client.Sites!, s => s is { Path: "src/Startup.cs", Line: 2, Kind: "client" });
-        Assert.Contains(client.Sites!, s => s is { Path: "src/KiosClient.cs", Line: 2, Kind: "call", Contract: "POST /api/items" });
-        Assert.Contains(client.Sites!, s => s is { Line: 4, Kind: "dto", Contract: "ItemRequest" });
-        var stock = Assert.Single(profile.Hints, h => h.Name == "Stock");
-        Assert.Contains(stock.Sites!, s => s is { Line: 3, Kind: "external" });
-        Assert.Contains(stock.Sites!, s => s is { Path: "src/ui.js", Line: 2, Kind: "external" });
-        Assert.Contains(stock.Sites!, s => s is { Path: "src/ui.js", Line: 2, Kind: "call", Contract: "GET /api/stock" });
+        var stock = Assert.Single(profile.Hints, h => h.Name == "stock-api");
+        Assert.Contains(stock.Sites!, s => s is { Path: "src/Calls.cs", Line: 5, Kind: "call", Contract: "GET /v1/items" });
+        var registry = Assert.Single(profile.Hints, h => h.Contracts.Contains("GET /api/v1/Outbound/GlobalApi/GetBaseUrl"));
+        Assert.Contains(registry.Sites!, s => s is { Path: "src/Calls.cs", Line: 8, Kind: "call" });
+        Assert.Equal(2, profile.Hints.Length);
         var json = JsonSerializer.Serialize(profile);
         Assert.DoesNotContain("hideMe", json);
         Assert.DoesNotContain("undisclosed", json);
-        Assert.DoesNotContain("demo", json);
-        Assert.DoesNotContain("BaseUrl", json);
     }
 
     [Fact]
-    public void OnlyExplicitLoopbackRedirectSettingsAreInternal()
+    public void ConfigurationRedirectsAndSameOriginRequestsDoNotCreateCandidates()
     {
         Put("appsettings.json", """
             {
@@ -66,11 +66,8 @@ public sealed class IntegrationDetectorTests : IDisposable
               "WarehouseBaseUrl": "http://127.0.0.1:1234/"
             }
             """);
-        Put("client.js", "fetch('http://localhost/api/items');");
-        var hints = IntegrationDetector.Read(Root, default).Hints;
-        var redirect = Assert.Single(hints, h => h.Sites!.Any(s => s.Kind == "internal"));
-        Assert.Equal("Redirect", redirect.Name);
-        Assert.Contains(redirect.Sites!, s => s is { Line: 2, Kind: "internal", Path: "appsettings.json" });
+        Put("client.js", "fetch('http://localhost/api/items'); fetch('/api/items'); window.location.assign('https://elsewhere.test/return');");
+        Assert.Empty(IntegrationDetector.Read(Root, default).Hints);
     }
     [Fact]
     public void OnlyHandlersProvideRoutesAndSpecificationsStayDistinct()
@@ -101,23 +98,79 @@ public sealed class IntegrationDetectorTests : IDisposable
     [Fact]
     public void ConfigAndHttpMergeWithoutRetainingCredentialsOrUrlComponents()
     {
-        Put(".env", "INVENTORY_API_URL=https://hidden:hideMe@private.example/path\nPAYMENT_API_KEY=hideMe\nAPI_URL=http://shipping-api:8080/hideMe\n");
+        Put(".env", "INVENTORY_API_URL=http://inventory-api:8080\nPAYMENT_API_KEY=hideMe\nAPI_URL=http://shipping-api:8080/hideMe\n");
         Put("appsettings.json", """{"PaymentService":{"BaseUrl":"https://hideMe.example/path"},"ConnectionStrings":{"Db":"hideMe"}}""");
         Put("src/index.ts", """
             axios.post('/api/payment/process?key=hideMe', data);
-            fetch(`http://inventory-api:8080/api/items/${itemId}?key=hideMe`, { method: 'DELETE' });
+            const inventory = axios.create({ baseURL: import.meta.env.INVENTORY_API_URL });
+            inventory.delete(`/api/items/${itemId}?key=hideMe`);
             fetch('https://john:hideMe@bad-api/api/hideMe');
             """);
         Put(".gitmodules", "[submodule \"ops\"]\n url = https://john:hideMe@git.example.org/org/operations.git?sig=hideMe\n");
         var profile = IntegrationDetector.Read(Root, default);
-        Assert.Contains(profile.Hints, h => h.Name == "PaymentService" && h.Contracts.Contains("POST /api/payment/process"));
-        Assert.Contains(profile.Hints, h => h.Name == "INVENTORY_API" && h.Contracts.Contains("DELETE /api/items/{id}"));
-        Assert.Contains(profile.Hints, h => h.Name == "shipping-api");
+        Assert.Contains(profile.Hints, h => h.Name == "inventory-api" && h.Contracts.Contains("DELETE /api/items/{id}"));
+        Assert.Equal(2, profile.Hints.Length);
         Assert.Contains(profile.Hints, h => h.Remote == "https://git.example.org/org/operations.git");
         var json = JsonSerializer.Serialize(profile);
         Assert.DoesNotContain("hideMe", json);
         Assert.DoesNotContain("private.example", json);
         Assert.DoesNotContain(folder.FullName, json);
+    }
+
+    [Fact]
+    public void TypedOptionsAndWrapperResolveAcrossProjectFolders()
+    {
+        Put("host/appsettings.json", """{"ShippingOptions":{"BaseUrl":"http://shipping-api"}}""");
+        Put("host/Startup.cs", """
+            using Microsoft.Extensions.DependencyInjection;
+            var builder = WebApplication.CreateBuilder(args);
+            builder.Services.Configure<ShippingOptions>(builder.Configuration.GetSection("ShippingOptions"));
+            """);
+        Put("services/Shipping.cs", """
+            using System.Net.Http;
+            using Microsoft.Extensions.Options;
+            public class ShippingOptions { public string BaseUrl { get; set; } = ""; }
+            public class Shipping(HttpClient client, IOptions<ShippingOptions> options) {
+                private readonly ShippingOptions _options = options.Value;
+                public Task<HttpResponseMessage> Packages(string id) => Send($"/api/packages/{id}");
+                private HttpRequestMessage Build(string path) => new(HttpMethod.Get, _options.BaseUrl.TrimEnd('/') + path);
+                private Task<HttpResponseMessage> Send(string path) => client.SendAsync(Build(path));
+            }
+            """);
+        var link = Assert.Single(IntegrationDetector.Read(Root, default).Hints);
+        Assert.Equal("shipping-api", link.Name);
+        Assert.Contains("GET /api/packages/{id}", link.Contracts);
+    }
+
+    [Fact]
+    public void DynamicOrConflictingTargetsRemainOutsideCandidates()
+    {
+        Put("appsettings.json", """{"Stock":{"BaseUrl":"http://stock-api"}}""");
+        Put("appsettings.Production.json", """{"Stock":{"BaseUrl":"http://other-api"}}""");
+        Put("src/Calls.cs", """
+            using System.Net.Http;
+            using Microsoft.Extensions.Configuration;
+            public class Calls(HttpClient http, IConfiguration config, ISetup setup, Cache cache) {
+                public async Task Send() {
+                    var origin = await setup.GetTarget();
+                    await http.PostAsync(origin + "/api/sync", null);
+                    await http.GetAsync(config["Stock:BaseUrl"] + "/api/items");
+                    await cache.GetAsync("https://fake.example.com/api/nope");
+                    // http.GetAsync("https://fake.example.com/api/nope");
+                }
+            }
+            public interface ISetup { Task<string> GetTarget(); }
+            public class Cache { public Task<string> GetAsync(string key) => Task.FromResult(key); }
+            """);
+        var profile = IntegrationDetector.Read(Root, default);
+        Assert.Empty(profile.Hints);
+        Assert.Collection(profile.UnresolvedHttp!,
+            s => Assert.True(s is { Path: "src/Calls.cs", Line: 6, Kind: "unresolved-http" }),
+            s => Assert.True(s is { Path: "src/Calls.cs", Line: 7, Kind: "unresolved-http" }));
+        var json = JsonSerializer.Serialize(profile);
+        Assert.DoesNotContain("stock-api", json);
+        Assert.DoesNotContain("other-api", json);
+        Assert.DoesNotContain("fake.example", json);
     }
 
     [Fact]
@@ -156,11 +209,11 @@ public sealed class IntegrationDetectorTests : IDisposable
         Put("Master-Data/wwwroot/themes/example/openapi.json", """{"paths":{"/demo/orders":{"get":{}}}}""");
         Put("Master-Data/wwwroot/lib/demo.js", "fetch('/demo/library');");
         Put("MasterData.Migrations/appsettings.Development.json", """{"txtGlobalAPI_Url":"https://global.example.test/"}""");
-        Put("Master-Data/wwwroot/js/app.js", "fetch('/api/catalog/items');");
-        Put("Master-Data/features/theme/app.js", "fetch('/api/branding/theme');");
+        Put("Master-Data/wwwroot/js/app.js", "fetch('http://catalog-api/api/catalog/items');");
+        Put("Master-Data/features/theme/app.js", "fetch('https://public.example.com/api/branding/theme');");
         Put("Master-Data/appsettings.Development.json", """{"OrdersService":{"BaseUrl":"https://orders.example.test/"}}""");
         var profile = IntegrationDetector.Read(Root, default);
-        Assert.Equal(new[] { "branding", "catalog", "OrdersService" }, profile.Hints.Select(h => h.Name));
+        Assert.Equal(new[] { "branding", "catalog-api" }, profile.Hints.Select(h => h.Name));
         Assert.DoesNotContain("build", profile.Names);
         Assert.Empty(profile.Contracts);
         Assert.False(profile.Partial);
@@ -171,12 +224,12 @@ public sealed class IntegrationDetectorTests : IDisposable
     {
         const string testProject = "src/MasterData.TeStS";
         Put($"{testProject}/Client.cs", "namespace MasterData.Tests; record DemoResponse(string Value);");
-        Put($"{testProject}/Fixtures/client.js", "fetch('/api/demo/items');");
+        Put($"{testProject}/Fixtures/client.js", "fetch('http://demo-api/api/demo/items');");
         Put($"{testProject}/appsettings.json", """{"DemoService":{"BaseUrl":"https://demo.example.test/"}}""");
-        Put("src/MasterData.TestsSupport/client.js", "fetch('/api/catalog/items');");
+        Put("src/MasterData.TestsSupport/client.js", "fetch('http://catalog-api/api/catalog/items');");
 
         var profile = IntegrationDetector.Read(Root, default);
-        Assert.Equal("catalog", Assert.Single(profile.Hints).Name);
+        Assert.Equal("catalog-api", Assert.Single(profile.Hints).Name);
         Assert.DoesNotContain("MasterData.Tests", profile.Names);
         Assert.Empty(profile.Contracts);
 
@@ -232,9 +285,9 @@ public sealed class IntegrationDetectorTests : IDisposable
         var profile = IntegrationDetector.Read(Root, default);
         Assert.Contains("BookDto", profile.Contracts);
         Assert.Contains("InvoiceRequest", profile.Contracts);
-        Assert.Contains(profile.Hints, h => h.Kind == "openapi" && h.Contracts.Contains("GET /api/catalog"));
+        Assert.Contains(profile.Providers!, s => s.Kind == "spec" && s.Contract == "GET /api/catalog");
         Assert.Contains(profile.Hints, h => h.Kind == "grpc" && h.Contracts.Contains("grpc BillingService"));
-        Assert.Contains(profile.Hints, h => h.Name == "Pricing" && h.Contracts.Contains("GET /api/quotes") && h.Contracts.Contains("QuoteResponse"));
+        Assert.DoesNotContain(profile.Hints, h => h.Kind is "http" or "openapi");
         Assert.Contains(profile.Hints, h => h.Kind == "topic" && h.Contracts.Contains("topic orders.created"));
         Assert.Equal("shipping", Assert.Single(profile.Hints, h => h.Kind == "compose").Name);
         Assert.Equal("pipelines", Assert.Single(profile.Hints, h => h.Kind == "ci").Name);

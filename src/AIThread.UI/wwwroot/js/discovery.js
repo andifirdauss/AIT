@@ -127,6 +127,7 @@
       ? t('Kontrak cocok', 'Matching contract') : t('Dikonfirmasi tim', 'Confirmed by team');
     const description = targetName || target?.name || (candidates.length
       ? `${t('Kandidat', 'Candidates')}: ${candidates.length}` : '');
+    const calls = (hint.sites || []).filter(site => site.kind === 'call' && site.contract);
     const selectable = readyLink(row);
     const color = row.status === 'linked' || selectable ? 'success' : reviewing(row) ? 'warning' : 'secondary';
     return `<div class="discovery-heading">
@@ -141,6 +142,8 @@
         ${shareContext ? `<span class="small">${t('Konteks diizinkan', 'Context allowed')}</span>` : ''}
         ${shared ? `<span class="small">${t('Metadata dibagikan ke tim', 'Metadata shared with the team')}</span>` : ''}
       </span><span class="badge text-bg-${color}">${selectable ? t('Siap dikonfirmasi', 'Ready to confirm') : esc(statuses[row.status])}</span></div>
+      ${calls.length ? `<details class="discovery-evidence small mt-2"><summary>${t('Panggilan HTTP terdeteksi', 'Detected HTTP calls')} (${calls.length})</summary>
+        <ul class="mb-0 ps-3">${calls.map(site => `<li class="text-break"><code>${esc(site.contract)}</code> · ${esc(site.path)}:${esc(site.line)}</li>`).join('')}</ul></details>` : ''}
       ${recommendation(row)}`;
   }
 
@@ -283,6 +286,11 @@
     el('Project').textContent = report.projectName;
     el('Root').textContent = projects.get(report.projectId)?.rootPath || '';
     el('Empty').hidden = !!report.links.length;
+    const unresolved = report.unresolvedHttp || [];
+    el('Unresolved').hidden = !unresolved.length;
+    el('UnresolvedCount').textContent = unresolved.length;
+    el('UnresolvedRows').innerHTML = unresolved.map(site => `<li class="text-break">${esc(projects.get(site.projectId)?.name || site.projectId)} ·
+      <code>${esc(site.path)}:${esc(site.line)}</code>${site.contract ? ` · ${esc(site.contract)}` : ''}</li>`).join('');
     el('Partial').hidden = !report.partial;
     const prefs = report.preferences;
     el('Mode').textContent = prefs?.enabled ? t('Aktif', 'On') : t('Nonaktif', 'Off');

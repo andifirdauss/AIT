@@ -28,6 +28,11 @@
                         <div><dt>@Lang.T("Disarankan abaikan", "Suggested to ignore")</dt><dd id="discoveryIgnore"></dd></div>
                     </dl>
                     <p id="discoveryEmpty" class="small mb-2" hidden>@Lang.T("Belum ada integrasi yang terdeteksi. Pindai ulang untuk memeriksa kode lokal.", "No integrations detected yet. Rescan to check local code.")</p>
+                    <details class="discovery-evidence small my-2" id="discoveryUnresolved" hidden>
+                        <summary>@Lang.T("Panggilan HTTP yang tujuannya belum bisa ditelusuri", "HTTP calls with untraced destinations") (<span id="discoveryUnresolvedCount"></span>)</summary>
+                        <p class="text-secondary mb-1">@Lang.T("Temuan ini tidak masuk daftar kandidat. Periksa sumber URL di kode atau setup aplikasi.", "These findings are not candidates. Check where the URL comes from in code or application setup.")</p>
+                        <ul class="mb-0 ps-3" id="discoveryUnresolvedRows"></ul>
+                    </details>
                     <details class="discovery-search small my-2" id="discoverySettings">
                         <summary>@Lang.T("Analisis dengan AI", "Analyze with AI") · <span id="discoveryMode"></span></summary>
                         <p id="discoveryConsent" class="mb-2">@Lang.T("Untuk laporan ini, AIT memeriksa sumber yang terhubung hingga tiga tingkat dan dapat memindai ulang proyek terdaftar yang pernah dipindai. Tools Node menerima bukti yang disanitasi, metadata kandidat, cuplikan memori sumber, serta catatan dan rekomendasi tim bila disertakan. Bila Tools Node tidak tersedia atau hasilnya belum jelas, Planner dapat menerima data yang sama.", "For this report, AIT checks linked sources up to three levels deep and can rescan previously scanned registered projects. Tools Node receives sanitized evidence, candidate metadata, source memory excerpts and, if included, your note and team recommendations. If Tools Node is unavailable or the result is unclear, Planner may receive the same data.")</p>

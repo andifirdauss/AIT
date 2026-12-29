@@ -15,15 +15,19 @@ public sealed partial class RepositoryDiscovery
             var state = await LoadAsync(ct);
             if (!state.Entries.TryGetValue(id, out var root)) throw new AppValidationException(Lang.T("Proyek tidak ditemukan.", "Project not found."));
             string? once = null;
-            if (request.Action == "scan" || request.Action == "view" && root.Profile is null && Directory.Exists(root.Owner.Root))
+            if (request.Action is "scan" or "view")
             {
-                foreach (var (source, _, _) in Graph(state, id)) source.Dirty = true;
-                await SaveAsync(state, ct);
-                foreach (var (source, _, _) in Graph(state, id))
+                var sources = Graph(state, id).Select(x => x.Source).Where(source => Directory.Exists(source.Owner.Root) &&
+                    (request.Action == "scan" || source.Profile?.UnresolvedHttp is null)).ToArray();
+                if (sources.Length != 0)
                 {
-                    if (!Directory.Exists(source.Owner.Root)) continue;
-                    Scan(source, ct);
+                    foreach (var source in sources) source.Dirty = true;
                     await SaveAsync(state, ct);
+                    foreach (var source in sources)
+                    {
+                        Scan(source, ct);
+                        await SaveAsync(state, ct);
+                    }
                 }
             }
             switch (request.Action)

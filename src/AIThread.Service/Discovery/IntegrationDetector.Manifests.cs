@@ -28,10 +28,7 @@ public static partial class IntegrationDetector
             return ext is ".cs" or ".js" or ".ts" or ".jsx" or ".tsx" or ".mjs" or ".vue" or ".java" or ".py" or ".go" or ".php" ? "code" : null;
         }
 
-        private static readonly HashSet<string> Sections = new(IgnoreCase) { "services", "apis", "endpoints", "clients" };
-        private static readonly Regex EnvKey = Pattern(@"^[ \t]*(?:export[ \t]+)?([a-z][a-z0-9_.]{1,100})[ \t]*=");
-        private static readonly Regex UrlKey = Pattern(@"(?:[-_.:]*(?:base[-_]?url|baseaddress|url|uri|endpoint|host|address))$");
-        private static readonly Regex Prefix = Pattern(@"^(?:(?:vite|react_app|next_public|vue_app|public|services|apis|endpoints|clients)[_:.-]+)+");
+        private static readonly Regex EnvKey = Pattern(@"^[ \t]*(?:export[ \t]+)?([a-z_][a-z0-9_.]{0,159})[ \t]*=");
         private static readonly Regex Assembly = Pattern(@"<(?:AssemblyName|RootNamespace|PackageId)>\s*([\w.-]+)\s*<");
         private static readonly Regex Reference = Pattern("""<(Project|Package)Reference\s+[^>]*?\bInclude\s*=\s*["']([^"'<>]{1,300})["']""");
         private static readonly Regex Library = Pattern(@"(?:[._-](?:api|client|contracts?|sdk|services?|shared|internal|models|events|messages|common))$|^(?:internal|company|corp)[._-]");
@@ -60,7 +57,7 @@ public static partial class IntegrationDetector
                         var start = m.Index + m.Length;
                         var line = text.AsSpan(start, Math.Min(512, text.Length - start));
                         var end = line.IndexOfAny('\r', '\n');
-                        Config(file, Line(m.Index), key, "", (end < 0 ? line : line[..end]).Trim().ToString().Trim('"', '\''));
+                        RememberHttpSetting(file, key, (end < 0 ? line : line[..end]).Trim().ToString().Trim('"', '\''));
                     }
                     break;
                 case "config": case "npm": case "openapi" when file.EndsWith(".json", StringComparison.OrdinalIgnoreCase):
@@ -113,28 +110,6 @@ public static partial class IntegrationDetector
             return false;
         }
 
-        private void Config(string file, int line, string key, string prefix, string value)
-        {
-            if (Sensitive.IsMatch(key)) return;
-            var stem = Prefix.Replace(key, "");
-            if (UrlKey.IsMatch(stem))
-            {
-                stem = UrlKey.Replace(stem, "");
-                if (stem.Length == 0) stem = prefix;
-            }
-            else if (!Sections.Contains(prefix) && !stem.EndsWith("_API", StringComparison.OrdinalIgnoreCase)) return;
-            string? host = null, location = null;
-            if (value.Length < 512)
-                Url(value, out host, out _, out location, redirect: IgnoreCase.Equals(stem, "Redirect") ||
-                    IgnoreCase.Equals(stem, "Callback") || IgnoreCase.Equals(stem, "Return"));
-            if (stem.Length == 0 || Generic.IsMatch(stem))
-            {
-                if (host == null) return;
-                stem = host;
-            }
-            Hint(stem.Replace(':', '.').Replace("__", "."), "config", file, line, location: location);
-        }
-
         // Token offsets refer to UTF-8 bytes, not characters. Count newlines once in token order.
         private void JsonSignals(string type, string file, string text)
         {
@@ -169,13 +144,19 @@ public static partial class IntegrationDetector
                     offset++;
                 }
                 reader.Read();
-                if (reader.TokenType == JsonTokenType.StartArray || type == "config" && (key.Length > 100 || Sensitive.IsMatch(key)))
+                if (type == "config" && (key.Length > 100 || Sensitive.IsMatch(key)))
                 {
                     reader.Skip();
                     continue;
                 }
                 parents[depth] = key;
                 var parent = parents[depth - 1] ?? "";
+                if (type == "config" && reader.TokenType != JsonTokenType.StartObject)
+                {
+                    RememberHttpSetting(file, string.Join(':', parents.AsSpan(1, depth).ToArray()),
+                        reader.TokenType == JsonTokenType.String ? reader.GetString() : null);
+                }
+                if (reader.TokenType == JsonTokenType.StartArray) { reader.Skip(); continue; }
                 if (type == "openapi")
                 {
                     if (depth == 3 && parents[1] == "paths" && VerbOnly.IsMatch(key) && reader.TokenType == JsonTokenType.StartObject)
@@ -185,8 +166,7 @@ public static partial class IntegrationDetector
                 }
                 else if (reader.TokenType == JsonTokenType.String)
                 {
-                    if (type == "config") Config(file, line, key, parent, reader.GetString()!);
-                    else if (depth == 2 && parent is "dependencies" or "peerDependencies" or "optionalDependencies")
+                    if (type == "npm" && depth == 2 && parent is "dependencies" or "peerDependencies" or "optionalDependencies")
                     {
                         var name = key[(key.LastIndexOf('/') + 1)..];
                         var spec = reader.GetString()!;

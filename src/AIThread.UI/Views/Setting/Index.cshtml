@@ -34,7 +34,7 @@
     </li>
 </ul>
 
-@* One form spans the first three tabs so "Simpan" saves all of them; the Telegram tab has its own form. *@
+@* The first three tabs share one form and save together; the remaining tabs have independent actions. *@
 <form id="settingForm" class="tab-content" autocomplete="off" novalidate>
     <div class="tab-pane active setting-pane" id="tab-router" role="tabpanel" aria-labelledby="router-tab" tabindex="0">
         <div class="card">
@@ -78,7 +78,8 @@
             </div>
         </div>
         <div class="card">
-            <div class="card-body">
+            <section class="card-body" aria-labelledby="proxyBehaviourTitle">
+                <h2 class="h6 mb-3" id="proxyBehaviourTitle">@Lang.T("Cara kerja", "Behaviour")</h2>
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="orchestrationEnabled" />
                     <label class="form-check-label" for="orchestrationEnabled">@Lang.T("Orkestrasi aktif (planner → executor → wrapper)", "Orchestration on (planner → executor → wrapper)")</label>
@@ -107,18 +108,22 @@
                         @Lang.T("Untuk perubahan besar, planner mengirim tugas yang sudah pasti per batch (commit_tasks) dan executor langsung mengerjakannya selagi planner menyusun sisanya. Planner melihat hasilnya dan bisa menambah tugas perbaikan. Mati: batch menunggu rencana akhir.", "For larger changes the planner sends the tasks that are final in batches (commit_tasks) and the executors start on them while the planner plans the rest. The planner sees the results and can add fix tasks. Off: the batches wait for the final plan.")
                     </div>
                 </div>
-                <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" id="commandToolEnabled" />
-                    <label class="form-check-label" for="commandToolEnabled">@Lang.T("Planner boleh menjalankan perintah (run_command)", "The planner may run commands (run_command)")</label>
-                    <div class="form-text">
-                        @Lang.T("Perintah baca saja (curl GET/HEAD ke localhost, git baca, cek versi) langsung jalan. curl ke host luar dan perintah lain menunggu izin developer: sekali atau selalu.", "Read-only commands (curl GET/HEAD to localhost, git reads, version checks) run at once. curl to outside hosts and any other command wait for the developer's permission: once or always.")
-                    </div>
+                <div>
+                    <label class="form-label small" for="passthroughModel">@Lang.T("Model passthrough", "Passthrough model")</label>
+                    <select class="form-select" id="passthroughModel"></select>
+                    <div class="form-text">@Lang.T("Untuk request pendukung CLI (judul sesi, compact, dsb.) yang tidak diorkestrasi.", "For CLI support requests (session titles, compact, etc.) that are not orchestrated.")</div>
                 </div>
+            </section>
+            <section class="card-body border-top" aria-labelledby="proxyPermissionsTitle" data-validation-group>
+                <h2 class="h6 mb-3">
+                    <span id="proxyPermissionsTitle">@Lang.T("Izin", "Permissions")</span>
+                    <span class="small text-danger ms-1" data-validation-status hidden>@Lang.T("Perlu diperbaiki", "Needs attention")</span>
+                </h2>
                 <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" id="webFetchEnabled" />
-                    <label class="form-check-label" for="webFetchEnabled">@Lang.T("Planner boleh membaca halaman web & API (web_fetch)", "The planner may read web pages & APIs (web_fetch)")</label>
-                    <div class="form-text">
-                        @Lang.T("Hanya HTTP GET, untuk dokumentasi library/API atau melihat response endpoint. localhost langsung jalan; host luar menunggu izin developer per host (izin yang sama dengan curl).", "HTTP GET only, for library/API documentation or to see an endpoint's response. localhost runs at once; outside hosts wait for the developer's permission per host (the same permission as curl).")
+                    <input class="form-check-input" type="checkbox" id="commandToolEnabled" aria-describedby="commandToolHint" />
+                    <label class="form-check-label" for="commandToolEnabled">@Lang.T("Planner boleh menjalankan perintah (run_command)", "The planner may run commands (run_command)")</label>
+                    <div class="form-text" id="commandToolHint">
+                        @Lang.T("Perintah baca saja (curl GET/HEAD ke localhost, git baca, cek versi) langsung jalan. curl ke host luar dan perintah lain menunggu izin developer: sekali atau selalu.", "Read-only commands (curl GET/HEAD to localhost, git reads, version checks) run at once. curl to outside hosts and any other command wait for the developer's permission: once or always.")
                     </div>
                 </div>
                 <div class="row g-2 mb-3">
@@ -128,48 +133,56 @@
                     </div>
                 </div>
                 <div class="form-check form-switch mb-3">
-                    <input class="form-check-input" type="checkbox" id="gitPublishEnabled" />
+                    <input class="form-check-input" type="checkbox" id="webFetchEnabled" aria-describedby="webFetchHint" />
+                    <label class="form-check-label" for="webFetchEnabled">@Lang.T("Planner boleh membaca halaman web & API (web_fetch)", "The planner may read web pages & APIs (web_fetch)")</label>
+                    <div class="form-text" id="webFetchHint">
+                        @Lang.T("Hanya HTTP GET, untuk dokumentasi library/API atau melihat response endpoint. localhost langsung jalan; host luar menunggu izin developer per host (izin yang sama dengan curl).", "HTTP GET only, for library/API documentation or to see an endpoint's response. localhost runs at once; outside hosts wait for the developer's permission per host (the same permission as curl).")
+                    </div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="gitPublishEnabled" aria-describedby="gitPublishHint" />
                     <label class="form-check-label" for="gitPublishEnabled">@Lang.T("AIT boleh commit & push bila diminta", "AIT may commit & push when asked")</label>
-                    <div class="form-text">
+                    <div class="form-text" id="gitPublishHint">
                         @Lang.T("Hanya file yang ditulis thread, setelah perubahan terverifikasi, dan dengan izin developer. Tanpa --force; push ke main/master/release selalu ditanyakan.", "Only the files the thread wrote, after the change is verified, and with the developer's permission. Never --force; a push to main/master/release is always asked.")
                     </div>
                 </div>
-
-                <div class="mb-3">
-                    <label class="form-label small" for="passthroughModel">Model passthrough</label>
-                    <select class="form-select" id="passthroughModel"></select>
-                    <div class="form-text">@Lang.T("Untuk request pendukung CLI (judul sesi, compact, dsb.) yang tidak diorkestrasi.", "For CLI support requests (session titles, compact, etc.) that are not orchestrated.")</div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label small" for="proxyKey">Proxy API key (ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY)</label>
+                <div>
+                    <label class="form-label small" for="proxyKey">@Lang.T("API key proxy", "Proxy API key") (ANTHROPIC_AUTH_TOKEN / ANTHROPIC_API_KEY)</label>
                     <div class="input-group">
                         <input type="text" class="form-control mono" id="proxyKey" placeholder="@Lang.T("Kosong = terima semua request lokal", "Empty = accept every local request")" />
-                        <button type="button" class="btn btn-outline-secondary" id="btnGenerateKey">Generate</button>
+                        <button type="button" class="btn btn-outline-secondary" id="btnGenerateKey">@Lang.T("Buat key", "Generate key")</button>
                     </div>
                     <div class="form-text">
                         @Lang.T("Integrasi CLI (Claude Code, Codex, Gemini CLI, opencode, Qwen Code, oh-my-pi) dan hook Context Keeper diatur di menu", "CLI integrations (Claude Code, Codex, Gemini CLI, opencode, Qwen Code, oh-my-pi) and the Context Keeper hook are set in the menu") <a asp-controller="Cli" asp-action="Index">CLI</a>@Lang.T(". Setelah key diganti, matikan lalu nyalakan lagi integrasinya di sana agar key baru tertulis.", ". After the key changes, turn the integration off and on again there so the new key is written.")
                     </div>
                 </div>
-
-                <div class="row g-2">
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small" for="plannerMaxSteps">@Lang.T("Langkah planner", "Planner steps")</label>
-                        <input type="number" class="form-control" id="plannerMaxSteps" min="3" max="100" required />
+            </section>
+            <div class="card-body border-top">
+                <details class="border rounded p-3" data-validation-group>
+                    <summary>
+                        <strong>@Lang.T("Batas eksekusi", "Execution limits")</strong>
+                        <span class="small text-secondary ms-1">@Lang.T("Langkah planner, retry executor, maks paralel, timeout permintaan", "Planner steps, executor retries, max parallel, request timeout")</span>
+                        <span class="small text-danger ms-1" data-validation-status hidden>@Lang.T("Perlu diperbaiki", "Needs attention")</span>
+                    </summary>
+                    <div class="row g-2 mt-2">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="plannerMaxSteps">@Lang.T("Langkah planner", "Planner steps")</label>
+                            <input type="number" class="form-control" id="plannerMaxSteps" min="3" max="100" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="executorMaxRetries">@Lang.T("Retry executor", "Executor retries")</label>
+                            <input type="number" class="form-control" id="executorMaxRetries" min="0" max="5" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="maxParallelTasks">@Lang.T("Maks paralel", "Max parallel")</label>
+                            <input type="number" class="form-control" id="maxParallelTasks" min="1" max="64" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="requestTimeout">@Lang.T("Timeout permintaan (detik)", "Request timeout (seconds)")</label>
+                            <input type="number" class="form-control" id="requestTimeout" min="30" max="3600" required />
+                        </div>
                     </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small" for="executorMaxRetries">@Lang.T("Retry executor", "Executor retries")</label>
-                        <input type="number" class="form-control" id="executorMaxRetries" min="0" max="5" required />
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small" for="maxParallelTasks">@Lang.T("Maks paralel", "Max parallel")</label>
-                        <input type="number" class="form-control" id="maxParallelTasks" min="1" max="64" required />
-                    </div>
-                    <div class="col-6 col-md-3">
-                        <label class="form-label small" for="requestTimeout">@Lang.T("Timeout (detik)", "Timeout (seconds)")</label>
-                        <input type="number" class="form-control" id="requestTimeout" min="30" max="3600" required />
-                    </div>
-                </div>
+                </details>
             </div>
             <div class="card-footer text-end">
                 <button type="submit" class="btn btn-primary">@Lang.T("Simpan pengaturan", "Save settings")</button>

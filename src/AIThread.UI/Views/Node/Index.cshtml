@@ -157,7 +157,7 @@
 
 <div class="modal fade" id="nodeModal" tabindex="-1" aria-labelledby="nodeModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg">
-        <form class="modal-content" id="nodeForm">
+        <form class="modal-content" id="nodeForm" novalidate>
             <div class="modal-header win-bar">
                 <win-controls for="modal" />
                 <h5 class="modal-title" id="nodeModalTitle">Node</h5>
@@ -171,8 +171,8 @@
                         <input type="text" class="form-control" id="nodeName" maxlength="100" required />
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small" for="nodeRole">Role</label>
-                        <select class="form-select" id="nodeRole">
+                        <label class="form-label small" for="nodeRole">@Lang.T("Peran", "Role")</label>
+                        <select class="form-select" id="nodeRole" required>
                             <option value="Planner">Planner</option>
                             <option value="ToolsNode">Tools Node</option>
                             <option value="Executor">Executor</option>
@@ -183,30 +183,41 @@
                         </select>
                     </div>
                     <div class="col-12">
-                        <label class="form-label small" for="nodeModel" id="nodeModelLabel">Model / combo 9router</label>
-                        <div class="model-combo">
+                        <label class="form-label small" for="nodeModel" id="nodeModelLabel">@Lang.T("Model / combo 9router", "9router model / combo")</label>
+                        <div class="model-combo" data-validation-anchor>
                             <input type="text" class="form-control mono" id="nodeModel" autocomplete="off" spellcheck="false" required
-                                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nodeModelList" />
+                                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="nodeModelList" aria-describedby="modelHint" />
                             <div class="dropdown-menu model-combo-list" id="nodeModelList" role="listbox"></div>
                         </div>
                         <div class="form-text" id="modelHint"></div>
                     </div>
-                    <div class="col-md-3">
-                        <label class="form-label small" for="nodeTemperature">Temperature</label>
-                        <input type="number" class="form-control" id="nodeTemperature" min="0" max="2" step="0.1" placeholder="default" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small" for="nodeMaxTokens">Max tokens</label>
-                        <input type="number" class="form-control" id="nodeMaxTokens" min="256" max="200000" step="256" required />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small" for="nodeConcurrency">@Lang.T("Max paralel", "Max parallel")</label>
-                        <input type="number" class="form-control" id="nodeConcurrency" min="1" max="64" required />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label small" for="nodePriority">@Lang.T("Prioritas", "Priority")</label>
-                        <input type="number" class="form-control" id="nodePriority" required />
-                        <div class="form-text">@Lang.T("kecil = diutamakan", "lower = first")</div>
+                    <div class="col-12">
+                        <details class="border rounded p-3" id="nodeParameters" data-validation-group>
+                            <summary>
+                                <strong>@Lang.T("Parameter model & eksekusi", "Model & execution parameters")</strong>
+                                <span class="small text-secondary ms-1" id="nodeParameterValues"></span>
+                                <span class="small text-danger ms-1" data-validation-status hidden>@Lang.T("Perlu diperbaiki", "Needs attention")</span>
+                            </summary>
+                            <div class="row g-2 mt-2">
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label small" for="nodeTemperature">@Lang.T("Temperatur", "Temperature")</label>
+                                    <input type="number" class="form-control" id="nodeTemperature" min="0" max="2" step="any" placeholder="@Lang.T("Bawaan", "Default")" />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label small" for="nodeMaxTokens">@Lang.T("Maks token", "Max tokens")</label>
+                                    <input type="number" class="form-control" id="nodeMaxTokens" min="256" max="200000" required />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label small" for="nodeConcurrency">@Lang.T("Maks paralel", "Max parallel")</label>
+                                    <input type="number" class="form-control" id="nodeConcurrency" min="1" max="64" required />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label small" for="nodePriority">@Lang.T("Prioritas", "Priority")</label>
+                                    <input type="number" class="form-control" id="nodePriority" min="-2147483648" max="2147483647" aria-describedby="nodePriorityHint" required />
+                                    <div class="form-text" id="nodePriorityHint">@Lang.T("kecil = diutamakan", "lower = first")</div>
+                                </div>
+                            </div>
+                        </details>
                     </div>
                     <div class="col-12">
                         <label class="form-label small" for="nodeFallback">@Lang.T("Node cadangan (opsional)", "Fallback node (optional)")</label>
@@ -240,7 +251,7 @@
                             <div class="small text-secondary mb-2">
                                 @Html.Raw(Lang.T("Planner tetap boleh memanggil sendiri tool yang didelegasikan, jadi perubahan kecil tidak menunggu tools node. Eksplorasi luas tetap bisa lewat <span class=\"mono\">investigate</span>.", "The planner may still call its delegated tools itself, so a small change does not wait for the tools node. Wide exploration can still go through <span class=\"mono\">investigate</span>."))
                             </div>
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex align-items-center gap-2" data-validation-anchor>
                                 <label class="form-label small mb-0" for="nodeDirectReadPercent">@Lang.T("Batas baca langsung", "Direct reading limit")</label>
                                 <div class="input-group input-group-sm" style="max-width: 7rem">
                                     <input type="number" class="form-control" id="nodeDirectReadPercent" min="0" max="100" step="5" />

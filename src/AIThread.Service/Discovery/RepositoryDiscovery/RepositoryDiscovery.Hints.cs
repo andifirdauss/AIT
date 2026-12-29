@@ -10,7 +10,7 @@ public sealed partial class RepositoryDiscovery
     {
         var seen = new HashSet<string>(Eq);
         foreach (var hint in entry.Profile?.Hints ?? [])
-            if (seen.Add(hint.Name)) yield return hint;
+            if ((entry.Profile!.UnresolvedHttp != null || hint.Kind is not ("config" or "http" or "openapi")) && seen.Add(hint.Name)) yield return hint;
         foreach (var team in entry.Team)
             if (seen.Add(team.Name)) yield return new(team.Name, "team", team.Verification, team.Contracts, team.Remote);
         foreach (var choice in entry.Choices)

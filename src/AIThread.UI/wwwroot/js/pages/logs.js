@@ -127,6 +127,7 @@
     if (!current || !await window.AIThread.ui.confirmAction(t('Hapus insiden ini beserta file pendampingnya?', 'Delete this incident with its companion files?'), t('Hapus', 'Delete'), true)) return;
     try {
       await api.del(`/api/diagnostics/incidents/${encodeURIComponent(incidentId)}`);
+      document.dispatchEvent(new Event('aithread:incidents-deleted'));
       incidentModal.hide();
       loadIncidents();
     } catch (error) {
@@ -138,6 +139,7 @@
     if (!await window.AIThread.ui.confirmAction(t('Hapus semua insiden di mesin ini?', 'Delete every incident on this machine?'), t('Hapus semua', 'Delete all'), true)) return;
     try {
       const count = await api.del('/api/diagnostics/incidents');
+      document.dispatchEvent(new Event('aithread:incidents-deleted'));
       toast(isEn ? `${count} incident(s) deleted.` : `${count} insiden dihapus.`, 'success');
       loadIncidents();
     } catch (error) {
