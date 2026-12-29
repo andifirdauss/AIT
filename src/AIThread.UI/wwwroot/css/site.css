@@ -1134,6 +1134,57 @@ body {
   background: none;
 }
 
+.docs-flow {
+  --flow-step-size: 1.5rem;
+  --flow-step-gap: 0.75rem;
+  --flow-line-color: var(--bs-secondary-color);
+  counter-reset: workflow-step;
+  position: relative;
+  padding: 1rem;
+  border-radius: 8px;
+  background: var(--app-muted-bg);
+  list-style: none;
+}
+
+.docs-flow > li {
+  counter-increment: workflow-step;
+  position: relative;
+  padding-inline-start: calc(var(--flow-step-size) + var(--flow-step-gap));
+  padding-block-end: var(--flow-step-gap);
+}
+
+.docs-flow > li:last-child {
+  padding-block-end: 0;
+}
+
+.docs-flow > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: var(--flow-step-size) 0;
+  inset-inline-start: calc((var(--flow-step-size) - 2px) / 2);
+  border-inline-start: 2px solid var(--flow-line-color);
+}
+
+.docs-flow > li::before {
+  content: counter(workflow-step);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  inline-size: var(--flow-step-size);
+  block-size: var(--flow-step-size);
+  border: 2px solid var(--flow-line-color);
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.docs-flow > li > div {
+  color: var(--bs-secondary-color);
+}
+
 .docs-body blockquote {
   padding: 0.5rem 1rem;
   border-left: 3px solid var(--app-accent);

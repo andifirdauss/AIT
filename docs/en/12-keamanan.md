@@ -1,4 +1,4 @@
-# Security & privacy
+# 12. Security & privacy
 
 AIT reads your code so AI models can plan and change it. All of that content goes through AIT before it reaches a model,
 so AIT can control what is sent along and what is stored. This page explains what AIT does, how to configure it, and its

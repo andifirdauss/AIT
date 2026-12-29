@@ -1,4 +1,4 @@
-# Keamanan & privasi
+# 12. Keamanan & privasi
 
 AIT membaca kode Anda supaya model AI bisa merencanakan dan mengubahnya. Semua isi itu melewati AIT dulu sebelum sampai
 ke model, jadi AIT bisa mengatur apa yang ikut terkirim dan apa yang tersimpan. Halaman ini menjelaskan apa yang

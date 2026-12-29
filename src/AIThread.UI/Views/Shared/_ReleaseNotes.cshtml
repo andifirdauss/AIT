@@ -6,6 +6,19 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.2",
+            Lang.T("Sidebar Dokumentasi kini menampilkan nomor bab lengkap. Alur kerja di Bab 13 tersambung dari prompt hingga Benchmark.",
+                "The Docs sidebar now shows every chapter number. Chapter 13 shows a connected workflow from prompt to Benchmark."),
+            Lang.T("Bab Keamanan & privasi tampil tanpa nomor. Diagram alur dibuat dari karakter teks yang tampak terputus.",
+                "Security & privacy appeared without a chapter number. The text diagram looked disconnected."),
+            Lang.T("Bab 12 tampil di antara Bab 11 dan 13. Lima tahap di Bab 13 dihubungkan dengan garis solid.",
+                "Chapter 12 appears between chapters 11 and 13. A solid line connects the five stages in Chapter 13."),
+            Lang.T("Buka Dokumentasi → Bab 13, lalu lihat bagian Satu thread dari awal sampai akhir.",
+                "Open Docs → Chapter 13, then see One thread from start to finish."),
+            [Lang.T("Perbaikan berlaku dalam Bahasa Indonesia dan Inggris, tanpa perubahan pada cara AIT menjalankan tugas.",
+                "The fixes apply in Indonesian and English without changing how AIT runs tasks.")],
+            [new(Lang.T("Lihat alur kerja", "View the workflow"),
+                Lang.T("/Docs/13-orkestrasi-adaptif#satu-thread-dari-awal-sampai-akhir", "/Docs/13-orkestrasi-adaptif#one-thread-from-start-to-finish"))]),
         new("1.32.1",
             Lang.T("Panduan baru untuk memilih Executor, menyetel paralelisme, dan membaca hasil Benchmark.",
                 "A new guide to choosing executors, tuning concurrency, and reading Benchmark results."),

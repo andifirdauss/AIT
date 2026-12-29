@@ -6,23 +6,13 @@ Since AIT 1.32.0, a change does not always need one model call per file. AIT can
 
 ## One thread from start to finish
 
-```text
-Project prompt
-  ├─ Local preparation: known file outlines and references
-  └─ Planner ← Tools Node findings and current evidence
-       │
-       └─ Contract + tasks + dependencies (settled batches can start early)
-            │
-            └─ Scheduler picks ready tasks and available capacity
-                 │  Local transformation when applicable; otherwise
-                 │  the Executor handles one task or a small group.
-                 │
-                 └─ Per-file checks and journal
-                      │
-                      └─ Configured build, review and tests
-                           ├─ Failure: fix round if budget allows
-                           └─ Finish: summary and Benchmark recording
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Project prompt</strong><div>Local preparation looks up known outlines and references without holding up the Planner.</div></li>
+  <li><strong>Planner builds the plan</strong><div>Tools Node findings and current evidence help define the contract, tasks, and dependencies. Settled batches can start early.</div></li>
+  <li><strong>Scheduler runs ready tasks</strong><div>Use a local transformation when applicable. Otherwise, the Executor handles one task or a small group. Checks and journaling still apply per file.</div></li>
+  <li><strong>Verify the change</strong><div>Run the configured build, review, and tests. If they fail, run a fix round within the budget.</div></li>
+  <li><strong>Summary and Benchmark</strong><div>Report the outcome to the developer and record thread performance.</div></li>
+</ol>
 
 | Role | What it does |
 |---|---|

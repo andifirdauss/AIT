@@ -6,23 +6,13 @@ Sejak AIT 1.32.0, satu perubahan tidak selalu membutuhkan satu panggilan model p
 
 ## Satu thread dari awal sampai akhir
 
-```text
-Prompt proyek
-  ├─ Persiapan lokal: kerangka file dan referensi yang sudah dikenal
-  └─ Planner ← temuan Tools Node dan konteks yang masih valid
-       │
-       └─ Kontrak + tugas + dependensi (batch pasti bisa dikirim lebih awal)
-            │
-            └─ Scheduler memilih tugas siap dan kapasitas yang tersedia
-                 │  Transformasi lokal bila cocok; selain itu Executor
-                 │  mengerjakan satu tugas atau kelompok kecil.
-                 │
-                 └─ Pemeriksaan dan jurnal per file
-                      │
-                      └─ Build, review dan tes sesuai konfigurasi
-                           ├─ Gagal: putaran perbaikan sesuai anggaran
-                           └─ Selesai: ringkasan dan catatan Benchmark
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Prompt proyek</strong><div>Persiapan lokal mencari kerangka dan referensi yang sudah dikenal tanpa menahan Planner.</div></li>
+  <li><strong>Planner menyusun rencana</strong><div>Temuan Tools Node dan konteks yang masih valid membantu menetapkan kontrak, tugas, serta dependensi. Batch yang sudah pasti bisa dikirim lebih awal.</div></li>
+  <li><strong>Scheduler menjalankan tugas siap</strong><div>Pakai transformasi lokal jika cocok. Jika tidak, Executor mengerjakan satu tugas atau kelompok kecil. Pemeriksaan dan jurnal tetap berlaku per file.</div></li>
+  <li><strong>Verifikasi perubahan</strong><div>Jalankan build, review, dan tes sesuai konfigurasi. Jika gagal, jalankan putaran perbaikan sesuai anggaran.</div></li>
+  <li><strong>Ringkasan dan Benchmark</strong><div>Laporkan hasil ke developer dan catat performa thread.</div></li>
+</ol>
 
 | Peran | Yang dikerjakan |
 |---|---|
