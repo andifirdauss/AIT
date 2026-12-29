@@ -6,11 +6,12 @@ banyak model murah (executor) dengan konteks sekecil mungkin, lalu dirangkum (wr
 Anda dalam format yang ia pahami (Anthropic, OpenAI, atau Gemini). AIT tidak terikat ke satu CLI; cara mengarahkan
 tiap CLI ada di [Integrasi CLI](03-integrasi-cli.md).
 
-```
-Anda ─► CLI ─► AIT ─► Planner ─► Executor × N (paralel) ─► Wrapper ─► CLI
-                   │                                                │
-                   └──────────── 9router (semua model) ◄────────────┘
-```
+<ol class="docs-flow" role="list">
+  <li><strong>CLI mengirim prompt ke AIT</strong><div>AIT menerima permintaan dan meneruskan panggilan model melalui 9router.</div></li>
+  <li><strong>Planner menyusun rencana</strong><div>Rencana membagi pekerjaan menjadi tugas dan menetapkan dependensinya.</div></li>
+  <li><strong>Executor mengerjakan tugas siap</strong><div>Beberapa tugas dapat berjalan paralel.</div></li>
+  <li><strong>Wrapper merangkum hasil</strong><div>AIT mengirim ringkasan kembali ke CLI.</div></li>
+</ol>
 
 CLI = Claude Code, Codex CLI, Gemini CLI, opencode, Qwen Code, oh-my-pi, atau CLI lain yang base URL-nya bisa diganti.
 

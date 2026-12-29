@@ -4,10 +4,12 @@ Send prompts to AIT from your phone while the laptop is left running at the offi
 Telegram bot; AIT on the laptop runs planner → executor → wrapper as usual, reports progress to the chat, then sends the
 summary.
 
-```
-Phone (Telegram) ──► Telegram server ◄──(long polling, outgoing connection)── AIT on the laptop ─► Planner ─► Executor × N ─► Wrapper
-                 ◄── live status & summary ─────────────────────────────────────┘
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Send a prompt to the bot from your phone</strong><div>The message reaches Telegram's server.</div></li>
+  <li><strong>AIT pulls the message</strong><div>AIT on the laptop opens an outbound HTTPS connection to Telegram for long polling.</div></li>
+  <li><strong>AIT runs the thread</strong><div>The Planner makes a plan, Executors run tasks, and the Wrapper summarizes the result.</div></li>
+  <li><strong>The bot replies in chat</strong><div>Progress arrives while the thread is running, followed by the summary.</div></li>
+</ol>
 
 AIT **pulls** messages from Telegram (long polling `getUpdates`). All it needs is an outgoing HTTPS connection to
 `api.telegram.org` — no public IP, port forwarding or tunnel such as ngrok, so it still works behind an office

@@ -164,16 +164,11 @@ several projects stays one application without an area.
 | **Short** | Default: Garnet inside AIT (Redis protocol, no TTL). Can be changed — see [Memory storage](#memory-storage). | Until it is `ShortMemoryHours` old (default 24 hours). |
 | **Long** | Default: the `LongMemories` table in the main database. Can be changed — see [Memory storage](#memory-storage). | Permanent until deleted. |
 
-```
-thread done ─► Change entry (wrapper model) ─► short memory (Garnet)
-                                                 │  consolidation worker, every 10 minutes:
-                                                 │  older than 24 hours ─► long memory (DB, same id)
-                                                 ▼
-                                          long memory (database)
-                                                 │  then, in the same pass:
-                                                 ▼
-                                          module Summary updated (Tools node → Wrapper → Planner)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>The thread finishes</strong><div>The Wrapper model writes a <code>Change</code> entry to short memory (Garnet by default).</div></li>
+  <li><strong>The worker moves the entry to long memory</strong><div>Every 10 minutes, the worker moves entries past the age limit (24 hours by default) to the database with the same ID.</div></li>
+  <li><strong>The worker updates the module summary</strong><div>In the same pass, the worker updates the <code>Summary</code> entry using the Tools, Wrapper, or Planner node, in that order.</div></li>
+</ol>
 
 - Memory is moved by a worker, not by expiry (TTL) — so nothing is lost even when the application is down when a memory
   turns 24 hours old. The id stays the same, so the move is safe to repeat.
@@ -428,11 +423,11 @@ migrated.
 
 ## How the planner uses memory
 
-```
-Layer 1 — Module (· Layer · Kind)  → the list of that module's memories
-Layer 2 — Keywords                 → within that list, the ones holding the terms looked for
-read_memory                        → only then is the description read
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Filter by module, layer, and kind</strong><div>Get the matching list of memory entries.</div></li>
+  <li><strong>Match keywords</strong><div>Find entries in that list that contain the requested terms.</div></li>
+  <li><strong>Read the selected entry</strong><div>Use <code>read_memory</code> to load its full description.</div></li>
+</ol>
 
 1. Before the planner runs, the files and classes the prompt names are mapped to modules (the stored code map + rules;
    uncertain ones are mapped by a model in the background without holding the planner).
@@ -479,16 +474,13 @@ terms **and** the terms you use every day, plus the relevant class names.
 The module and layer of every file, decided once and then stored (per project key + path relative to the root, so it
 applies on every developer's machine) so the same file always gets the same answer.
 
-```
-a file named in a prompt / touched by a task
-  ① stored map? ──yes──► use it
-  ② rules: the layer from the suffix/folder/extension (Controller→Entry, BL/Service→Logic, Repository→Data, .cshtml→UI, …),
-     the module from the name without role words (UserController→User) matching the module list ──sure──► store (rule)
-  ③ unsure: a model (Tools node → Wrapper → Planner), one call per group of the same name, must choose an existing
-     module; a new module only when none matches ──► store (AI)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Check the stored file mapping</strong><div>For a file named in the prompt or touched by a task, reuse its mapping if one exists.</div></li>
+  <li><strong>Apply rules when no mapping exists</strong><div>Derive the layer from its suffix, folder, or extension (Controller: Entry; BL/Service: Logic; Repository: Data; .cshtml: UI). Strip role words and match the module, such as UserController to User. Save the result if it matches.</div></li>
+  <li><strong>Use a model when the rules are inconclusive</strong><div>Try Tools, Wrapper, then Planner. Make one call per group of the same name. Choose an existing module when one matches, then save the result.</div></li>
+</ol>
 
-- Before the planner only ① and ② are waited for; ③ runs in parallel, and memory extraction waits for its result.
+- The Planner only waits for steps 1 and 2. Step 3 runs in parallel, and memory extraction waits for its result.
 - Plumbing files without a feature (startup, configuration, layout, helpers) go to the `Core` module.
 - Without an active model node, the module is taken from the file name.
 - **Manual corrections** from the Project menu → detail → *Code map* (*Set file* / *Change*), or through a prompt: the
@@ -592,15 +584,12 @@ members. Its content is Markdown with a fixed structure (the headings are writte
 
 ### How the wiki is built
 
-```
-thread done (each developer) ──► waiting to be summarized (local)
-                                   │  every N hours (default 6) or the "Update now" button:
-                                   ▼
-             1. the model chooses pages: which thread touches which module (purely technical changes are skipped)
-             2. per page: the model rewrites the page from its old content + the new threads (+ screenshots)
-                                   ▼
-             page + revision + images ──► business memory store (can be shared by every developer)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>The finished thread enters the local queue</strong><div>Summaries run at the configured interval (6 hours by default) or via Update now.</div></li>
+  <li><strong>The model selects pages</strong><div>Group threads by the modules they touch. Skip purely technical changes.</div></li>
+  <li><strong>The model updates each page</strong><div>Combine previous content, new threads, and relevant screenshots.</div></li>
+  <li><strong>Save to business memory</strong><div>Pages, revisions, and images can be shared with other developers through a shared store.</div></li>
+</ol>
 
 - The material per thread: the developer's request, the plan summary, the name contract, the list of file changes, and
   the final reply. At most 15 threads / ±60,000 characters per round, at most 5 rounds per run.

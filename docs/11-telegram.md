@@ -4,10 +4,12 @@ Kirim prompt ke AIT dari HP saat laptop ditinggal menyala di kantor atau di ruma
 Telegram pribadi; AIT di laptop menjalankan planner → executor → wrapper seperti biasa, melaporkan progres ke
 chat, lalu mengirim ringkasannya.
 
-```
-HP (Telegram) ──► server Telegram ◄──(long polling, koneksi keluar)── AIT di laptop ─► Planner ─► Executor × N ─► Wrapper
-              ◄── status live & ringkasan ─────────────────────────────┘
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Kirim prompt ke bot dari HP</strong><div>Pesan masuk ke server Telegram.</div></li>
+  <li><strong>AIT mengambil pesan</strong><div>AIT di laptop membuka koneksi HTTPS keluar ke Telegram untuk long polling.</div></li>
+  <li><strong>AIT menjalankan thread</strong><div>Planner menyusun rencana, Executor mengerjakan tugas, dan Wrapper merangkum hasil.</div></li>
+  <li><strong>Bot membalas di chat</strong><div>Progres dikirim saat thread berjalan, lalu disusul ringkasan.</div></li>
+</ol>
 
 AIT **menarik** pesan dari Telegram (long polling `getUpdates`). Yang dibutuhkan hanya koneksi keluar HTTPS ke
 `api.telegram.org` — tidak perlu IP publik, port forwarding, atau tunnel seperti ngrok, jadi tetap bekerja di balik

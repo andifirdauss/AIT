@@ -6,6 +6,18 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.3",
+            Lang.T("Diagram Dokumentasi kini memakai garis solid. Alur planner ke eksekutor tampil sebagai diagram, bukan kode Mermaid.",
+                "Docs diagrams now use solid connectors. Planner to executor flow shows diagrams instead of raw Mermaid code."),
+            Lang.T("Beberapa diagram memakai garis dari karakter teks. Halaman Alur planner ke eksekutor menampilkan kode yang belum dirender.",
+                "Some diagrams used text characters as connectors. The Planner to executor flow page displayed unrendered code."),
+            Lang.T("Tahap dan cabang keputusan tersambung dalam diagram yang menyesuaikan lebar layar.",
+                "Connected stages and decision branches adapt to the width of the screen."),
+            Lang.T("Buka Dokumentasi → Alur planner ke eksekutor untuk melihat alur thread dan keputusan Planner.",
+                "Open Docs → Planner to executor flow to see the thread workflow and Planner decisions."),
+            [Lang.T("Diagram tersedia dalam Bahasa Indonesia dan Inggris. Contoh keluaran terminal tetap berupa teks.",
+                "Diagrams are available in Indonesian and English. Terminal output examples remain text.")],
+            [new(Lang.T("Lihat alur planner ke eksekutor", "View planner to executor flow"), "/Docs/alur-planner-eksekutor")]),
         new("1.32.2",
             Lang.T("Sidebar Dokumentasi kini menampilkan nomor bab lengkap. Alur kerja di Bab 13 tersambung dari prompt hingga Benchmark.",
                 "The Docs sidebar now shows every chapter number. Chapter 13 shows a connected workflow from prompt to Benchmark."),

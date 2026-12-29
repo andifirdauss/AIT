@@ -1227,14 +1227,13 @@ outside the repository (existing snapshots are deleted too).
 
 ### The flow in a thread
 
-```text
-0. Restoring lost tests (AIT, before the planner)
-1. Planner  ──┬── baseline of the relevant tests (AIT, in parallel, files not changed yet)
-2. Execution  │   (implementation + test files, in parallel)
-3. Build      │
-4. Unit tests (AIT) ── failed? ── Tester triage ── fix tasks ── repeat 3–4 (at most 3 rounds)
-5. UI/API testing (Auto Testing), 6. Wrapper + record the results in the catalog
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Restore lost tests</strong><div>AIT restores them before planning starts.</div></li>
+  <li><strong>Plan and record the baseline</strong><div>AIT runs relevant tests in parallel with the Planner, before files change.</div></li>
+  <li><strong>Execute the tasks</strong><div>Work on implementation and test files in parallel as dependencies permit.</div></li>
+  <li><strong>Build and run unit tests</strong><div>The Tester triages regressions. Fix tasks are followed by another build and test run, for up to three fix rounds.</div></li>
+  <li><strong>Finish the thread</strong><div>Run UI/API Auto Testing if enabled. The Wrapper summarizes the results, then AIT records them in the catalog.</div></li>
+</ol>
 
 This stage runs when the project has a `ProjectKey`, the catalog mode is not *Off*, and there is a recognized test
 suite. The catalog is read for at most 10 seconds; a store that cannot be reached makes the unit tests skipped instead of

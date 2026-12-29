@@ -7,11 +7,11 @@ limits.
 A short explanation shows as the **Security & privacy** popup when AIT is opened for the first time. That popup can be
 opened again at any time from the sidebar (the Help group).
 
-```
-Your files & prompts ──► AIT ── secret → {{AIT_SECRET:…}} ──► 9router ──► model
-          ▲                │
-          └── real value ◄─┘  (only when AIT / Claude Code writes to your files)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>AIT receives files and prompts</strong><div>It replaces sensitive values with <code>{{AIT_SECRET:…}}</code> placeholders.</div></li>
+  <li><strong>The model receives masked data</strong><div>9router forwards placeholders, not the original values.</div></li>
+  <li><strong>AIT restores original values only for allowed local actions</strong><div>For example, when an Executor writes a file, the Tester calls the app, or a CLI hook restores permitted arguments. The original values are not sent back to the model.</div></li>
+</ol>
 
 ## Summary
 

@@ -2,36 +2,14 @@
 
 Ringkasan alur satu thread AIT, dari prompt masuk sampai hasil keluar. Rujukan kode ada di setiap bagian; pembahasan panjangnya di [07-cara-kerja.md](07-cara-kerja.md).
 
-```mermaid
-sequenceDiagram
-    participant TO as ThreadOrchestrator
-    participant PA as PlannerAgent
-    participant TN as ToolsNodeAgent
-    participant PS as PlanStream
-    participant EX as ExecutionEngine
-    participant EA as ExecutorAgent
-    participant VS as VerificationStage
-
-    TO->>TO: brief (codeMap, memory, unit test, outside/session changes)
-    loop sampai submit_plan (PlannerMaxSteps)
-        PA->>PA: model + tool call
-        PA->>TN: investigate(tool yang didelegasikan) → temuan + excerpts
-        PA->>PA: read_file / search / list / git langsung (budget karakter)
-        PA->>PS: commit_tasks(batch) → validasi + merge
-        PS->>EX: FeedBatch (bila EarlyExecution)
-        EX->>EA: tugas berjalan selagi planner lanjut
-        PA->>PS: TakeFinished() → "# Committed task results"
-    end
-    PA->>PA: submit_plan → ValidateFinalAsync (merge batch + After)
-    PA-->>TO: PlanningResult(plan) atau Pause(ask_user / izin)
-    TO->>PS: PrepareFinalAsync (ThreadTask sisa + baseline unit test)
-    TO->>PS: RunAsync()
-    PS->>EX: FeedBatch final + Complete()
-    EX->>EA: paralel (MaxParallelTasks, DependsOn / After)
-    EX-->>TO: ExecutionSummary
-    TO->>VS: build + reviewer + unit test + putaran fix V<n>-<m>
-    TO->>TO: testing (Tester) → wrapper → MemoryExtractor → publish
-```
+<ol class="docs-flow" role="list">
+  <li><strong>ThreadOrchestrator menyiapkan brief</strong><div>Sertakan peta kode, memory, tes terkait, serta perubahan workspace dan sesi.</div></li>
+  <li><strong>PlannerAgent menyelidiki dan menyusun rencana</strong><div>Gunakan tool langsung sesuai anggaran atau delegasikan penyelidikan ke Tools Node.</div></li>
+  <li><strong>PlanStream menerima batch pasti</strong><div>Jika eksekusi selama planning aktif, Executor mulai mengerjakan batch itu. Hasilnya kembali ke Planner pada giliran berikutnya.</div></li>
+  <li><strong>Planner mengirim rencana akhir</strong><div>Gabungkan dengan batch awal dan validasi dependensi. Jika perlu jawaban atau izin developer, jeda thread.</div></li>
+  <li><strong>ExecutionEngine menjalankan tugas tersisa</strong><div>Siapkan baseline sebelum file berubah. Jalankan tugas siap sesuai dependensi dan kapasitas, lalu kumpulkan hasilnya.</div></li>
+  <li><strong>VerificationStage memeriksa hasil</strong><div>Build, review, unit test, dan perbaikan sesuai konfigurasi. Setelah itu, lanjutkan testing, ringkasan, memory, dan publikasi jika diminta dan disetujui.</div></li>
+</ol>
 
 ## 1. Persiapan
 
@@ -55,22 +33,21 @@ Tiap giliran: model menjawab, tool call dijalankan **paralel** dengan `Task.When
 - `ask_user` dan izin developer → planner **pause**. `PlannerConversation` disimpan; jawaban developer melanjutkan lewat `ResumeAsync` / `ResumeApprovalAsync`.
 - Balasan tanpa tool call = `DirectAnswer`; rencana berbentuk JSON di teks tetap dicoba di-parse (`ThreadPlan.TryParseFromText`).
 
-```mermaid
-flowchart TD
-    A["Balasan planner"] --> B{"Ada tool call?"}
-    B -- tidak --> C{"JSON rencana valid di teks?"}
-    C -- ya --> D["SubmitPlanAsync"]
-    C -- tidak --> E["Nudge, minta submit_plan"]
-    B -- ya --> F["Jalankan tool paralel"]
-    F --> G{"Ada ask_user / izin?"}
-    G -- ya --> H["Pause, simpan PlannerConversation"]
-    G -- tidak --> I{"Ada commit_tasks?"}
-    I -- ya --> J["Validasi + merge + FeedBatch"]
-    I -- tidak --> K{"Ada submit_plan?"}
-    J --> K
-    K -- ya --> D
-    K -- tidak --> A
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Periksa balasan Planner</strong>
+    <ul class="docs-flow-branches" role="list">
+      <li><strong>Tanpa tool call:</strong> validasi rencana yang dikirim sebagai teks jika ada. Jika belum ada rencana atau jawaban yang dapat diterima, minta <code>submit_plan</code>.</li>
+      <li><strong>Ada tool call:</strong> jalankan tool yang dapat diproses secara paralel, lalu periksa hasilnya.</li>
+    </ul>
+  </li>
+  <li><strong>Jika tool berjalan, periksa hasilnya</strong>
+    <ul class="docs-flow-branches" role="list">
+      <li><strong>Pertanyaan atau izin:</strong> simpan <code>PlannerConversation</code> dan jeda untuk menunggu developer.</li>
+      <li><strong><code>commit_tasks</code>:</strong> validasi dan gabungkan batch. Kirim ke eksekusi awal jika fitur aktif, lalu teruskan planning.</li>
+      <li><strong><code>submit_plan</code>:</strong> validasi rencana akhir. Tanpa rencana yang diterima atau jeda, lanjutkan ke giliran Planner berikutnya sesuai anggaran.</li>
+    </ul>
+  </li>
+</ol>
 
 ## 3. `commit_tasks`
 

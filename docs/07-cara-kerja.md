@@ -1196,14 +1196,13 @@ disimpan di luar repository (snapshot yang ada ikut dihapus).
 
 ### Alur di thread
 
-```text
-0. Pemulihan test yang hilang (AIT, sebelum planner)
-1. Planner  ──┬── baseline test relevan (AIT, paralel, file belum berubah)
-2. Eksekusi   │   (implementasi + file test, paralel)
-3. Build      │
-4. Unit test (AIT) ── gagal? ── triase Tester ── tugas perbaikan ── ulangi 3–4 (maks 3 putaran)
-5. Testing UI/API (Auto Testing), 6. Wrapper + catat hasil ke katalog
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Pulihkan test yang hilang</strong><div>AIT memulihkannya sebelum Planner mulai.</div></li>
+  <li><strong>Susun rencana dan ukur baseline</strong><div>AIT menjalankan test relevan secara paralel dengan Planner, sebelum file berubah.</div></li>
+  <li><strong>Eksekusi tugas</strong><div>Kerjakan implementasi dan file test secara paralel sesuai dependensi.</div></li>
+  <li><strong>Build dan jalankan unit test</strong><div>Jika ada regresi, Tester melakukan triase. Tugas perbaikan diikuti build dan unit test ulang, maksimal tiga putaran.</div></li>
+  <li><strong>Selesaikan thread</strong><div>Jalankan Auto Testing UI/API jika aktif. Wrapper merangkum hasil, lalu AIT mencatatnya ke katalog.</div></li>
+</ol>
 
 Tahap ini berjalan bila project punya `ProjectKey`, mode katalog bukan *Mati*, dan ada suite test yang dikenali.
 Katalog dibaca paling lama 10 detik; store yang tidak bisa dihubungi membuat unit test dilewati, bukan menahan thread.

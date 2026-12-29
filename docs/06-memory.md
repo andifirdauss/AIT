@@ -157,16 +157,11 @@ terdekat, tanpa awalan yang sama di semua area. Hanya diisi bila manifest-nya be
 | **Short** | Default: Garnet di dalam AIT (protokol Redis, tanpa TTL). Bisa diganti — lihat [Penyimpanan memory](#penyimpanan-memory). | Sampai berumur `ShortMemoryHours` (default 24 jam). |
 | **Long** | Default: tabel `LongMemories` di database utama. Bisa diganti — lihat [Penyimpanan memory](#penyimpanan-memory). | Permanen sampai dihapus. |
 
-```
-thread selesai ─► entri Change (model wrapper) ─► short memory (Garnet)
-                                                    │  worker konsolidasi, tiap 10 menit:
-                                                    │  umur > 24 jam ─► long memory (DB, id sama)
-                                                    ▼
-                                             long memory (database)
-                                                    │  lalu, di putaran yang sama:
-                                                    ▼
-                                             Summary modul diperbarui (node Tools → Wrapper → Planner)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Thread selesai</strong><div>Model Wrapper menulis entri <code>Change</code> ke short memory (Garnet secara default).</div></li>
+  <li><strong>Worker memindahkan entri ke long memory</strong><div>Setiap 10 menit, worker memindahkan entri yang melampaui batas umur (default 24 jam) ke database dengan ID yang sama.</div></li>
+  <li><strong>Worker memperbarui ringkasan modul</strong><div>Dalam putaran yang sama, worker memperbarui entri <code>Summary</code>, dengan urutan node Tools, Wrapper, lalu Planner.</div></li>
+</ol>
 
 - Memory dipindah oleh worker, bukan oleh kedaluwarsa (TTL) — jadi tidak ada yang hilang walau aplikasi mati saat
   sebuah memory berumur 24 jam. Id tetap sama sehingga pemindahan aman diulang.
@@ -414,11 +409,11 @@ menunggu node model, atau waktu putaran terakhir), pesan terakhir (mis. backup g
 
 ## Cara planner memakai memory
 
-```
-Lapis 1 — Modul (· Layer · Jenis)  → daftar memory modul itu
-Lapis 2 — Keyword                  → di dalam daftar itu, yang memuat istilah yang dicari
-read_memory                        → baru deskripsinya dibaca
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Filter modul, layer, dan jenis</strong><div>Ambil daftar memory yang sesuai.</div></li>
+  <li><strong>Cocokkan keyword</strong><div>Cari entri yang memuat istilah di dalam daftar itu.</div></li>
+  <li><strong>Baca entri terpilih</strong><div>Ambil deskripsi lengkap dengan <code>read_memory</code>.</div></li>
+</ol>
 
 1. Sebelum planner jalan, file dan class yang disebut prompt dipetakan ke modul (peta kode yang tersimpan + aturan;
    yang ragu dipetakan model di belakang tanpa menahan planner).
@@ -463,16 +458,13 @@ sebaiknya memuat istilah bahasa Inggris **dan** istilah yang Anda pakai sehari-h
 Modul dan layer setiap file, diputuskan sekali lalu disimpan (per project key + path relatif root, jadi berlaku di mesin
 semua developer) supaya file yang sama selalu mendapat jawaban yang sama.
 
-```
-file disebut prompt / disentuh tugas
-  ① peta tersimpan? ──ya──► pakai
-  ② aturan: layer dari akhiran/folder/ekstensi (Controller→Entry, BL/Service→Logic, Repository→Data, .cshtml→UI, …),
-     modul dari nama tanpa kata peran (UserController→User) yang cocok dengan daftar modul ──yakin──► simpan (aturan)
-  ③ ragu: model (Tools node → Wrapper → Planner), satu panggilan per kelompok nama yang sama, wajib memilih modul
-     yang ada; modul baru hanya bila tidak ada yang cocok ──► simpan (AI)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Cek peta file tersimpan</strong><div>Untuk file yang disebut prompt atau disentuh tugas, pakai kembali peta yang sudah ada.</div></li>
+  <li><strong>Terapkan aturan bila belum ada peta</strong><div>Layer mengikuti akhiran, folder, atau ekstensi (Controller: Entry; BL/Service: Logic; Repository: Data; .cshtml: UI). Cocokkan nama tanpa kata peran dengan daftar modul, misalnya UserController ke User. Simpan hasil jika cocok.</div></li>
+  <li><strong>Pakai model jika aturan belum cukup</strong><div>Urutan node: Tools, Wrapper, Planner. Satu panggilan per kelompok nama yang sama. Pilih modul yang ada bila cocok, lalu simpan hasilnya.</div></li>
+</ol>
 
-- Sebelum planner hanya ① dan ② yang ditunggu; ③ berjalan paralel, dan ekstraksi memory menunggu hasilnya.
+- Planner hanya menunggu langkah 1 dan 2. Langkah 3 berjalan paralel, dan ekstraksi memory menunggu hasilnya.
 - File plumbing tanpa fitur (startup, konfigurasi, layout, helper) masuk modul `Core`.
 - Tanpa node model aktif, modul diambil dari nama file.
 - **Koreksi manual** dari menu Proyek → detail → *Peta kode* (*Atur file* / *Ubah*), atau lewat prompt: planner
@@ -572,15 +564,12 @@ baru. Isinya Markdown dengan struktur tetap:
 
 ### Cara wiki dibangun
 
-```
-thread selesai (tiap developer) ──► menunggu dirangkum (lokal)
-                                       │  tiap N jam (default 6) atau tombol "Perbarui sekarang":
-                                       ▼
-                 1. model memilih halaman: thread mana menyentuh modul apa (perubahan teknis murni dilewati)
-                 2. per halaman: model menulis ulang halaman dari isi lama + thread baru (+ screenshot)
-                                       ▼
-                 halaman + revisi + gambar ──► store business memory (bisa dibagi semua developer)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>Thread selesai dan masuk antrean lokal</strong><div>Perangkuman berjalan sesuai interval (default 6 jam) atau lewat tombol Perbarui sekarang.</div></li>
+  <li><strong>Model memilih halaman</strong><div>Kelompokkan thread menurut modul yang disentuh. Lewati perubahan teknis murni.</div></li>
+  <li><strong>Model memperbarui halaman</strong><div>Gabungkan isi lama, thread baru, dan screenshot yang relevan.</div></li>
+  <li><strong>Simpan ke business memory</strong><div>Halaman, revisi, dan gambar dapat dibagi ke developer lain lewat store bersama.</div></li>
+</ol>
 
 - Bahan tiap thread: permintaan developer, ringkasan rencana, kontrak nama, daftar perubahan file, dan balasan akhir.
   Maks 15 thread / ±60.000 karakter per putaran, maks 5 putaran per jalan.

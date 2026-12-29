@@ -7,11 +7,11 @@ dilakukan AIT, cara mengaturnya, dan batasannya.
 Penjelasan singkatnya muncul sebagai popup **Keamanan & privasi** saat AIT pertama kali dibuka. Popup itu bisa dibuka
 lagi kapan saja dari sidebar (grup Bantuan).
 
-```
-File & prompt Anda ──► AIT ── secret → {{AIT_SECRET:…}} ──► 9router ──► model
-       ▲                 │
-       └── nilai asli ◄──┘  (hanya saat AIT / Claude Code menulis ke file Anda)
-```
+<ol class="docs-flow" role="list">
+  <li><strong>AIT menerima file dan prompt</strong><div>Nilai sensitif diganti placeholder <code>{{AIT_SECRET:…}}</code>.</div></li>
+  <li><strong>Model menerima data yang sudah disamarkan</strong><div>Yang diteruskan melalui 9router adalah placeholder, bukan nilai aslinya.</div></li>
+  <li><strong>AIT memulihkan nilai asli hanya pada aksi lokal yang diizinkan</strong><div>Contohnya saat Executor menulis file, Tester memanggil aplikasi, atau hook CLI memulihkan argumen yang diizinkan. Nilai asli tidak dikirim kembali ke model.</div></li>
+</ol>
 
 ## Ringkasan
 

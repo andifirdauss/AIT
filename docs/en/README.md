@@ -6,11 +6,12 @@ models (executors) with the smallest possible context, then summarized (the wrap
 agent in the format it understands (Anthropic, OpenAI or Gemini). AIT is not tied to one CLI; how to point each CLI
 at it is in [CLI integration](03-integrasi-cli.md).
 
-```
-You ─► CLI ─► AIT ─► Planner ─► Executor × N (parallel) ─► Wrapper ─► CLI
-                  │                                                │
-                  └──────────── 9router (all models) ◄─────────────┘
-```
+<ol class="docs-flow" role="list">
+  <li><strong>The CLI sends a prompt to AIT</strong><div>AIT receives the request and routes model calls through 9router.</div></li>
+  <li><strong>The Planner builds a plan</strong><div>The plan splits the work into tasks and defines their dependencies.</div></li>
+  <li><strong>Executors work on ready tasks</strong><div>Multiple tasks can run in parallel.</div></li>
+  <li><strong>The Wrapper summarizes the result</strong><div>AIT sends the summary back to the CLI.</div></li>
+</ol>
 
 CLI = Claude Code, Codex CLI, Gemini CLI, opencode, Qwen Code, oh-my-pi, or any other CLI whose base URL can be changed.
 
