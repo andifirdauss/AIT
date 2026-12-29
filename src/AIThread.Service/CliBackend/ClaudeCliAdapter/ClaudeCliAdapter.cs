@@ -24,6 +24,7 @@ public sealed partial class ClaudeCliAdapter(IOptions<AIThreadOptions> options, 
     public string Tool => CliModelId.Claude;
 
     public string Name => DisplayName;
+    public int AvailableProcesses => _slots.Available;
 
     // Claude Code's model aliases: each follows the provider's newest model of that family.
     private static readonly IReadOnlyList<string> Models = ["opus", "sonnet", "haiku", "fable"];

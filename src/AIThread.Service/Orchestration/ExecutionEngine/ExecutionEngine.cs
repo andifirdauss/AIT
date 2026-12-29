@@ -25,17 +25,37 @@ public sealed record TaskResult(string TaskKey, string File, ThreadTaskStatus St
 
 public sealed record ExecutionSummary(IReadOnlyList<TaskResult> Results, long WallMs, long SumMs, int Tokens);
 
-// Runs the task DAG: every task whose dependencies succeeded starts immediately, so the stage takes as long as
-// the slowest chain — not the sum of all tasks. Tasks whose dependency failed are skipped, not attempted. Tasks may
-// keep arriving while it runs (ExecutionFeed): each starts as soon as its dependencies are done.
+// Runs the task DAG. Ready tasks get free start slots by longest known downstream chain, then by plan order.
+// Tasks whose dependency failed are skipped, not attempted. More tasks can arrive through ExecutionFeed.
 // Delete and move tasks are done by FileOperations without a model.
 public sealed partial class ExecutionEngine(IExecutorAgent executor, INodeConcurrencyLimiter limiter, IFileOperations fileOperations,
-    IModelHealth health, IExecutorRouting routing) : IExecutionEngine
+    IModelHealth health, IExecutorRouting routing, IEnumerable<ICliEngine> cliEngines, INodeCaller caller,
+    INodePromptBuilder prompts, ISecretGuard secrets, IWorkflowOptimizer optimizer) : IExecutionEngine
 {
     private static string NoModel => Lang.T("tanpa model", "no model");
 
     private readonly object _dispatch = new();
+    private readonly Dictionary<string, ICliEngine> _cli = cliEngines.ToDictionary(engine => engine.Tool, StringComparer.OrdinalIgnoreCase);
     private int _roundRobin;
+
+    private sealed record PreparedEdit(AiNode? Node, TextFileState State, string? Reply, int Tokens);
+
+    private sealed record ScheduledTask(PlanTask Task, ThreadTask Entity, ThreadPlan Plan, int Order)
+    {
+        public int Rank { get; set; }
+        public int Successors { get; set; }
+        public long? Released { get; init; }
+        public long? ReadyAt { get; set; }
+        public string? Decision { get; set; }
+        public string? Group { get; set; }
+        public long? Started { get; set; }
+        public long? Ended { get; set; }
+        public long QueueMs { get; set; }
+        public long BackendMs { get; set; }
+        public long GenerateMs { get; set; }
+        public long ApplyMs { get; set; }
+        public bool Overloaded { get; set; }
+    }
 
     // One progress line per finished task, in columns sized for the whole batch: icon, id, seconds, executor, text.
     private sealed record TaskLine(int IdWidth, int NodeWidth, bool Nested)

@@ -13,12 +13,12 @@ public sealed class MemoryReplicaWorker(SwitchableShortMemoryStore shortStore, L
     IActivityLogService activity, IEventBus events, ILogger<MemoryReplicaWorker> logger, ISidebarActivity sidebar) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
-        RefreshAsync("Short memory", shortStore.SyncAsync,
+        RefreshAsync("Short memory", SidebarOperation.SyncShortMemory, shortStore.SyncAsync,
             () => (shortStore.HasReplica, shortStore.RemoteConnected, shortStore.SyncConflicts), stoppingToken),
-        RefreshAsync("Long memory", longStore.SyncAsync,
+        RefreshAsync("Long memory", SidebarOperation.SyncLongMemory, longStore.SyncAsync,
             () => (longStore.HasReplica, longStore.RemoteConnected, longStore.SyncConflicts), stoppingToken));
 
-    private async Task RefreshAsync(string level, Func<CancellationToken, Task> sync,
+    private async Task RefreshAsync(string level, SidebarOperation operation, Func<CancellationToken, Task> sync,
         Func<(bool Enabled, bool Online, int Conflicts)> status, CancellationToken stoppingToken)
     {
         var offline = false;
@@ -27,7 +27,7 @@ public sealed class MemoryReplicaWorker(SwitchableShortMemoryStore shortStore, L
         {
             try
             {
-                using (status().Enabled ? sidebar.Begin(SidebarArea.Memory) : null)
+                using (status().Enabled ? sidebar.Begin(SidebarArea.Memory, operation) : null)
                     await sync(stoppingToken);
                 var current = status();
                 if (current.Enabled && !current.Online && !offline)

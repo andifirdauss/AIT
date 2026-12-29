@@ -30,6 +30,7 @@ public sealed partial class AntigravityCliAdapter(IOptions<AIThreadOptions> opti
     public string Tool => CliModelId.Antigravity;
 
     public string Name => DisplayName;
+    public int AvailableProcesses => _slots.Available;
 
     private sealed record DetectCache(CliBackendStatusDto Status, DateTime CheckedAt);
 

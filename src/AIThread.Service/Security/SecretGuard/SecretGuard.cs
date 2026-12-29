@@ -45,6 +45,7 @@ public sealed partial class SecretGuard(IDataProtectionProvider dataProtection, 
     private readonly Lock _keyLock = new();
     private byte[]? _key;
     private int _distinctiveVersion;
+    private volatile object _evidenceIdentity = new();
     private (int Version, Regex? Pattern) _distinctivePattern;
     private volatile bool _enabled = true;
     private volatile bool _maskPassthrough = true;
@@ -52,6 +53,9 @@ public sealed partial class SecretGuard(IDataProtectionProvider dataProtection, 
     private long _restored;
 
     public bool Enabled => _enabled;
+
+    (object Identity, int KnownVersion)? ISecretGuard.EvidenceScope =>
+        _enabled && _allowed.Count == 0 ? (_evidenceIdentity, Volatile.Read(ref _distinctiveVersion)) : null;
 
     public bool MaskPassthrough => _enabled && _maskPassthrough;
 

@@ -55,7 +55,6 @@ public sealed class BasicOnboardingMatrixTests
     {
         Assert.Contains("const order = () => ['profile', 'project', 'memory', ...(state.path === 'cli' ? ['router', 'model', 'cli'] : ['desktop'])]", Script);
         Assert.Contains("path === 'cli' ? basicCli.status(state) : null", Script);
-        Assert.Contains("const hub = path === 'desktop'", Script);
         Assert.Contains("if (!cli) ready.desktop", Script);
         Assert.Contains("state.path === 'cli' ? '9router + CLI'", Script);
         Assert.Contains("t('Memori untuk AI desktop', 'Memory for desktop AI')", Script);

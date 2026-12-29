@@ -23,7 +23,20 @@ public sealed partial class PlannerAgent
         var question = PlannerToolRunner.Str(args, "question");
         if (question is null) return new PlannerToolOutcome("Error: \"question\" is required.", null, true);
         var agent = PlannerToolRunner.Str(args, "agent");
-        var group = run.Groups.Count == 1 ? run.Groups[0] : run.Groups.FirstOrDefault(g => string.Equals(g.Key, agent, StringComparison.OrdinalIgnoreCase));
+        var lookup = args["lookup"] as JsonObject;
+        var tool = lookup is null ? null : PlannerToolRunner.Str(lookup, "tool");
+        var holder = tool is null ? null : run.Groups.FirstOrDefault(g =>
+            (agent is null || string.Equals(g.Key, agent, StringComparison.OrdinalIgnoreCase)) && g.Tools.Contains(tool));
+        if (holder is not null && tool is not null && lookup?["args"] is JsonObject parameters
+            && WorkflowPaths.LocalReadFits(tool, PlannerToolRunner.Int(parameters, "startLine"), PlannerToolRunner.Int(parameters, "endLine"),
+                PlannerToolRunner.Bool(parameters, "wide") || tool == PlannerTools.SearchText && string.IsNullOrWhiteSpace(PlannerToolRunner.Str(parameters, "path")),
+                PlannerToolRunner.Bool(parameters, "regex")) && Interlocked.Increment(ref run.LocalLookups) <= 8)
+        {
+            await PlannerToolRunner.AnnounceAsync(tool, parameters, "Planner (local lookup)", string.Empty, recorder, progress, cancellationToken, badge);
+            var local = await runner.RunAsync(tool, parameters, input with { CanApprove = false }, tools, run.MemoriesRead, string.Empty, recorder, progress, cancellationToken);
+            return local with { Output = PlannerToolRunner.Limit(local.Output, 8_000) };
+        }
+        var group = holder ?? (run.Groups.Count == 1 ? run.Groups[0] : run.Groups.FirstOrDefault(g => string.Equals(g.Key, agent, StringComparison.OrdinalIgnoreCase)));
         if (group is null)
             return new PlannerToolOutcome($"Error: \"agent\" must be one of: {string.Join(", ", run.Groups.Select(g => g.Key))}.", null, true);
 

@@ -7,7 +7,7 @@ public sealed partial class ToolsNodeAgent
 {
     private async Task<PlannerToolOutcome> RunToolAsync(
         ToolCall call,
-        ToolsNodeGroup group,
+        IReadOnlySet<string> available,
         PlannerInput input,
         WorkspaceTools tools,
         HashSet<Guid> memoriesRead,
@@ -18,7 +18,6 @@ public sealed partial class ToolsNodeAgent
         string? badge,
         CancellationToken cancellationToken)
     {
-        var available = PlannerTools.ToolsNodeTools(group.Tools);
         if (!available.Contains(call.Name))
             return new PlannerToolOutcome($"Error: tool '{call.Name}' is not available. Available: {string.Join(", ", available)}, {PlannerTools.ReportFindings}.", null, true);
 

@@ -21,7 +21,35 @@ public sealed partial class PlannerToolRunner
     {
         var real = (JsonObject)args.DeepClone();
         if (!PlannerTools.DatabaseReads.Contains(tool)) secrets.RestoreJson(real);
-        var outcome = await RunToolAsync(tool, real, args, input, tools, memoriesRead, prefix, recorder, progress, cancellationToken);
-        return outcome with { Output = secrets.Redact(outcome.Output) };
+        if (tool == PlannerTools.ReadFile)
+        {
+            var path = Str(real, "path") ?? string.Empty;
+            var (from, to) = (Int(real, "startLine"), Int(real, "endLine"));
+            var result = await recorder.Workflow.ReadAsync(tool, real, tools.Scope, ExecuteAsync, cancellationToken,
+                (start, end) => ExecuteWithAsync(new JsonObject { ["path"] = path, ["startLine"] = start, ["endLine"] = end }));
+            // Record only actual tool requests (including cache hits), not speculative reads or gap fills.
+            if (!result.IsError && !result.Output.StartsWith("Error:", StringComparison.Ordinal) && tools.Scope.TryResolve(path, out var full, out _))
+            {
+                var start = Math.Max(1, from ?? 1);
+                var relative = tools.Scope.ToRelative(full);
+                functionCalls.Read(input.Project.ProjectId, input.Project.RootPath, relative, start, to ?? start + WorkspaceTools.MaxReadLines - 1);
+                recorder.Investigation.Read(secrets.Redact(relative), start, to);
+            }
+            return result;
+        }
+        return WorkflowContext.CanCoalesce(tool)
+            ? await recorder.Workflow.ReadAsync(tool, real, tools.Scope, ExecuteAsync, cancellationToken)
+            : await ExecuteAsync();
+
+        Task<PlannerToolOutcome> ExecuteAsync() => ExecuteWithAsync(real);
+
+        async Task<PlannerToolOutcome> ExecuteWithAsync(JsonObject request)
+        {
+            var outcome = await RunToolAsync(tool, request, args, input, tools, memoriesRead, prefix, recorder, progress, cancellationToken);
+            var output = tool == PlannerTools.CodeOutline
+                ? secrets.RedactFile(string.Empty, outcome.Output, Security.SecretPolicy.Load(tools.Scope.Root).Keys)
+                : secrets.Redact(outcome.Output);
+            return outcome with { Output = output };
+        }
     }
 }

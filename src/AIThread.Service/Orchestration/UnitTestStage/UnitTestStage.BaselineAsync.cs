@@ -9,7 +9,8 @@ public sealed partial class UnitTestStage
 {
     // Results before the change for the tests that have none yet: an environment skip remembered on this machine, an
     // earlier result of the same code, or a run now. Never throws; a test it could not run has no baseline.
-    private async Task BaselineAsync(UnitTestSession session, IReadOnlyList<UnitTestCase> tests, ThreadRecorder recorder, CancellationToken cancellationToken)
+    private async Task BaselineAsync(UnitTestSession session, IReadOnlyList<UnitTestCase> tests, ThreadRecorder recorder, CancellationToken cancellationToken,
+        IReadOnlyDictionary<Guid, int> priority)
     {
         try
         {
@@ -34,7 +35,7 @@ public sealed partial class UnitTestStage
             }
             if (toRun.Count == 0 || session.BaselineClosed) return;
 
-            var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, toRun, session.Timeout, retryFailures: false, cancellationToken);
+            var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, toRun, session.Timeout, retryFailures: false, cancellationToken, priority);
             // An earlier batch can start writing during this test run. Its results are not a baseline.
             if (session.BaselineClosed) return;
             foreach (var (id, verdict) in execution.Verdicts) session.Baseline.TryAdd(id, verdict);

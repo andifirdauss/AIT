@@ -7,7 +7,8 @@ namespace AIThread.API.Controllers;
 
 [ApiController]
 [Route("api/nodes")]
-public class NodesController(INodeService nodeService, INodeBenchmarkService benchmark) : ControllerBase
+public class NodesController(INodeService nodeService, INodeBenchmarkService benchmark, IWorkflowOptimizer optimizer,
+    ISettingService settings) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<NodeDto>>>> GetAll(CancellationToken cancellationToken) =>
@@ -37,6 +38,26 @@ public class NodesController(INodeService nodeService, INodeBenchmarkService ben
     [HttpGet("benchmark/changes")]
     public async Task<ActionResult<ApiResponse<ChangeBenchmarkDto>>> Changes(CancellationToken cancellationToken) =>
         ApiResponse<ChangeBenchmarkDto>.Ok(await benchmark.GetChangesAsync(cancellationToken));
+
+    [HttpGet("benchmark/replay/{threadId:guid}")]
+    public async Task<ApiResponse<WorkflowReplayDto>> Replay(Guid threadId, [FromQuery] int slots, CancellationToken cancellationToken) =>
+        ApiResponse<WorkflowReplayDto>.Ok(await benchmark.ReplayAsync(threadId, slots, cancellationToken));
+
+    [HttpPost("benchmark/compare-live")]
+    public async Task<ApiResponse<WorkflowLiveDto>> CompareLive(WorkflowLiveRequest request, CancellationToken cancellationToken) =>
+        ApiResponse<WorkflowLiveDto>.Ok(await benchmark.CompareLiveAsync(request, cancellationToken));
+
+    [HttpGet("benchmark/optimizer")]
+    public async Task<ApiResponse<WorkflowOptimizerDto>> Optimizer(CancellationToken cancellationToken) =>
+        ApiResponse<WorkflowOptimizerDto>.Ok(optimizer.Report((await settings.GetRuntimeAsync(cancellationToken)).MaxParallelTasks));
+
+    [HttpPut("benchmark/optimizer")]
+    public async Task<ApiResponse<WorkflowOptimizerDto>> Optimize(WorkflowPolicyRequest request, CancellationToken cancellationToken) =>
+        ApiResponse<WorkflowOptimizerDto>.Ok(optimizer.Configure(request, (await settings.GetRuntimeAsync(cancellationToken)).MaxParallelTasks));
+
+    [HttpPost("benchmark/optimizer/undo")]
+    public async Task<ApiResponse<WorkflowOptimizerDto>> UndoOptimization(CancellationToken cancellationToken) =>
+        ApiResponse<WorkflowOptimizerDto>.Ok(optimizer.Undo((await settings.GetRuntimeAsync(cancellationToken)).MaxParallelTasks));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ApiResponse<NodeDto>>> Get(Guid id, CancellationToken cancellationToken) =>

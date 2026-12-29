@@ -24,10 +24,12 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
     public Guid ThreadId => threadId;
     internal bool WriteStarted => _writeStarted;
     internal string? BackupWarning => _backupWarning;
+    internal WorkflowContext? Workflow { get; init; }
 
     public async Task BeforeWriteAsync(string fullPath)
     {
         _writeStarted = true;
+        Workflow?.WorkspaceChanged(fullPath);
         // Relative inside the root; absolute for a file outside it the developer allowed.
         var path = scope.ToDisplay(fullPath);
         if (_snapshots.ContainsKey(path)) return;
@@ -62,6 +64,7 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
     // Also called after a delete or a move away: the file is then gone, and Removed tells ThreadRollback to restore it.
     public async Task AfterWriteAsync(string fullPath)
     {
+        Workflow?.WorkspaceChanged(fullPath);
         if (!_snapshots.TryGetValue(scope.ToDisplay(fullPath), out var id)) return;
 
         var removed = !File.Exists(fullPath);

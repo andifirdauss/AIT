@@ -19,7 +19,7 @@ public sealed partial class RepositoryDiscovery
                     var state = await LoadAsync(ct);
                     if (!state.Entries.TryGetValue(id, out var entry)) continue;
                     var previous = new Entry(entry.Owner) { Profile = entry.Profile };
-                    using var activity = sidebar?.Begin(SidebarArea.Project);
+                    using var activity = sidebar?.Begin(SidebarArea.Project, SidebarOperation.ScanIntegrations);
                     entry.Dirty = true;
                     await SaveAsync(state, ct);
                     Scan(entry, ct);

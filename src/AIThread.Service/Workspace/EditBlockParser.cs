@@ -9,7 +9,11 @@ public sealed record EditBlock(string Search, string Replace)
 
 // Errors: what is wrong with the output's format, for the executor's retry. Any error rejects the whole edit, also when
 // some blocks parsed: applying only part of the change would leave the file half done.
-public sealed record ParsedEdit(IReadOnlyList<EditBlock> Blocks, string? Summary, IReadOnlyList<string> Errors);
+public sealed record ParsedEdit(IReadOnlyList<EditBlock> Blocks, string? Summary, IReadOnlyList<string> Errors)
+{
+    // The only error is an unclosed final block. The entire reply is still invalid until corrected.
+    internal bool IncompleteTail { get; init; }
+}
 
 // Parses executor output made of Aider-style blocks:
 //   <<<<<<< SEARCH
@@ -93,7 +97,7 @@ public static partial class EditBlockParser
 
         if (state != State.Outside) errors.Add($"Block #{blocks.Count + 1}: the last block is not closed with >>>>>>> REPLACE (was the output cut off?).");
         if (blocks.Count == 0 && errors.Count == 0) errors.Add(Diagnose(lines));
-        return new ParsedEdit(blocks, summary, errors);
+        return new ParsedEdit(blocks, summary, errors) { IncompleteTail = state != State.Outside && errors.Count == 1 };
     }
 
     // Why an output without any marker is not an edit, in words the model can act on.

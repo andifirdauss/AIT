@@ -15,7 +15,8 @@ public sealed partial class VerificationStage
         {
             var buildText = build is null ? null : BuildReport.Format(build, input.Scope);
             return await reviewerAgent.ReviewAsync(reviewer, input.Request.Prompt, input.Plan, tasks, results, buildText, cancellationToken,
-                s => s.ReportAsync("Reviewer", recorder, progress, cancellationToken));
+                s => s.ReportAsync("Reviewer", recorder, progress, cancellationToken),
+                recorder.Workflow.EvidenceBrief(input.Scope, tasks, recorder.Workflow.Path == WorkflowPath.Deep ? 8_000 : 4_000));
         }
         catch (NineRouterException ex)
         {

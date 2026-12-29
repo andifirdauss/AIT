@@ -364,6 +364,7 @@ public class CliEngineTests
         public string Tool => tool;
 
         public string Name => name;
+        public int AvailableProcesses => 1;
 
         public Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default) => Task.FromResult(models);
 

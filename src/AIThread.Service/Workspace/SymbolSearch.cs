@@ -101,12 +101,14 @@ public sealed class SymbolSearch(WorkspaceScope scope, bool typescriptPilot = fa
         var builder = new System.Text.StringBuilder();
         var count = 0;
         var filesWithMatches = 0;
+        var policy = Security.SecretPolicy.Load(scope.Root);
 
         foreach (var file in scope.EnumerateFiles(baseDirectory))
         {
             var ext = Path.GetExtension(file);
             var isCSharp = string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase);
             if (!isCSharp && !SymbolPatterns.Supports(ext)) continue;
+            if (scope.IsProtected(file) || Security.SecretPaths.IsProtected(file, scope.Root, policy)) continue;
 
             try
             {
@@ -120,7 +122,10 @@ public sealed class SymbolSearch(WorkspaceScope scope, bool typescriptPilot = fa
 
                 if (isCSharp)
                 {
-                    foreach (var r in CSharpSymbols.FindReferences(content, member))
+                    var matches = scope.PreparedReferences is { } prepared && prepared.TryGetValue(file, out var known) &&
+                        known.Name == member && known.Hash == Structure.StructureFile.Stamp(content)
+                        ? known.Matches : CSharpSymbols.FindReferences(content, member);
+                    foreach (var r in matches)
                     {
                         if (!fileMatched)
                         {

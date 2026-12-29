@@ -13,17 +13,12 @@ public sealed partial class UnitTestStage
         var round = new UnitTestRoundReport { Round = input.Round };
         session.Report.Rounds.Add(round);
         var plan = input.Plan;
-        var retired = (plan.Tests?.Decisions ?? []).Where(d => d.Decision == PlanTests.Obsolete).Select(d => d.Test).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         RefreshSuites(session, plan);
         FindNewTests(session, plan, input.ThreadId);
         // A test left out at restore runs again once the change writes its file.
         session.Absent.RemoveWhere(id => session.Tests.FirstOrDefault(t => t.Id == id) is { } test
                                          && input.ChangedFiles.Any(f => string.Equals(f.Replace('\\', '/'), test.TestFile.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)));
-        // Fix tasks may touch files the plan did not: the tests of those files join.
-        foreach (var test in UnitTestSelection.Relevant(session.Present, UnitTestMode.Relevant, input.ChangedFiles, []))
-            if (!retired.Contains(test.DisplayNumber)) session.Relevant.Add(test.Id);
-        var tests = session.Tests.Where(t => session.Relevant.Contains(t.Id) && t.State == UnitTestState.Active).Concat(session.NewTests).ToList();
         if (session.Suites.Count == 0)
         {
             round.NotRunReason = Lang.T("Tidak ada proyek test yang dikenali.", "No recognized test project.");
@@ -35,6 +30,11 @@ public sealed partial class UnitTestStage
             return new UnitTestCheck(round, [], [], 0, 0,
                 $"Unit tests: not run — no test runner can run on this machine: {string.Join("; ", session.Report.Problems)}\n");
         }
+        // Include fix targets, even if they were not in the initial plan. A previous pass is not a pass on this revision.
+        if (session.Report.Rounds.Count > 1) session.Impact = null;
+        var impact = await ImpactAsync(session, input.ChangedFiles, cancellationToken);
+        var selection = impact.Select(session, plan, [], input.Results);
+        var tests = selection.Tests;
         if (tests.Count == 0)
         {
             round.NotRunReason = Lang.T("Tidak ada test yang terkait dengan file yang berubah.", "No tests match the changed files.");
@@ -51,7 +51,13 @@ public sealed partial class UnitTestStage
         }
         if (toRun.Count > 0)
         {
-            var execution = await executor.RunAsync(session.Project.RootPath, WithBuilt(session.Suites, input.BuiltProjects), toRun, session.Timeout, retryFailures: true, cancellationToken);
+            recorder.Log(ActivityLevel.Info, selection.Describe(toRun));
+            var execution = await executor.RunAsync(session.Project.RootPath, WithBuilt(session.Suites, input.BuiltProjects), toRun, session.Timeout,
+                retryFailures: true, cancellationToken, selection.Priority, test =>
+                {
+                    var label = test.Number > 0 ? test.DisplayNumber : Lang.T("Test baru", "New test");
+                    recorder.Log(ActivityLevel.Warning, Lang.T($"{label} gagal. Pemeriksaan lainnya tetap berjalan.", $"{label} failed. Remaining checks are still running."));
+                });
             foreach (var (id, verdict) in execution.Verdicts) verdicts[id] = verdict;
             round.DurationMs = execution.DurationMs;
             round.Commands = execution.Suites.Select(s => s.Display).ToList();

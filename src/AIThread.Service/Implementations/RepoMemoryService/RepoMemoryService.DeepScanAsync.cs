@@ -21,7 +21,7 @@ public sealed partial class RepoMemoryService
         var slot = _slots.GetOrAdd(projectId, static _ => new ScanSlot());
         using var owner = background == null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         await EnterScanAsync(slot, DeepScan, owner, cancellationToken);
-        using var activity = sidebar?.Begin(SidebarArea.Memory);
+        using var activity = sidebar?.Begin(SidebarArea.Memory, SidebarOperation.DeepScanRepository);
         if (owner != null) cancellationToken = owner.Token;
         var longConnection = memory.Connection;
         var binding = memory.BindingId;

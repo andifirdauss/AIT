@@ -28,7 +28,8 @@ public sealed partial class ToolsNodeAgent
         var prefix = $"{label} › ";
         var actor = $"Tools node '{node.Name}' {label}";
         var toolList = PlannerTools.ForToolsNode(group.Tools);
-        var messages = new JsonArray { await SystemMessageAsync(node, cancellationToken), ChatMessages.User(Brief(input, tools, question)) };
+        var available = PlannerTools.ToolsNodeTools(group.Tools).ToHashSet(StringComparer.Ordinal);
+        var messages = new JsonArray { await SystemMessageAsync(node, cancellationToken), ChatMessages.User(Brief(input, tools, question, recorder.Workflow)) };
         var tokens = 0;
         var cached = 0;
         var clock = Stopwatch.StartNew();
@@ -68,7 +69,7 @@ public sealed partial class ToolsNodeAgent
             var report = result.ToolCalls.Count == 0 ? null : Findings(result.ToolCalls);
             if (result.ToolCalls.Count == 0 || forced || report is not null)
             {
-                var excerpts = report is { } named
+                var excerpts = report is { } named && available.Contains(PlannerTools.ReadFile)
                     ? await ExcerptsAsync(named.Excerpts, input, tools, memoriesRead, prefix, actor, recorder, progress, cancellationToken)
                     : string.Empty;
                 return Done(report?.Text ?? result.Content, excerpts);
@@ -78,7 +79,7 @@ public sealed partial class ToolsNodeAgent
             // Token counts exist per model turn, not per tool: the turn's badge goes on its first tool line.
             var badgeHolder = result.ToolCalls.FirstOrDefault(c => c.Name != PlannerTools.SubmitPlan && c.Name != PlannerTools.RunBuild);
             var badge = ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed);
-            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, group, input, tools, memoriesRead, prefix, actor, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
+            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, available, input, tools, memoriesRead, prefix, actor, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
             for (var i = 0; i < result.ToolCalls.Count; i++) messages.Add(ChatMessages.Tool(result.ToolCalls[i].Id, outcomes[i].Output));
 
             ToolsNodeInvestigation Done(string text, string excerpts)

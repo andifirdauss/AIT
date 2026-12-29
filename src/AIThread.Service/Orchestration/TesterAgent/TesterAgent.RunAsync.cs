@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Models;
+using AIThread.Service.Workspace;
 
 namespace AIThread.Service.Orchestration;
 
@@ -62,7 +63,10 @@ public sealed partial class TesterAgent
     {
         var node = run.Input.Tester;
         var tools = TesterTools.For(run.Test.Level, run.Input.CanAskLogin, CanSwitchUser(run), databases: run.Databases.Count > 0);
-        var messages = new JsonArray { await SystemMessageAsync(node, cancellationToken), ChatMessages.User(Brief(run.Input, run.Accounts, run.Routes, run.Databases)) };
+        var brief = Brief(run.Input, run.Accounts, run.Routes, run.Databases);
+        var scope = new WorkspaceScope(run.Input.Project.RootPath, ProjectLocator.IgnoredDirectoriesFor(run.Input.Project.Stacks));
+        var evidence = recorder.Workflow.EvidenceBrief(scope, run.Input.Plan.Tasks, 3_000);
+        var messages = new JsonArray { await SystemMessageAsync(node, cancellationToken), ChatMessages.User(brief + evidence) };
         var tokens = 0;
 
         for (var step = 1; ; step++)

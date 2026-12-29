@@ -235,6 +235,12 @@ dibagi perubahan dengan hasil pemeriksaan yang meyakinkan. Satuan satu perubahan
 bersama tidak memberi putusan per file. Tanpa hasil dilaporkan terpisah, bukan nol persen. Perhatikan jumlah sampel,
 putaran perbaikan, antrean, waktu sampai jawaban dan token. Benchmark per perubahan ini tidak memilih Executor.
 
+**Alur kerja** di rincian model menampilkan waktu hingga tugas pertama dimulai (tanpa jeda menunggu developer),
+jalur dependensi terlama berdasarkan durasi tugas, dan total waktu slot Executor thread yang tidak terpakai.
+Untuk thread yang pernah dijeda, metrik penjadwalan menggambarkan segmen eksekusi pertama. Jumlah pembacaan
+mencakup operasi lokal yang dapat dipakai ulang. Karakter konteks ulang bukan estimasi token atau biaya yang
+hemat. Rasio token per tugas berhasil memakai token tercatat dari semua peran sampai jawaban awal.
+
 **Jalankan tes sintetis** tetap tersedia untuk memperkirakan waktu model satu perubahan kecil tanpa menjalankan
 thread. Tiap model dan ukuran konteks dipanggil 3 kali (Planner dan Tools Node sekitar 30.000 token, node lain 6.000).
 Mediannya dikalikan perkiraan jumlah panggilan per node. Cache prompt sengaja tidak dipakai; build, test, dan antrean
@@ -242,9 +248,9 @@ AIT tidak dihitung. Satu tes bisa memakai sekitar 200.000 token.
 
 ### Pemilihan Executor
 
-Di **Node**, pilih mode untuk seluruh proyek. **Capacity** (bawaan) membagi tugas berdasarkan slot dan prioritas. **Recommendation** tetap memakai kapasitas sambil mencatat saran. **Adaptive** mengutamakan model unggul hanya jika sehat dan ada slot kosong. Bila penuh, tidak sehat, atau buktinya belum kuat, AIT memakai kapasitas. Mengedit prioritas memengaruhi semua proyek dan jenis tugas.
+Di **Node**, pilih mode untuk semua proyek. **Capacity** (bawaan) membagi tugas berdasarkan slot dan prioritas. **Recommendation** mencatat saran tanpa mengubah pilihan. **Adaptive** mengikuti saran bila model siap dan slot tersedia. Jika bukti kurang, AIT memakai kapasitas. Adaptive memperhitungkan slot bersama per CLI, mengurangi tugas baru saat antrean panjang, timeout atau pembatasan provider, lalu menaikkan paralelisme bertahap setelah tugas berhasil. Pekerjaan yang sudah berjalan tidak dihentikan.
 
-Laporan memisahkan antarmuka, backend, SQL, tes dan berkas lain. AIT meninjau maksimal 200 thread awal yang selesai dalam 30 hari untuk proyek lokal terpilih dan konfigurasi Executor yang sesuai, tanpa rollback. Nilai diberikan kepada model yang menjawab, termasuk cadangan. Jawaban yang dikoreksi atau tidak jelas pemeriksaannya tidak dinilai. Build atau review bersama bukan putusan untuk setiap file. Tes dengan satu target eksplisit dan baseline lulus bisa memberi bukti per file.
+Profil membandingkan hingga 200 thread awal dalam 30 hari untuk proyek dan konfigurasi Executor yang sesuai. Bahasa dan stack diperkirakan dari file, kompleksitas dari panjang instruksi dan dependensi. Bobot sampel berkurang setengah tiap 14 hari. Jawaban yang dikoreksi, pemeriksaan tak pasti dan rollback bukan nilai lolos pertama. Koreksi dan rollback dapat membatalkan rekomendasi. Jika semua pemeriksaan sebanding lulus, AIT mempertimbangkan koreksi yang lebih jarang, lalu waktu minimal 15% lebih singkat, lalu token minimal 15% lebih rendah bila waktu tidak lebih dari 15% di atas yang tercepat. Build atau review bersama bukan putusan untuk setiap file.
 
 AIT membandingkan satu hasil per thread, jenis, model dan pemeriksaan sebanding. Syarat: model aktif berbeda, minimal 8 thread sebanding masing-masing, unggul minimal 15 poin persentase, interval Wilson 90% tidak bertumpuk dan tidak ada kelompok yang memenuhi syarat tetapi bertentangan. Riwayat bukan eksperimen terkontrol. Lihat keputusan saat tugas dimulai di log thread.
 
@@ -386,6 +392,22 @@ Aturannya:
 - Trade-off: planner hanya melihat apa yang dilaporkan tools node. Pakai model tools node yang teliti menyalin nama dan
   nomor baris; model yang terlalu lemah membuat planner bertanya ulang (lebih banyak langkah).
 - Token tools node dicatat terpisah (*Token tools node* di detail thread) dan ikut dalam total token thread.
+
+### Alur kerja node
+
+AIT memilih jalur **Cepat**, **Standar**, atau **Mendalam** dari file dan modul yang diketahui, lalu menilai ulang dari rencana. Jalur cepat memakai peta lebih ringkas; jalur mendalam meminta investigasi independen per area dan menjaga Wrapper bila dikonfigurasi. Ketiganya mempertahankan izin, build, review, unit test, dan Auto Testing yang berlaku. Tugas siap mendahulukan rantai dependensi terpanjang yang sudah diketahui sewaktu slot terbuka, termasuk saat batch baru datang lewat `commit_tasks`.
+
+Untuk pertanyaan pasti, `investigate` dapat langsung menjalankan `lookup` lokal tanpa satu giliran model tambahan. Hanya tool baca yang sudah didelegasikan, maksimal delapan lookup per sesi planning aktif, dengan hasil yang dibatasi. Investigasi yang lebih luas tetap memakai Tools Node. Tools Node tanpa `read_file` tidak bisa meminta kutipan file lewat `report_findings`.
+
+AIT dapat menyiapkan kerangka kode lokal dari file yang disebutkan tanpa meminta model lain. Kutipan tersamarkan dari file proyek yang tidak berubah dapat dipakai ulang untuk rentang yang tercakup, juga pada giliran berikutnya di sesi, proyek, workspace dan konteks keamanan yang sama. Pencarian identik hanya dibagi selama berjalan. Perubahan file atau kebijakan penyamaran membatalkan hasil terkait. Executor mendapat ringkasan dependensi yang berhasil. Reviewer dan Tester hanya menerima kutipan yang dirujuk sesuai anggaran masing-masing.
+
+Planner bisa mengelompokkan dua atau tiga tugas kecil yang siap dan independen. Satu jawaban model dibagi per target; token dibagi tanpa dihitung ganda. Perubahan C# sederhana seperti penambahan properti, `using`, penggantian nama lokal dan namespace tipe lokal file bisa dilakukan tanpa model Executor jika prasyarat terpenuhi. Setiap file tetap melewati pemeriksaan, jurnal dan rollback biasa. Jika prasyarat berubah atau hasil tidak valid, AIT kembali ke eksekusi biasa. Koreksi menyesuaikan konteks, melanjutkan blok terpotong hanya bila aman, atau memakai cadangan terkonfigurasi dalam anggaran retry. Strategi yang berhasil disimpan sementara tanpa isi kode. Verifikasi memprioritaskan tes terdekat, pemanggil dan endpoint terkait, tanpa menghapus pemeriksaan wajib.
+
+### Simulasi dan optimasi slot
+
+Di **Node → Benchmark**, pilih thread dan coba 1–64 slot. Simulasi memakai durasi terekam, bukan prediksi kualitas atau kuota. Riwayat lama direkonstruksi bila memungkinkan. **Bandingkan langsung** memerlukan persetujuan: dua Executor non-CLI menerima tugas dan isi awal file yang disamarkan. Hasil hanya menunjukkan apakah edit bisa diterapkan di memori. Tidak ada penulisan proyek, eksekusi kode atau build.
+
+**Optimasi slot** berlaku untuk seluruh mesin. **Pantau saja** (bawaan) mencatat beban, **Beri saran** menampilkan rekomendasi, **Otomatis** memerlukan persetujuan dan tidak melampaui batas pengguna. AIT menilai beban setelah enam eksekusi, mengurangi batas bila setidaknya sepertiga mengalami tekanan, dan menaikkannya bertahap saat pemeriksaan stabil. Penurunan tingkat kelulusan lebih dari 15 poin dengan minimal empat hasil dapat memulihkan batas sebelumnya. Riwayat menampilkan 20 perubahan terakhir. **Batalkan perubahan terakhir** memulihkan mode dan batas sebelumnya.
 
 ### Auto Testing (node Tester)
 

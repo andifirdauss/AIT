@@ -23,7 +23,7 @@ public sealed partial class ThreadOrchestrator
         var thread = recorder.Thread;
         using var activity = sidebar.Begin(SidebarArea.Dashboard
             | (request.InteractiveWorkspace ? SidebarArea.MyTasks : SidebarArea.None)
-            | (request.Source == ThreadSource.ClaudeCode ? SidebarArea.Cli : SidebarArea.None));
+            | (request.Source == ThreadSource.ClaudeCode ? SidebarArea.Cli : SidebarArea.None), SidebarOperation.RunThread);
         try
         {
             using var turn = nodeService.BeginTurn(cancellationToken);

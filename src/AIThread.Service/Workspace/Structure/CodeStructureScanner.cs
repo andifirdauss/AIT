@@ -1,9 +1,17 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace AIThread.Service.Workspace.Structure;
 
 // Outline: null when the file is not parsed (no supported language, third-party, too large, unreadable).
-public sealed record StructureFile(string Path, long Length, DateTime Modified, string? Language, bool ThirdParty, FileOutline? Outline);
+public sealed record StructureFile(string Path, long Length, DateTime Modified, string? Language, bool ThirdParty, FileOutline? Outline)
+{
+    internal string? ContentHash { get; init; }
+
+    // Process-local only. Hash the span directly; no file-sized UTF-8 copy per indexed source.
+    internal static string Stamp(string text) => Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(text.AsSpan())));
+}
 
 // One walk of a project: every file outside the ignored folders, keyed by its relative path (forward slashes).
 public sealed class StructureSnapshot
@@ -84,19 +92,21 @@ public static class CodeStructureScanner
             var language = OutlineLanguages.Of(relative);
             var thirdParty = filter.IsThirdParty(relative);
             FileOutline? outline = null;
+            string? contentHash = null;
             if (language is not null && !thirdParty && length <= MaxParseBytes)
             {
                 if (previous?.Files.GetValueOrDefault(relative) is { Outline: not null } known && known.Length == length && known.Modified == modified)
                 {
                     outline = known.Outline;
+                    contentHash = known.ContentHash;
                 }
                 else
                 {
-                    outline = TryOutline(info.FullName, language);
+                    outline = TryOutline(info.FullName, language, out contentHash);
                     Interlocked.Increment(ref reparsed);
                 }
             }
-            results[i] = new StructureFile(relative, length, modified, language, thirdParty, outline);
+            results[i] = new StructureFile(relative, length, modified, language, thirdParty, outline) { ContentHash = contentHash };
         });
 
         var files = new Dictionary<string, StructureFile>(results.Length, StringComparer.OrdinalIgnoreCase);
@@ -105,11 +115,14 @@ public static class CodeStructureScanner
         return new StructureSnapshot(files, folders, truncated, clock.ElapsedMilliseconds, reparsed, DateTime.UtcNow);
     }
 
-    private static FileOutline? TryOutline(string path, string language)
+    private static FileOutline? TryOutline(string path, string language, out string? contentHash)
     {
+        contentHash = null;
         try
         {
-            return OutlineLanguages.Outline(language, File.ReadAllText(path));
+            var content = File.ReadAllText(path);
+            contentHash = StructureFile.Stamp(content);
+            return OutlineLanguages.Outline(language, content);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {

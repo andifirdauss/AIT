@@ -201,6 +201,9 @@ public class NodeBenchmarkTests
         Assert.Equal(calls, harness.Router.Calls.Count);
         Assert.Null(sample.Measurement!.FirstPass);
         Assert.Equal(20L, Assert.Single(sample.Measurement.Usage).Tokens);
+        var workflow = Assert.IsType<WorkflowMetricsDto>(sample.Measurement.Workflow);
+        Assert.Null(workflow.FirstExecutionMs);
+        Assert.Equal(0L, workflow.ReusedToolReads);
     }
 
     [Fact]

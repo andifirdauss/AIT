@@ -8,7 +8,7 @@ public sealed partial class BusinessDigestRunner
 {
     private async Task<BusinessDigestResultDto> RunKeyAsync(string key, string name, CancellationToken cancellationToken)
     {
-        using var activity = sidebar.Begin(SidebarArea.BusinessMemory);
+        using var activity = sidebar.Begin(SidebarArea.BusinessMemory, SidebarOperation.DigestWiki);
         _running[key] = 0;
         Publish("running", key);
         int threads = 0, created = 0, updated = 0, images = 0;

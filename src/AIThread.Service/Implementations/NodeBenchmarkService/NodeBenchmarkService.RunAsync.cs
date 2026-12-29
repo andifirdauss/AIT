@@ -10,7 +10,7 @@ public sealed partial class NodeBenchmarkService
     public async Task<NodeBenchmarkDto> RunAsync(CancellationToken cancellationToken = default)
     {
         using var turn = nodes.BeginTurn(cancellationToken);
-        using var activity = sidebar.Begin(SidebarArea.Node);
+        using var activity = sidebar.Begin(SidebarArea.Node, SidebarOperation.BenchmarkNodes);
         var planner = (await nodes.GetActiveAsync(NodeRole.Planner, cancellationToken)).FirstOrDefault();
         var executor = (await nodes.GetActiveAsync(NodeRole.Executor, cancellationToken)).FirstOrDefault();
         var reviewer = (await nodes.GetActiveAsync(NodeRole.Reviewer, cancellationToken)).FirstOrDefault();

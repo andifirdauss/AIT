@@ -16,7 +16,7 @@ public sealed partial class MemoryExtractor
     {
         // The change log belongs to a project; a thread whose project was deleted meanwhile keeps nothing.
         if (thread.ProjectId is not { } projectId) return new MemoryExtraction(0, 0);
-        using var activity = sidebar.Begin(SidebarArea.Memory);
+        using var activity = sidebar.Begin(SidebarArea.Memory, SidebarOperation.ExtractMemory);
         var tokens = 0;
         try
         {

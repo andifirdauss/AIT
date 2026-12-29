@@ -14,6 +14,8 @@ Pilih **Advance** untuk membuka dasbor lengkap. Dari sidebar, pilih **Beralih ke
 
 Di sidebar Advance, titik biru menandai menu yang sedang bekerja. Titik berdetak sebentar, lalu tetap terlihat sampai proses selesai. Contohnya pemindaian memori dan integrasi proyek, panggilan node, serta impor skill. Titik **Log & diagnostik** muncul sebentar ketika ada log aktivitas baru. Jika pengaturan perangkat mengurangi gerakan, titik tidak beranimasi.
 
+Pilih **Aktivitas** di sebelah logo AIT untuk melihat proses berjalan, menu terkait, durasi, dan proses yang berakhir dalam satu menit terakhir tanpa pindah halaman. Angka pada tombol menghitung proses, bukan menu. Proses yang berakhir belum tentu berhasil. Entri log atau insiden baru hanya memberi tanda singkat, tidak masuk hitungan atau riwayat. Riwayat hilang saat AIT dimulai ulang.
+
 ## Tugas Saya
 
 Buka **Tugas Saya** dari dasbor Basic atau menu Advance. Ketik atau tempel pesan di kotak chat, lalu tekan **Kirim**. Setiap pesan menjadi satu tugas lokal, tanpa model AI atau VPN. **Shift+Enter** membuat baris baru. Tempel gambar atau file pada posisi kursor; jika clipboard tidak membawa file, seret file atau pilih **Lampirkan**. Menghapus penandanya melepas file. PNG, JPEG, GIF, dan WebP bisa dipratinjau. Batas: 10 lampiran, 25 MiB per file, dan 50 MiB per tugas.

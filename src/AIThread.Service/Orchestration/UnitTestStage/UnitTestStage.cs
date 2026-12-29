@@ -2,11 +2,13 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Data.Context;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.UnitTests;
 using AIThread.Service.Verification;
 using AIThread.Service.Workspace;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace AIThread.Service.Orchestration;
@@ -46,6 +48,7 @@ public sealed class UnitTestSession
 
     // The tests the change concerns: run before and after it.
     public HashSet<Guid> Relevant { get; } = [];
+    internal TestImpact? Impact { get; set; }
 
     // Catalog tests this repository lacks and that were not restored (no commit here holds them). They stay in Tests so
     // a new test of the same name is not added twice, but are never run.
@@ -206,7 +209,8 @@ public sealed partial class UnitTestStage(
     IUnitTestScanner scanner,
     ITesterAgent testerAgent,
     ICodeMapper codeMapper,
-    ILogger<UnitTestStage> logger) : IUnitTestStage
+    ILogger<UnitTestStage> logger,
+    IDbContextFactory<AIThreadDbContext> dbFactory) : IUnitTestStage
 {
     // Regression fix rounds of one thread (the developer's choice), within the verification's own fix rounds.
     public const int MaxFixRounds = 3;

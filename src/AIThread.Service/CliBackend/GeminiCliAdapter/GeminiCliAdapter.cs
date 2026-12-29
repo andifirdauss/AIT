@@ -29,6 +29,7 @@ public sealed partial class GeminiCliAdapter(IOptions<AIThreadOptions> options, 
     public string Tool => CliModelId.Gemini;
 
     public string Name => DisplayName;
+    public int AvailableProcesses => _slots.Available;
 
     // Gemini CLI's model aliases: auto (its own routing), pro, flash, flash-lite follow Google's newest models.
     private static readonly IReadOnlyList<string> Models = ["auto", "pro", "flash", "flash-lite"];

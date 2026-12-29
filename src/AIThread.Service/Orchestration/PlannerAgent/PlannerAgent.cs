@@ -77,6 +77,7 @@ public sealed partial class PlannerAgent(
     IToolsNodeAgent toolsNodeAgent,
     INodePromptBuilder prompts,
     ICodeSkeletonTools skeleton,
+    ICodeStructureService structure,
     IBusinessRuleService rules,
     ITeamActivityService team,
     IDeploymentService deployments,
@@ -133,6 +134,7 @@ public sealed partial class PlannerAgent(
         public int Investigations;
         public int ToolsNodeTokens;
         public long DirectReadChars;
+        public int LocalLookups;
 
         public bool DirectRead { get; init; }
         public long? DirectReadLimit { get; init; }

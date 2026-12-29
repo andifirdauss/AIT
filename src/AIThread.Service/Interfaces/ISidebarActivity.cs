@@ -16,9 +16,26 @@ public enum SidebarArea
     Setting = 1 << 9
 }
 
+public enum SidebarOperation
+{
+    SyncShortMemory, SyncLongMemory, ScanRepository, DeepScanRepository, CheckModules, RelabelMemory,
+    ExtractMemory, DigestWiki, ScanIntegrations, AnalyzeIntegrations, AnalyzeTask, BenchmarkNodes, CallNode,
+    RunThread, ImportSkill, SaveReview, SaveMemory, DeleteMemory, PromoteMemory, ImportMemory,
+    ConsolidateMemory, QueueRelabel, SaveModule, MergeModules, UndoMerge, RejectMerge, RestoreMemory,
+    SaveWiki, DeleteWiki, RestoreWiki, PreviewWiki, UploadWiki, WikiSettings, SetupRouter, SetupPreset,
+    ImportSetup, ToggleCli, SaveSettings, TestRouter, ClaudeSettings, SaveStorage, ResolveConflict,
+    TestStorage, SaveDelegation, SaveGit, IngestCommits, FetchGit, RefreshGit, Environments, RegisterProject,
+    SetProjectKey, MapCode, DeleteProject, ConfigureIntegrations, QueueIntegrations, SelectDatabase,
+    RestoreDatabase, SaveNode, DeleteNode, TestNode, ConfigureGroup, SaveSkillSettings, QueueSkill,
+    DeleteSkillSource, SuggestSkill, CaptureTask, UpdateTask, SaveTaskSettings, QueueAnalysis, StartTask
+}
+
+public sealed record SidebarWork(long Id, IReadOnlyList<string> Areas, string Operation, DateTime StartedAt, DateTime? EndedAt);
+
 public interface ISidebarActivity
 {
-    IDisposable Begin(SidebarArea areas);
+    IDisposable Begin(SidebarArea areas, SidebarOperation operation);
     IReadOnlyList<string> Snapshot();
+    IReadOnlyList<SidebarWork> WorkSnapshot();
     void RecordLog();
 }

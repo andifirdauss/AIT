@@ -53,6 +53,7 @@ public sealed partial class PlannerAgent
 
         if (allowed && approval.Plan is { } plan)
         {
+            recorder.Workflow.Bind(input.Project, input.Scope, input.Request, secrets);
             var node = input.Nodes.FirstOrDefault(n => n.Id == conversation.NodeId) ?? input.Nodes[0];
             return new PlanningResult(plan, conversation.Step, conversation.Tokens, conversation.CachedTokens, node, ToolsNodeTokens: conversation.ToolsNodeTokens);
         }

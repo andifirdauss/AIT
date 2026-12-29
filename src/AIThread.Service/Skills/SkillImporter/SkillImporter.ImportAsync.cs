@@ -11,7 +11,7 @@ public sealed partial class SkillImporter
     {
         var source = await SetStatusAsync(sourceId, SkillSourceStatus.Fetching, null, cancellationToken);
         if (source is null) return;
-        using var activity = sidebar.Begin(SidebarArea.Skill);
+        using var activity = sidebar.Begin(SidebarArea.Skill, SidebarOperation.ImportSkill);
 
         var staging = Path.Combine(paths.StagingRoot, Guid.NewGuid().ToString("N"));
         try

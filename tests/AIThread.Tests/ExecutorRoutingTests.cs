@@ -274,6 +274,30 @@ public class ExecutorRoutingTests
         Assert.Equal("conflict", conflict.Reason);
     }
 
+    [Theory]
+    [InlineData("Adaptive", 8, "faster")]
+    [InlineData("Adaptive", 7, "regular")]
+    [InlineData("Recommendation", 8, "regular")]
+    public async Task Measured_finish_only_wins_with_enough_comparable_threads_in_adaptive_mode(string mode, int samples, string expected)
+    {
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await h.AddNodeAsync(NodeRole.Planner, "planner");
+        var regular = await h.AddNodeAsync(NodeRole.Executor, "regular", priority: 1);
+        var faster = await h.AddNodeAsync(NodeRole.Executor, "faster");
+        var routing = h.Service<IExecutorRouting>();
+        var report = await routing.GetAsync(h.ProjectId);
+        await SeedAsync(h, report, regular, report.MinimumSamples, durationMs: 2_000);
+        await SeedAsync(h, report, faster, samples, count: samples, durationMs: 750);
+        await routing.SetModeAsync(mode);
+
+        h.Project.Write(GreeterFile, Greeter);
+        h.Router.On(ScriptedAgent.Planner, h.Router.SubmitPlan(new ThreadPlan { Summary = "Greeting", Tasks = [Step("T1", GreeterFile, "Return Halo")] }))
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Changed"));
+        var (result, _) = await h.RunAsync("Change the greeting");
+        Assert.Equal(ThreadStatus.Completed, result.Status);
+        Assert.Equal(expected, Assert.Single(h.Router.CallsTo(ScriptedAgent.Executor)).Model);
+    }
+
     private static async Task<ExecutorEvidenceDto> ReadEvidenceAsync(OrchestrationHarness h, Guid threadId)
     {
         var thread = await h.LoadThreadAsync(threadId);
@@ -282,18 +306,18 @@ public class ExecutorRoutingTests
     }
 
     private static async Task SeedAsync(OrchestrationHarness h, ExecutorRoutingReportDto report, AiNode node, int wins,
-        int? count = null, string check = "review:common")
+        int? count = null, string check = "review:common", long? durationMs = null)
     {
         await using var db = await h.CreateDbAsync();
-        for (var i = 0; i < (count ?? report.MinimumSamples); i++) db.Threads.Add(Sample(report, node, i < wins, check));
+        for (var i = 0; i < (count ?? report.MinimumSamples); i++) db.Threads.Add(Sample(report, node, i < wins, check, durationMs));
         await db.SaveChangesAsync();
     }
 
-    private static ThreadRun Sample(ExecutorRoutingReportDto report, AiNode node, bool passed, string check = "review:common") => new()
+    private static ThreadRun Sample(ExecutorRoutingReportDto report, AiNode node, bool passed, string check = "review:common", long? durationMs = null) => new()
     {
         ProjectId = report.ProjectId, Status = ThreadStatus.Completed, CompletedAt = DateTime.UtcNow, PlanJson = "{}",
         BenchmarkJson = JsonSerializer.Serialize(new ThreadBenchmarkDto("singleEdit", "configuration", null, passed, 0, 1, 1, 100, 5, 10, 0, 0, [],
-            new ExecutorEvidenceDto(report.Snapshot.Scope, [new ExecutorTaskSampleDto("T1", node.Id, node.Model, "backend", false, passed, check)])))
+            new ExecutorEvidenceDto(report.Snapshot.Scope, [new ExecutorTaskSampleDto("T1", node.Id, node.Model, "backend", false, passed, check, durationMs, PlanTask.Edit)])))
     };
 
     private sealed class GreetingRunner : ITestRunner

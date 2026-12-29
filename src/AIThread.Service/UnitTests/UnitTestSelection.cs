@@ -26,5 +26,5 @@ public static class UnitTestSelection
             .ToList();
     }
 
-    private static string Normalize(string path) => path.Replace('\\', '/').Trim().TrimStart('.', '/');
+    internal static string Normalize(string path) => path.Replace('\\', '/').Trim().TrimStart('.', '/');
 }

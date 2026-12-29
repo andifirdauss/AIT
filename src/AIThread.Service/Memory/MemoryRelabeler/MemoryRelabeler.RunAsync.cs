@@ -15,7 +15,8 @@ public sealed partial class MemoryRelabeler
         if (!await _gate.WaitAsync(TimeSpan.Zero, cancellationToken)) return;
         try
         {
-            using var activity = sidebar.Begin(SidebarArea.Memory);
+            using var activity = sidebar.Begin(SidebarArea.Memory,
+                modulesOnly ? SidebarOperation.CheckModules : SidebarOperation.RelabelMemory);
             Publish("relabel");
             var relabeledKeys = new HashSet<string>(StringComparer.Ordinal);
             if (!modulesOnly)

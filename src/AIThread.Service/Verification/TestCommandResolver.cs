@@ -2,6 +2,7 @@ using System.IO.Enumeration;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text;
+using AIThread.Common.Entities;
 using AIThread.Common.Localization;
 
 namespace AIThread.Service.Verification;
@@ -288,10 +289,32 @@ public static partial class TestCommandResolver
             $"vstest.console {Path.GetFileName(assembly)}" + (filter is null ? string.Empty : $" ({targets!.Count} test)"), Path.GetDirectoryName(reportPath), filter is not null);
     }
 
-    // FullyQualifiedName=Ns.Class.Method or a data row of it (NUnit adds the arguments to the name).
-    private static string? DotNetFilter(IReadOnlyList<TestTarget> targets)
+    // Never split a command that would run the whole suite. Other runners can select overlapping titles, files,
+    // packages or substrings. Keep such suites atomic even when they report results per test.
+    internal static bool CanPartition(TestSuite suite, IReadOnlyList<UnitTestCase> tests)
     {
-        var parts = targets.Select(t => DotNetEscape(t.Selector)).Distinct(StringComparer.Ordinal)
+        if (!suite.PerTestResults || tests.Count > MaxFilteredTests || suite.BuildsWithMsBuild
+            || !(suite.Framework == TestSuite.Pytest || TestSuite.IsDotNet(suite.Framework))) return false;
+        var selectors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var test in tests)
+        {
+            if (string.IsNullOrWhiteSpace(test.Selector) || !selectors.Add(test.Selector)) return false;
+            // Imported catalog entries can name an entire class/file or a parameterized case rather than a method.
+            if (suite.Framework == TestSuite.Pytest)
+            {
+                if (!test.Selector.EndsWith("::" + test.MethodName, StringComparison.Ordinal) || test.Selector.Contains('[')) return false;
+            }
+            else if (test.Selector != $"{test.ClassName}.{test.MethodName}" || test.Selector.Contains('(')) return false;
+        }
+        return suite.Framework == TestSuite.Pytest || DotNetFilter(selectors) is not null;
+    }
+
+    // FullyQualifiedName=Ns.Class.Method or a data row of it (NUnit adds the arguments to the name).
+    private static string? DotNetFilter(IReadOnlyList<TestTarget> targets) => DotNetFilter(targets.Select(t => t.Selector));
+
+    private static string? DotNetFilter(IEnumerable<string> selectors)
+    {
+        var parts = selectors.Select(DotNetEscape).Distinct(StringComparer.Ordinal)
             .Select(name => $"FullyQualifiedName={name}|FullyQualifiedName~{name}\\(");
         var filter = string.Join("|", parts);
         return filter.Length <= MaxFilterChars ? filter : null;

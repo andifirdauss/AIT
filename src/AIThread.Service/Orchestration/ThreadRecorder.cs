@@ -25,6 +25,7 @@ public sealed class ThreadRecorder(
 
     public ThreadRun Thread => thread;
     internal TeamSession? Team { get; set; }
+    internal WorkflowContext Workflow { get; } = new(thread.ProjectId, thread.Source, thread.SessionId);
 
     // Filled once, before the Planner can release an early batch. Shared read-only by the thread's executors.
     internal IReadOnlyList<MemoryItemDto> Lessons { get; set; } = [];

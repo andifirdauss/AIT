@@ -32,8 +32,14 @@ public sealed partial class PlannerAgent
             : $"Build: `{build.Display}` (run_build). After the executors finish AIT builds the solution that holds the changed files (this one unless they are in another solution){(input.Settings.MaxFixRounds > 0 ? " and has the errors fixed" : string.Empty)}.\n");
         builder.Append("Tool paths are relative to the root. The read tools also accept absolute paths outside the root, for read-only checks; file changes are only possible inside the root.\n\n");
 
-        builder.Append("## Structure (depth 2)\n");
-        builder.Append(tools.ListDirectory(".", 2, 200)).Append("\n\n");
+        var path = recorder.Workflow.Path;
+        var depth = path == WorkflowPath.Fast ? 1 : 2;
+        builder.Append($"## Structure (depth {depth})\n");
+        builder.Append(tools.ListDirectory(".", depth, path == WorkflowPath.Fast ? 80 : 200)).Append("\n\n");
+        if (path == WorkflowPath.Fast)
+            builder.Append("For a small change, start with the known file and use bounded local lookups. Investigate further if the evidence requires it.\n\n");
+        else if (path == WorkflowPath.Deep)
+            builder.Append("Partition independent investigations by module or layer and run them in the same turn. Establish cross-file contracts before committing work; preserve all verification requirements.\n\n");
 
         // Differs per session, so it comes after the structure: before it, it would end the shared prefix there.
         if (FocusPath(input.Scope, request.WorkingDirectory) is { } focus)
@@ -85,7 +91,7 @@ public sealed partial class PlannerAgent
             && Memory.ReferenceAreas.Brief(project.RootPath, input.Files ?? [], Memory.CodeMapHeuristics.References(request.Prompt).Identifiers, input.CanAsk) is { } areas)
             builder.Append(areas).Append('\n');
 
-        var (smallFiles, inlined) = await SmallFilesAsync(input, tools, cancellationToken);
+        var (smallFiles, inlined) = await SmallFilesAsync(input, tools, recorder, cancellationToken);
         if (smallFiles is not null)
             builder.Append("# Full text of the small files the request names (current, with line numbers; do not read them again)\n").Append(smallFiles).Append('\n');
 
@@ -95,7 +101,7 @@ public sealed partial class PlannerAgent
             builder.Append(input.LabelsFromSession is null
                 ? "# Outline of the files the request names (declarations with startLine-endLine; read only the ranges you need)\n"
                 : "# Outline of the files this session worked on (declarations with startLine-endLine; read only the ranges you need)\n");
-            builder.Append(outlines).Append('\n');
+            builder.Append(secrets.RedactFile(string.Empty, outlines, Security.SecretPolicy.Load(input.Scope.Root).Keys)).Append('\n');
         }
 
         var focusModules = input.CodeMap?.Select(h => h.Module).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

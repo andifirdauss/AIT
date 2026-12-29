@@ -22,6 +22,8 @@
     uncertain: t('Keunggulan belum meyakinkan', 'Uncertain advantage'),
     conflict: t('Hasil pemeriksaan berbeda pendapat', 'Conflicting checks'),
     health: t('Model belum siap', 'Model not ready'), full: t('Slot penuh', 'No free slots'),
+    profile: t('Lihat profil tugas', 'See task profiles'),
+    corrections: t('Lebih sering dikoreksi', 'More corrections'), rollback: t('Lebih sering dibatalkan', 'More rollbacks'),
     backup: t('Cadangan di luar kumpulan aktif', 'Backup outside active pool')
   };
   let savedMode;
@@ -40,10 +42,17 @@
     const reason = reasons[winner?.unavailable ?? kind.reason];
     const recommendation = winner ? `<strong>${escapeHtml(winner.model)}</strong>
       <button type="button" class="btn btn-link btn-sm p-0" data-routing-edit="${escapeHtml(winner.nodeId)}">${t('Edit prioritas', 'Edit priority')}</button>` : '';
-    const action = reason ? `${t('Kapasitas', 'Capacity')}: ${reason}` : t('Unggul pada pemeriksaan pertama', 'First-pass advantage');
+    const action = reason ? `${t('Kapasitas', 'Capacity')}: ${reason}`
+      : kind.reason === 'fewerCorrections' ? t('Lebih sedikit koreksi', 'Fewer corrections')
+      : kind.reason === 'tokens' ? t('Lebih hemat token', 'Lower token use')
+      : kind.reason === 'finishEstimate' ? t('Estimasi lebih cepat', 'Faster estimate') : t('Unggul pada pemeriksaan pertama', 'First-pass advantage');
+    const profile = kind.profile;
+    const heading = profile ? `${escapeHtml(profile.language)} · ${escapeHtml(profile.stack)}<br>${profile.action === 'create' ? t('Buat', 'Create') : t('Ubah', 'Edit')} · ${profile.complexity === 'simple' ? t('ringan', 'simple') : profile.complexity === 'complex' ? t('kompleks', 'complex') : t('standar', 'standard')}` : labels[kind.kind];
     return kind.models.map((m, i) => `<tr>
-      ${i === 0 ? `<th scope="rowgroup" rowspan="${kind.models.length}">${labels[kind.kind]}</th>` : ''}
-      <td class="text-break">${escapeHtml(m.model)}<div class="text-secondary">${escapeHtml(m.name)} ${reasons[m.unavailable] ?? ''}</div></td>
+      ${i === 0 ? `<th scope="rowgroup" rowspan="${kind.models.length}">${heading}</th>` : ''}
+      <td class="text-break">${escapeHtml(m.model)}<div class="text-secondary">${escapeHtml(m.name)} ${reasons[m.unavailable] ?? ''}</div>
+        ${profile ? `<div>${t('Thread', 'Threads')}: ${m.threads} · ${t('Koreksi', 'Corrections')}: ${m.corrected} · Rollback: ${m.rolledBack}</div>
+        <div>${t('Lolos berbobot', 'Weighted pass rate')}: ${m.weightedPassRate == null ? '—' : Math.round(m.weightedPassRate * 100) + '%'} · ${t('Rata-rata', 'Mean')}: ${m.meanTokens ?? '—'} token · ${window.AIThread.fmt.ms(m.meanDurationMs)}</div>` : ''}</td>
       <td>${m.passed} / ${m.checked}</td><td>${m.unchecked}</td>
       <td>${m.compared ? `${m.comparedPassed} / ${m.compared} (${Math.round(100 * m.comparedPassed / m.compared)}%)` : '—'}
           <div class="text-secondary">${m.compared ? checks[kind.check] ?? '' : ''}</div></td>
@@ -69,7 +78,7 @@
         <thead><tr><th>${t('Jenis', 'Kind')}</th><th>${t('Model yang menjawab', 'Answering model')}</th>
           <th>${t('Lolos pertama / diperiksa', 'First pass / checked')}</th><th>${t('Tak dinilai', 'Unscored')}</th>
           <th>${t('Lolos / thread sebanding', 'Passed / comparable threads')}</th><th>${t('Saran & ketersediaan saat dimuat', 'Advice & availability at load')}</th></tr></thead>
-        ${snapshot.kinds.map(k => `<tbody>${modelRows(k)}</tbody>`).join('')}
+        ${snapshot.kinds.map(k => `<tbody>${modelRows(k)}${(k.profiles || []).map(modelRows).join('')}</tbody>`).join('')}
       </table></div>
       <p class="text-secondary mb-1">${t('Dua kolom pertama setelah model menghitung tugas. Perbandingan memakai satu hasil per thread untuk jenis, model, dan pemeriksaan yang sama. Tabel menampilkan kelompok dengan dukungan terluas. Persetujuan bersama bukan bukti per file. Tugas tanpa pemeriksaan yang jelas atau dengan koreksi tidak diberi nilai. Riwayat ini bukan eksperimen terkontrol.', 'The first two columns after the model count tasks. Comparisons use one result per thread for the same kind, model and checks. The table shows the best-supported group. Joint approval is not per-file evidence. Unclear checks and corrected answers are not scored. History is not a controlled experiment.')}</p>
       <p class="text-secondary mb-0">${t('Jika memakai grup, ubah prioritas di editor grup. Angka lebih kecil menang jika slot kosong sama. Hanya mode Adaptif yang mengikuti saran secara otomatis. Periksa log aktivitas thread untuk keputusan saat tugas dimulai.', 'When using a group, change priorities in the group editor. Lower numbers win when free slots tie. Only Adaptive follows advice automatically. See thread activity for decisions at dispatch.')}</p>`;

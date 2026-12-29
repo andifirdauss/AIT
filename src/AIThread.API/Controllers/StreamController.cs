@@ -35,6 +35,8 @@ public class StreamController(IEventBus eventBus, INineRouterService router, ISi
 
         var sendActivity = threadId is null && Matches(AppEvent.Create(AppEventTypes.SidebarActivity, null), null, prefixes);
         if (sendActivity) yield return Item(AppEvent.Create(AppEventTypes.SidebarActivity, activity.Snapshot()));
+        var sendWork = threadId is null && Matches(AppEvent.Create(AppEventTypes.SidebarWork, null), null, prefixes);
+        if (sendWork) yield return Item(AppEvent.Create(AppEventTypes.SidebarWork, activity.WorkSnapshot()));
 
         // Snapshot so a freshly opened dashboard does not wait for the next monitor tick.
         if (threadId is null && router.LastStatus is { } status && Matches(AppEvent.Create(AppEventTypes.RouterStatus, null), null, prefixes))
@@ -57,7 +59,12 @@ public class StreamController(IEventBus eventBus, INineRouterService router, ISi
             pending = null;
 
             while (subscription.Reader.TryRead(out var evt))
-                yield return Item(evt.Type == AppEventTypes.SidebarActivity ? evt with { Data = activity.Snapshot() } : evt);
+                yield return Item(evt.Type switch
+                {
+                    AppEventTypes.SidebarActivity => evt with { Data = activity.Snapshot() },
+                    AppEventTypes.SidebarWork => evt with { Data = activity.WorkSnapshot() },
+                    _ => evt
+                });
         }
     }
 

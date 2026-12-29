@@ -42,6 +42,10 @@ public sealed class WorkspaceScope
 
     public string Root { get; }
 
+    // Local, bounded warmup only; no source text is retained with a prepared declaration tree.
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, (string Hash, Structure.FileOutline Outline)>? PreparedOutlines { get; set; }
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, (string Hash, string Name, IReadOnlyList<SymbolReference> Matches)>? PreparedReferences { get; set; }
+
     // Folders (or single files) outside the root this thread may change, allowed by the developer.
     public IReadOnlyList<string> WritableRoots
     {
@@ -174,7 +178,7 @@ public sealed class WorkspaceScope
         return true;
     }
 
-    private bool TryNormalize(string? path, out string fullPath, out string? error)
+    internal bool TryNormalize(string? path, out string fullPath, out string? error)
     {
         fullPath = string.Empty;
         error = null;

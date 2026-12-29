@@ -8,7 +8,7 @@ public sealed partial class ToolsNodeAgent
     // Small on purpose: the planner's brief is not repeated. The folder map saves the turns a tools node otherwise spends
     // on list_directory and find_files just to learn where code lives. Everything before the question is the same for
     // every investigation of the project, so providers that cache prompt prefixes reuse it.
-    private static string Brief(PlannerInput input, WorkspaceTools tools, string question)
+    private static string Brief(PlannerInput input, WorkspaceTools tools, string question, WorkflowContext workflow)
     {
         var project = input.Project;
         var builder = new StringBuilder();
@@ -24,7 +24,7 @@ public sealed partial class ToolsNodeAgent
         builder.Append("Tool paths are relative to the root. The read tools also accept absolute paths outside the root (read-only).\n\n");
 
         builder.Append($"## Folders (depth {MapDepth}, files not listed)\n");
-        builder.Append(tools.ListDirectory(".", MapDepth, MaxMapEntries, directoriesOnly: true)).Append("\n\n");
+        builder.Append(workflow.FolderMap(() => tools.ListDirectory(".", MapDepth, MaxMapEntries, directoriesOnly: true))).Append("\n\n");
 
         builder.Append("# Question from the planner\n");
         builder.Append(question.Trim()).Append('\n');

@@ -70,7 +70,7 @@
             </div>
             <button class="btn btn-sm btn-primary" type="submit" id="routingSave" disabled>@Lang.T("Simpan mode", "Save mode")</button>
         </form>
-        <p class="small text-secondary mt-2">@Lang.T("Rekomendasi mencatat saran tetapi tetap memilih berdasarkan kapasitas. Adaptif mengutamakan model yang unggul hanya jika siap dan ada slot kosong. Perubahan mode berlaku mulai eksekusi berikutnya.", "Recommendation logs advice but still picks by capacity. Adaptive prefers a leading model only when ready and a slot is free. Mode changes apply from the next execution.")</p>
+        <p class="small text-secondary mt-2">@Lang.T("Rekomendasi mencatat saran tanpa mengubah pilihan berdasarkan kapasitas. Adaptif mengutamakan kualitas, lalu estimasi waktu selesai jika bukti cukup. Keduanya memerlukan model siap dan slot kosong. Perubahan mode berlaku mulai eksekusi berikutnya.", "Recommendation logs advice without changing capacity-based selection. Adaptive prefers quality, then estimated completion time when evidence is sufficient. Both require a ready model and a free slot. Mode changes apply from the next execution.")</p>
         <div class="d-flex flex-wrap gap-2 align-items-end">
             <div>
                 <label class="form-label" for="routingProject">@Lang.T("Riwayat proyek", "Project history")</label>
@@ -373,6 +373,7 @@
                     <h6 id="plannerBenchmarkTitle">@Lang.T("Planner di thread nyata", "Planner in real threads")</h6>
                     <p class="small text-secondary">@Lang.T("Hingga 10 thread terakhir yang telah berakhir, mengirim rencana, dan memiliki rincian waktu Planner. Riwayat ini tidak memanggil model.", "Up to 10 recent threads that have ended, submitted a plan, and have detailed Planner timings. Viewing this history does not call a model.")</p>
                     <div id="plannerBenchmarkResult" aria-live="polite"></div>
+                    <partial name="_WorkflowBenchmark" />
                     <h6 class="mt-4">@Lang.T("Perbandingan perubahan setara", "Matched change comparisons")</h6>
                     <p class="small text-secondary">@Lang.T("Dari 200 thread terukur terbaru, hanya bandingkan konfigurasi berbeda untuk project, input, brief, commit bersih, jenis pekerjaan dan cakupan pemeriksaan yang sama. Tidak ada panggilan model baru.", "From the latest 200 measured threads, compare different configurations only for the same project, input, brief, clean commit, work type and check scope. No new model calls.")</p>
                     <div id="changeBenchmarkResult" aria-live="polite"></div>
@@ -393,6 +394,7 @@
 
 @section Scripts {
     <script src="~/js/pages/node-groups.js" asp-append-version="true"></script>
+    <script src="~/js/pages/workflow-benchmark.js" asp-append-version="true"></script>
     <script src="~/js/pages/nodes.js" asp-append-version="true"></script>
     <script src="~/js/pages/executor-routing.js" asp-append-version="true"></script>
 }

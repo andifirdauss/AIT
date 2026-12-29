@@ -16,7 +16,7 @@ public sealed partial class RepositoryDiscovery
             try
             {
                 using var background = CliSlots.Background();
-                using var activity = sidebar?.Begin(SidebarArea.Project);
+                using var activity = sidebar?.Begin(SidebarArea.Project, SidebarOperation.AnalyzeIntegrations);
                 await InvestigateAsync(job, stop.Token);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }

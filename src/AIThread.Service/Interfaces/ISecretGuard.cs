@@ -8,6 +8,12 @@ public interface ISecretGuard
 {
     bool Enabled { get; }
 
+    // An opaque vault/settings identity, not a key or a secret. A disabled or allow-listed guard cannot share evidence.
+    internal (object Identity, int KnownVersion)? EvidenceScope { get; }
+
+    // A speculative read must not learn secrets, write a key or alter the thread's masking counters.
+    internal bool CanPrepare(string path, string content, IReadOnlyCollection<string> extraKeys);
+
     // Requests forwarded without orchestration (passthrough) are masked too.
     bool MaskPassthrough { get; }
 

@@ -26,7 +26,7 @@ public sealed partial class PlannerToolRunner
                     ? Lang.T("binding tidak tersedia, pakai pencarian non-semantik", "binding unavailable, used non-semantic search")
                     : Lang.T("pencarian non-semantik", "non-semantic search")
                 : Lang.T("semantik", "semantic");
-            return Looked(tool, shown, recorder, result);
+            return Looked(tool, shown, recorder, secrets.RedactFile(string.Empty, result, Security.SecretPolicy.Load(scope.Root).Keys));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

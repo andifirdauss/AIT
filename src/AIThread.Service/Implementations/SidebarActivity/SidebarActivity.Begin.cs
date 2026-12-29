@@ -4,10 +4,13 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class SidebarActivity
 {
-    public IDisposable Begin(SidebarArea areas)
+    public IDisposable Begin(SidebarArea areas, SidebarOperation operation)
     {
-        var lease = new Lease(this, areas);
-        Change(areas, 1);
-        return lease;
+        lock (_gate)
+        {
+            var id = ++_nextId;
+            Change(areas, 1, id, operation);
+            return new Lease(this, areas, id, operation);
+        }
     }
 }

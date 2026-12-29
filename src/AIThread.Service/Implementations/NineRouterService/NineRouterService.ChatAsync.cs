@@ -8,5 +8,7 @@ public sealed partial class NineRouterService
         ChatCompletionRequest request,
         Func<string, Task>? onDelta = null,
         CancellationToken cancellationToken = default) =>
-        _health.ExecuteAsync(request.Model, request.HealthTest, () => SendAsync(request, onDelta, cancellationToken), cancellationToken);
+        request.IsolatedComparison
+            ? CompareAsync(request, onDelta, cancellationToken)
+            : _health.ExecuteAsync(request.Model, request.HealthTest, () => SendAsync(request, onDelta, cancellationToken), cancellationToken);
 }

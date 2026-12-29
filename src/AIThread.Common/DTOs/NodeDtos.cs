@@ -114,7 +114,13 @@ public record PlannerBenchmarkThreadDto(
 // One initial run up to its answer. FirstPass is null when there was no conclusive inspection.
 public record ThreadBenchmarkDto(string Kind, string Configuration, string? CaseKey, bool? FirstPass, int FixRounds,
     int Tasks, int Succeeded, long? AnswerMs, long? BriefMs, long? BeforePlannerMs, int LongReads, int BusinessReads,
-    IReadOnlyList<ModelUsageDto> Usage, ExecutorEvidenceDto? ExecutorEvidence = null);
+    IReadOnlyList<ModelUsageDto> Usage, ExecutorEvidenceDto? ExecutorEvidence = null, WorkflowMetricsDto? Workflow = null);
+
+// Aggregate counts only. PausedActiveMs is a resume checkpoint, not a completed benchmark metric.
+public record WorkflowMetricsDto(string? Path = null, long ToolReads = 0, long ReusedToolReads = 0,
+    long ReusedContextChars = 0, long? FirstExecutionMs = null, long? CriticalPathMs = null,
+    long? IdleSlotMs = null, long? PausedActiveMs = null, int? SlotLimit = null,
+    IReadOnlyList<WorkflowStepDto>? Steps = null, long? VerificationMs = null);
 
 public readonly record struct ModelUsageDto(NodeRole Role, string Model, int Replies, long Tokens, long CachedTokens, long AnswerMs,
     long QueueMs, int Fallbacks, int Corrections);

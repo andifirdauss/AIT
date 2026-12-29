@@ -93,6 +93,47 @@ public class ToolsNodeTests
     }
 
     [Fact]
+    public async Task A_typed_short_lookup_uses_the_delegation_without_calling_a_model()
+    {
+        await using var h = await CreateAsync(addNodes: false);
+        var planner = await h.AddNodeAsync(NodeRole.Planner, "planner-model");
+        var scout = await h.AddNodeAsync(NodeRole.ToolsNode, "scout-model");
+        await DelegateAsync(h, planner.Id, scout.Id, PlannerTools.ReadFile);
+        var router = h.Router;
+        var lookup = new { question = "What does Hello return?", lookup = new { tool = PlannerTools.ReadFile,
+            args = new { path = GreeterFile, startLine = 5, endLine = 5 } } };
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.Investigate, lookup))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.Investigate, lookup))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Read the greeting", Answer = "Hi" }));
+
+        var (run, _) = await h.RunAsync("What is the greeting?");
+
+        Assert.Empty(router.CallsTo(ScriptedAgent.ToolsNode));
+        Assert.Contains(HelloLine, LastToolResult(router.CallsTo(ScriptedAgent.Planner)[2].Messages));
+        var workflow = ThreadBenchmark.Read((await h.LoadThreadAsync(run.ThreadId)).BenchmarkJson)!.Workflow!;
+        Assert.Equal(1L, workflow.ReusedToolReads);
+    }
+
+    [Fact]
+    public async Task A_search_only_tools_node_cannot_use_excerpts_as_a_file_read()
+    {
+        await using var h = await CreateAsync(addNodes: false);
+        var planner = await h.AddNodeAsync(NodeRole.Planner, "planner-model");
+        var scout = await h.AddNodeAsync(NodeRole.ToolsNode, "scout-model");
+        await DelegateAsync(h, planner.Id, scout.Id, PlannerTools.SearchText);
+        var router = h.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.Investigate, new { question = "Find the greeting." }))
+            .On(ScriptedAgent.ToolsNode, router.Tool(PlannerTools.ReportFindings, new { findings = "No excerpt available.",
+                excerpts = new[] { new { path = GreeterFile, startLine = 5, endLine = 5 } } }))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Done", Answer = "Done" }));
+
+        var (run, _) = await h.RunAsync("Find the greeting");
+
+        Assert.Equal(ThreadStatus.Completed, run.Status);
+        Assert.Equal("No excerpt available.", LastToolResult(router.CallsTo(ScriptedAgent.Planner)[1].Messages));
+    }
+
+    [Fact]
     public async Task An_inactive_sub_node_gives_its_tools_back_to_the_planner()
     {
         await using var harness = await CreateAsync(addNodes: false);

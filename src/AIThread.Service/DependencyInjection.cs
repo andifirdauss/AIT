@@ -90,6 +90,7 @@ public static class DependencyInjection
         services.AddSingleton<INineRouterLauncher, NineRouterLauncher>();
         services.AddSingleton<INodeService, NodeService>();
         services.AddSingleton<INodeBenchmarkService, NodeBenchmarkService>();
+        services.AddSingleton<IWorkflowOptimizer, WorkflowOptimizer>();
         services.AddSingleton<IProjectMemoryKeys, ProjectMemoryKeys>();
         services.AddSingleton<IProjectService, ProjectService>();
         services.AddSingleton<AIThread.Data.Memory.RepositoryRegistry>();

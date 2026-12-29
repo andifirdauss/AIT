@@ -22,10 +22,51 @@ internal static class ExecutorEvidence
         if (layer is MemoryLayer.Entry or MemoryLayer.Logic or MemoryLayer.Data) return "backend";
         return extension switch
         {
-            ".js" or ".ts" or ".mjs" => "frontend",
-            ".cs" or ".vb" or ".fs" or ".py" or ".java" or ".kt" or ".go" or ".rb" or ".php" or ".rs" => "backend",
+            ".js" or ".ts" or ".mjs" or ".cjs" or ".mts" or ".cts" => "frontend",
+            ".cs" or ".vb" or ".fs" or ".py" or ".java" or ".kt" or ".go" or ".rb" or ".php" or ".rs"
+                or ".swift" or ".dart" or ".scala" or ".ex" or ".exs" or ".c" or ".cpp" or ".cc" => "backend",
             _ => "other"
         };
+    }
+
+    public static ExecutorKindDto? ForTask(ExecutorRoutingSnapshot? snapshot, PlanTask task, string? kind = null)
+    {
+        if (snapshot is null || snapshot.Kinds.Count == 0) return null;
+        kind ??= Kind(task.File);
+        var group = snapshot.Kinds.FirstOrDefault(k => k.Kind == kind);
+        if (group?.Profiles is not { Count: > 0 } profiles) return group;
+        var profile = Profile(task.File, task.IsCreate ? PlanTask.Create : PlanTask.Edit,
+            task.Instruction.Length, task.DependsOn is { Count: > 0 });
+        // Never turn an unrelated specialist (or the aggregate across conflicting specialists) into a preference.
+        return profiles.FirstOrDefault(p => p.Profile == profile)
+            ?? new ExecutorKindDto(kind, null, [], null, "profile") { Profile = profile };
+    }
+
+    // Use only features known before dispatch and retained on ThreadTask. Stack is a file-format hint,
+    // not a claim that a specific package was installed. No source reads, model calls or prompt retention.
+    public static ExecutorProfileDto Profile(string file, string action, int instructionLength, bool dependent)
+    {
+        var (language, stack) = Path.GetExtension(file).ToLowerInvariant() switch
+        {
+            ".cs" => ("C#", ".NET"), ".fs" => ("F#", ".NET"), ".vb" => ("VB", ".NET"),
+            ".cshtml" => ("C#", "Razor"), ".razor" => ("C#", "Blazor"),
+            ".aspx" or ".ascx" or ".master" => ("ASP.NET", "Web Forms"), ".xaml" => ("XAML", ".NET"),
+            ".jsx" => ("JavaScript", "JSX"), ".tsx" => ("TypeScript", "JSX"),
+            ".js" or ".cjs" or ".mjs" => ("JavaScript", "JS"), ".ts" or ".cts" or ".mts" => ("TypeScript", "JS"),
+            ".vue" => ("Vue", "Vue"), ".svelte" => ("Svelte", "Svelte"),
+            ".htm" or ".html" => ("HTML", "Web"), ".css" => ("CSS", "Web"),
+            ".scss" or ".sass" => ("Sass", "Web"), ".less" => ("Less", "Web"),
+            ".sql" => ("SQL", "SQL"), ".py" => ("Python", "Python"), ".go" => ("Go", "Go"),
+            ".java" => ("Java", "JVM"), ".kt" => ("Kotlin", "JVM"), ".scala" => ("Scala", "JVM"),
+            ".php" when file.EndsWith(".blade.php", StringComparison.OrdinalIgnoreCase) => ("PHP", "Blade"),
+            ".php" => ("PHP", "PHP"), ".rb" => ("Ruby", "Ruby"), ".rs" => ("Rust", "Rust"),
+            ".swift" => ("Swift", "Swift"), ".dart" => ("Dart", "Dart"), ".ex" or ".exs" => ("Elixir", "BEAM"),
+            ".c" => ("C", "C"), ".cc" or ".cpp" => ("C++", "C++"),
+            _ => ("unknown", "unknown")
+        };
+        var complexity = instructionLength >= 1000 || dependent && instructionLength >= 300 ? "complex"
+            : dependent || instructionLength >= 300 ? "standard" : "simple";
+        return new(language, stack, action, complexity);
     }
 
     public static void Qualify(Dictionary<string, ExecutorTaskSampleDto> answers, IReadOnlyList<TaskResult> tasks,

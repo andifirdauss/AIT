@@ -5,8 +5,8 @@ namespace AIThread.Service.Orchestration;
 
 // Planner tools code_outline and function_calls, and the outline of the files a request names in the planner brief:
 // the skeleton of the code (types, members and their line ranges) and the calls the tools node recorded, so the
-// planner reads only the lines it needs. A file is outlined from disk on every call; the project snapshot (Struktur
-// kode) is only used to list a folder and to find a class by name.
+// planner reads only the lines it needs. Prepared declarations are reused only for matching content; call notes
+// and line text still come from the current file and the live call store.
 public sealed partial class CodeSkeletonTools(ICodeStructureService structure, IFunctionCallStore store, IFunctionCallQueue queue) : ICodeSkeletonTools
 {
     private const int MaxOutputChars = 24_000;

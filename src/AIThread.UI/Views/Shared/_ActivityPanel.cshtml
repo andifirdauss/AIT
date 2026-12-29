@@ -1,0 +1,20 @@
+<div class="modal" id="activityModal" tabindex="-1" aria-labelledby="activityTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h5 class="modal-title" id="activityTitle">@Lang.T("Aktivitas AIT", "AIT activity")</h5>
+            </div>
+            <div class="modal-body">
+                <p id="activityLog" class="small text-body-secondary mb-3" hidden>@Lang.T("Log & diagnostik · Ada entri baru", "Log & diagnostics · New entry")</p>
+                <h6 id="activityStatus" role="status">@Lang.T("Memuat aktivitas…", "Loading activity…")</h6>
+                <p id="activityEmpty" class="small text-body-secondary mb-0" hidden>@Lang.T("Tidak ada proses berjalan.", "No processes running.")</p>
+                <ul id="activityRunning" class="list-unstyled mb-0" aria-labelledby="activityStatus" hidden></ul>
+                <section id="activityRecent" class="mt-3" aria-labelledby="activityRecentTitle" hidden>
+                    <h6 id="activityRecentTitle">@Lang.T("Baru berakhir · 1 menit terakhir", "Recently ended · Last minute")</h6>
+                    <ul id="activityEnded" class="list-unstyled mb-0" aria-labelledby="activityRecentTitle"></ul>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>

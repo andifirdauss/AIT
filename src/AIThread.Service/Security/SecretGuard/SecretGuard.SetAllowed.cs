@@ -9,6 +9,7 @@ public sealed partial class SecretGuard
         var next = new HashSet<string>(ids, StringComparer.Ordinal);
         if (next.SetEquals(_allowed)) return;
         _allowed = next;
+        _evidenceIdentity = new();
 
         var removed = false;
         foreach (var id in next)

@@ -13,9 +13,10 @@ public sealed partial class ReviewerAgent
         IReadOnlyList<TaskResult> results,
         string? buildReport,
         CancellationToken cancellationToken,
-        Func<NodeSwitch, Task>? onSwitch = null)
+        Func<NodeSwitch, Task>? onSwitch = null,
+        string? evidence = null)
     {
-        var input = BuildInput(userRequest, plan, tasks, results, buildReport);
+        var input = BuildInput(userRequest, plan, tasks, results, buildReport) + evidence;
         var reply = await caller.ChatAsync(node, async candidate => new ChatCompletionRequest
         {
             Model = candidate.Model,

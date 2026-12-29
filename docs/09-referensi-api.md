@@ -171,6 +171,10 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 | `POST` | `/api/nodes/background/{task}/test` | `wiki` atau `skill`: uji langsung model latar yang tersimpan atau Planner otomatis. Hasil seperti tes node; dapat memakai token |
 | `GET` | `/api/nodes/pipeline` | — (`isReady`, jumlah per peran, `issues`) |
 | `GET` | `/api/nodes/benchmark/planner-threads` | Maks 10 thread dengan waktu Planner; `measurement` berisi hasil percobaan awal, waktu brief, jumlah baca indeks dan `usage[]` per peran/model, `null` untuk riwayat lama |
+| `GET` | `/api/nodes/benchmark/replay/{threadId}?slots=2` | Putar ulang dan simulasi 1–64 slot tanpa model |
+| `POST` | `/api/nodes/benchmark/compare-live` | `threadId`, `firstNodeId`, `secondNodeId`, `consent: true`, `maxTasks` 1–3 (bawaan 1). Memakai kuota dua Executor non-CLI |
+| `GET`, `PUT` | `/api/nodes/benchmark/optimizer` | Pantau atau ubah `mode` (`observe`, `recommend`, `auto`) dan `ceiling`; `auto` memerlukan `confirm: true` |
+| `POST` | `/api/nodes/benchmark/optimizer/undo` | Pulihkan kebijakan sebelum perubahan terakhir |
 | `GET` | `/api/nodes/benchmark/changes` | `samples`, `unmatched`, `comparisons[]` per jenis dan kasus setara. `configurations[]`: jumlah lolos pertama, diperiksa, tanpa hasil, total putaran perbaikan, rata-rata waktu jawaban awal, total `usage[]` dan `threadIds[]`. Tanpa panggilan model |
 | `GET` | `/api/nodes/{id}` | — |
 | `POST` | `/api/nodes` | `name`, `role` (`Planner`, `ToolsNode`, `Executor`, `Reviewer`, `Tester`, `Wrapper`, `ContextKeeper`), `model`, `temperature`, `maxTokens`, `maxConcurrency`, `priority`, `systemPrompt`, `isActive`, `skillIds` (opsional, urutan = urutan di prompt, maks 10; tidak dikirim/`null` = skill node tidak diubah), `fallbackNodeId` (opsional; node ber-role sama, `null` = tanpa cadangan; 400 bila role beda, diri sendiri, atau rantai berputar), `toolDelegations` (opsional, khusus Planner: `[{ tool, toolsNodeId }]`, `tool` salah satu `list_directory`, `find_files`, `search_text`, `find_symbol`, `find_references`, `read_file`, `search_memory`, `read_memory`, `read_thread`, `run_build`; `toolsNodeId` node ber-role `ToolsNode`; tidak dikirim/`null` = delegasi tidak diubah; 400 bila tool tidak dikenal/ganda atau target bukan Tools Node), `autoTesting` (opsional, khusus Planner: `true`/`false`; tidak dikirim/`null` = tidak diubah; role lain selalu `false`). Respons node memuat `toolDelegations: [{ tool, toolsNodeId, toolsNodeName, toolsNodeActive }]` dan `autoTesting` |
@@ -470,6 +474,7 @@ Event `ping` dikirim tiap 15 detik saat sepi.
 | `incident.recorded` | `id` — insiden baru di menu Log (`threadId` event diisi bila terkait thread) |
 | `business.changed` | `action` (`created`, `updated`, `deleted`, `running`, `finished`, `settings`), `id` halaman dan/atau `projectKey` |
 | `sidebar.activity` | Daftar area menu yang sedang bekerja, dikirim saat koneksi dibuka dan saat area aktif berubah. Tidak dikirim pada stream satu thread. |
+| `sidebar.work` | Snapshot proses aktif dan yang berakhir kurang dari 60 detik lalu: `id`, `areas`, `operation`, `startedAt`, `endedAt` (UTC, `null` bila aktif). Dikirim saat stream global yang cocok dibuka serta saat proses mulai atau berakhir; `[]` bila kosong. Waktu akhir bukan status berhasil. |
 | `sidebar.log` | Sinyal singkat tanpa isi log, untuk indikator aktivitas sidebar. |
 | `ping` | — |
 

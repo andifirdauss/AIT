@@ -6,7 +6,7 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class ExecutorAgent
 {
     // Secrets in the file are shown as placeholders.
-    private string FileSection(PlanTask task, TextFileState file, WorkspaceScope scope)
+    private string FileSection(PlanTask task, TextFileState file, WorkspaceScope scope, RecoveryContext context)
     {
         var language = LanguageOf(task.File);
         if (!file.Exists)
@@ -14,14 +14,25 @@ public sealed partial class ExecutorAgent
 
         var content = secrets.RedactFile(task.File, file.Content, scope.Secrets.Keys);
         var lines = WorkspaceTools.SplitLines(content);
-        var fullMax = options.Value.ExecutorFullFileMaxLines;
+        var fullMax = Math.Max(1, options.Value.ExecutorFullFileMaxLines);
+        var margin = ExcerptMargin;
+        if (context == RecoveryContext.Compact)
+        {
+            fullMax = Math.Min(fullMax, 80);
+            margin = 8;
+        }
+        else if (context == RecoveryContext.Expanded)
+        {
+            fullMax += 2 * ExcerptMargin;
+            margin *= 2;
+        }
         if (lines.Length <= fullMax)
             return $"## Current content of {task.File}\n```{language}\n{content.TrimEnd('\n')}\n```\n";
 
         // Large file: show the planner's focus ranges with a margin, marking what is hidden.
         var ranges = (task.Focus ?? [])
-            .Where(r => r.StartLine > 0 && r.EndLine >= r.StartLine)
-            .Select(r => (Start: Math.Max(1, r.StartLine - ExcerptMargin), End: Math.Min(lines.Length, r.EndLine + ExcerptMargin)))
+            .Where(r => r.StartLine > 0 && r.StartLine <= lines.Length && r.EndLine >= r.StartLine)
+            .Select(r => (Start: Math.Max(1, r.StartLine - margin), End: (int)Math.Min(lines.Length, (long)r.EndLine + margin)))
             .OrderBy(r => r.Start)
             .ToList();
         if (ranges.Count == 0) ranges.Add((1, fullMax));

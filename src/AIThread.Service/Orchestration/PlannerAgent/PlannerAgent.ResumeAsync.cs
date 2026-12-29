@@ -17,6 +17,8 @@ public sealed partial class PlannerAgent
     {
         if (input.Nodes.Count == 0) throw new OrchestrationException(Lang.T("Belum ada node Planner aktif. Tambahkan di menu Node.", "No active Planner node yet. Add one in the Node menu."));
 
+        recorder.Workflow.Bind(input.Project, input.Scope, input.Request, secrets);
+        await using var preparation = PlannerPreparation.Start(input, recorder.Workflow, secrets, structure, cancellationToken);
         input = await WithAccountsAsync(input, recorder, cancellationToken);
         // The planner that asked, when it is still active; otherwise the preferred one takes the conversation over.
         var node = input.Nodes.FirstOrDefault(n => n.Id == conversation.NodeId) ?? input.Nodes[0];

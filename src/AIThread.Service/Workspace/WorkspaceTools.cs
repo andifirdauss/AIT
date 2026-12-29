@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Security;
 using AIThread.Service.Workspace.Documents;
 using Microsoft.Extensions.FileSystemGlobbing;
 
@@ -15,9 +16,9 @@ public sealed partial class WorkspaceTools(WorkspaceScope scope, ISecretGuard? s
     private const string ProtectedMark = "  (protected: credential file)";
 
     public const int MaxReadLines = 600;
-    private const int MaxOutputChars = 24_000;
+    internal const int MaxOutputChars = 24_000;
     private const long MaxSearchFileBytes = 1_000_000;
-    private const long MaxReadFileBytes = 2_000_000;
+    internal const long MaxReadFileBytes = 2_000_000;
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -190,6 +191,13 @@ public sealed partial class WorkspaceTools(WorkspaceScope scope, ISecretGuard? s
     public async Task<string> ReadFileAsync(string path, int? startLine, int? endLine, CancellationToken cancellationToken = default)
     {
         if (!scope.TryResolveForRead(path, out var fullPath, out var error)) return $"Error: {error}";
+        // A long-running planner can outlive an edit to the project's credential policy.
+        var policy = SecretPolicy.Load(scope.Root);
+        if (SecretPaths.IsProtected(fullPath, scope.Root, policy))
+        {
+            SecretPaths.CountBlocked();
+            return $"Error: {SecretPaths.Refusal(path)}";
+        }
         if (Directory.Exists(fullPath)) return $"Error: '{path}' is a directory. Use list_directory.";
         if (!File.Exists(fullPath)) return $"Error: file '{path}' does not exist.";
 
@@ -218,20 +226,29 @@ public sealed partial class WorkspaceTools(WorkspaceScope scope, ISecretGuard? s
             content = (await TextFileIo.ReadAsync(fullPath, cancellationToken)).Content;
         }
 
-        if (secrets is not null) content = secrets.RedactFile(fullPath, content, scope.Secrets.Keys);
+        if (secrets is not null) content = secrets.RedactFile(fullPath, content, policy.Keys);
         var lines = SplitLines(content);
-        var total = lines.Length;
-        if (total == 0) return $"File: {scope.ToDisplay(fullPath)} (empty)";
+        var (from, to) = ReadRange(lines.Length, startLine, endLine);
+        return FormatRead(scope.ToDisplay(fullPath), extracted, lines.Length, from, lines.AsSpan(from - 1, to - from + 1));
+    }
 
-        var from = Math.Clamp(startLine ?? 1, 1, total);
-        var to = Math.Clamp(endLine ?? from + MaxReadLines - 1, from, total);
-        if (to - from + 1 > MaxReadLines) to = from + MaxReadLines - 1;
+    internal static (int From, int To) ReadRange(int total, int? start, int? end)
+    {
+        if (total == 0) return (1, 0);
+        var from = Math.Clamp(start ?? 1, 1, total);
+        return (from, Math.Clamp(end ?? total, from, Math.Min(total, from + MaxReadLines - 1)));
+    }
 
-        var builder = new StringBuilder();
-        builder.Append(extracted
-            ? $"File: {scope.ToDisplay(fullPath)} (extracted text, lines {from}-{to} of {total})\n"
-            : $"File: {scope.ToDisplay(fullPath)} (lines {from}-{to} of {total})\n");
-        for (var i = from; i <= to; i++) builder.Append(i).Append("| ").Append(lines[i - 1]).Append('\n');
+    internal static string FormatRead(string path, bool extracted, int total, int from, ReadOnlySpan<string> lines)
+    {
+        if (total == 0) return $"File: {path} (empty)";
+        var to = from + lines.Length - 1;
+        var builder = new StringBuilder($"File: {path} ({(extracted ? "extracted text, " : "")}lines {from}-{to} of {total})\n");
+        for (var i = 0; i < lines.Length; i++)
+        {
+            builder.Append(from + i).Append("| ").Append(lines[i]).Append('\n');
+            if (builder.Length > MaxOutputChars) break;
+        }
         if (to < total) builder.Append($"... {total - to} more line(s). Call read_file with startLine={to + 1} to continue.\n");
         return Limit(builder.ToString());
     }

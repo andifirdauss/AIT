@@ -9,6 +9,8 @@ public sealed class ChatCompletionRequest
     public required JsonArray Messages { get; init; }
     // Only an explicit Node test can check an account still waiting for login.
     internal bool HealthTest { get; init; }
+    // One consented, tool-free comparison sample, never a health probe or a reason to retry.
+    internal bool IsolatedComparison { get; init; }
     public JsonArray? Tools { get; init; }
     public double? Temperature { get; init; }
     public int? MaxTokens { get; init; }

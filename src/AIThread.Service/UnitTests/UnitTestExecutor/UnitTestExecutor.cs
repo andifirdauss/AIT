@@ -7,8 +7,7 @@ public sealed record SuiteRun(string Display, bool Succeeded, int? ExitCode, boo
 
 public sealed record UnitTestExecution(IReadOnlyDictionary<Guid, TestVerdict> Verdicts, IReadOnlyList<SuiteRun> Suites, long DurationMs);
 
-// Groups catalog tests by the suite their file belongs to, runs each suite once with a filter of just those tests
-// (ITestRunner), and turns what the runner reported into one verdict per test.
+// Groups catalog tests by suite and safe impact batches, then gives one verdict per catalog test.
 public sealed partial class UnitTestExecutor(ITestRunner runner) : IUnitTestExecutor
 {
     // Output lines of a failed suite run kept as the message of its tests when no per-test result exists.

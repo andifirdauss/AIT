@@ -14,16 +14,11 @@ public sealed partial class UnitTestStage
 
         // The plan names the files: the tests related to them, the tests it updates, never the ones it retires.
         var files = plan.Tasks.SelectMany(t => t.To is null ? [t.File] : new[] { t.File, t.To }).ToList();
-        var related = UnitTestSelection.Relevant(session.Present, session.Settings.Mode, files, modules).ToList();
-        var decisions = plan.Tests?.Decisions ?? [];
-        foreach (var decision in decisions.Where(d => d.Decision == PlanTests.Update))
-            if (session.ByNumber(decision.Test) is { } updated && !related.Contains(updated)) related.Add(updated);
-        foreach (var test in related) session.Relevant.Add(test.Id);
-        var retired = decisions.Where(d => d.Decision == PlanTests.Obsolete).Select(d => d.Test).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        session.Relevant.RemoveWhere(id => session.Tests.FirstOrDefault(t => t.Id == id) is { } test && retired.Contains(test.DisplayNumber));
+        var impact = await ImpactAsync(session, files, cancellationToken);
+        var selection = impact.Select(session, plan, modules, []);
         if (session.Relevant.Count == 0 && (plan.Tests?.New.Count ?? 0) == 0) return;
 
-        var pending = session.Tests.Where(t => session.Relevant.Contains(t.Id) && !session.Baseline.ContainsKey(t.Id)).ToList();
+        var pending = selection.Tests.Where(t => !session.Baseline.ContainsKey(t.Id)).ToList();
         if (pending.Count > 0 && session.BaselineClosed && (plan.Tests?.New.Count ?? 0) == 0)
         {
             await progress.StepAsync(Lang.T($"🧪 Baseline tidak diketahui untuk {pending.Count} test: perubahan sudah dimulai.",
@@ -32,7 +27,7 @@ public sealed partial class UnitTestStage
         }
 
         await progress.PhaseAsync("🧪", Lang.T($"Unit test · baseline · {session.Relevant.Count} test terkait", $"Unit test · baseline · {session.Relevant.Count} related tests"), cancellationToken);
-        if (pending.Count > 0) await BaselineAsync(session, pending, recorder, cancellationToken);
+        if (pending.Count > 0) await BaselineAsync(session, pending, recorder, cancellationToken, selection.Priority);
 
         session.Report.BaselineCached = session.Cached.Count;
         if (session.Relevant.Count == 0)

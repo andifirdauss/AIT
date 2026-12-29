@@ -55,16 +55,7 @@ public sealed partial class PlannerToolRunner
                 {
                     var path = Str(args, "path") ?? string.Empty;
                     var (from, to) = (Int(args, "startLine"), Int(args, "endLine"));
-                    var content = await tools.ReadFileAsync(path, from, to, cancellationToken);
-                    // The functions in the lines just read get their calls read in the background (project files only).
-                    if (!content.StartsWith("Error:", StringComparison.Ordinal) && tools.Scope.TryResolve(path, out var full, out _))
-                    {
-                        var start = Math.Max(1, from ?? 1);
-                        var relative = tools.Scope.ToRelative(full);
-                        functionCalls.Read(input.Project.ProjectId, input.Project.RootPath, relative, start, to ?? start + WorkspaceTools.MaxReadLines - 1);
-                        recorder.Investigation.Read(relative, start, to);
-                    }
-                    return new PlannerToolOutcome(content, null);
+                    return new PlannerToolOutcome(await tools.ReadFileAsync(path, from, to, cancellationToken), null);
                 }
 
                 // Outlines are long and the next brief outlines the files again: only the lookup is kept.
@@ -72,7 +63,8 @@ public sealed partial class PlannerToolRunner
                     return Looked(tool, args, recorder, await skeleton.OutlineAsync(input.Project, tools.Scope, Str(args, "path"), Str(args, "name"), cancellationToken), keepResult: false);
 
                 case PlannerTools.FunctionCalls:
-                    return Looked(tool, args, recorder, await skeleton.CallsAsync(input.Project, tools.Scope, Str(args, "path"), Str(args, "name"), cancellationToken));
+                    var calls = await skeleton.CallsAsync(input.Project, tools.Scope, Str(args, "path"), Str(args, "name"), cancellationToken);
+                    return Looked(tool, shown, recorder, secrets.RedactFile(string.Empty, calls, Security.SecretPolicy.Load(tools.Scope.Root).Keys));
 
                 case PlannerTools.SearchMemory:
                     var entries = await memoryService.SearchAsync(new MemorySearch(

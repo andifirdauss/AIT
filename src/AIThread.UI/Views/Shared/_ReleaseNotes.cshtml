@@ -6,6 +6,22 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.0",
+            Lang.T("Lihat waktu tunggu tiap tugas dan coba jumlah slot lain di Node → Benchmark, tanpa memanggil model.",
+                "Inspect task wait times and try a different slot count in Node → Benchmark without calling a model."),
+            Lang.T("Waktu total saja belum menunjukkan tugas mana yang menunggu node atau proses CLI.",
+                "Total time alone did not show which tasks waited for a node or CLI process."),
+            Lang.T("AIT mencatat keputusan Executor dan bisa memakai kembali konteks yang masih valid. Panel Aktivitas menampilkan proses yang sedang berjalan.",
+                "AIT records executor decisions and can reuse current context. The Activity panel shows work in progress."),
+            Lang.T("Di Benchmark, pilih thread dan jalankan simulasi. Perbandingan langsung terpisah dan perlu persetujuan karena memakai kuota model.",
+                "In Benchmark, choose a thread and run a simulation. Live comparison is separate and requires consent because it uses model quota."),
+            [
+                Lang.T("Mode Adaptif mempertimbangkan hasil pemeriksaan pada pekerjaan sejenis. Optimasi slot otomatis nonaktif secara bawaan.",
+                    "Adaptive routing considers checks on similar work. Automatic slot adjustment is off by default."),
+                Lang.T("Tugas kecil yang independen bisa berbagi satu panggilan model. Tiap file tetap diperiksa dan dicatat terpisah.",
+                    "Small independent tasks can share a model call. Each file is still checked and recorded separately.")
+            ],
+            [new(Lang.T("Buka Node", "Open Nodes"), "/Node")]),
         new("1.31.0",
             Lang.T("Catat tugas langsung dari dasbor Advance dan tinjau integrasi HTTP berdasarkan bukti pemanggilan.",
                 "Capture tasks from the Advance dashboard and review HTTP integrations backed by request evidence."),

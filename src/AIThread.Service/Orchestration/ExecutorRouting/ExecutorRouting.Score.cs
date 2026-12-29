@@ -2,14 +2,25 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ExecutorRouting
 {
-    // Wilson 90% intervals: a near-perfect handful of observations does not imply a certain winner.
-    private static (decimal Rate, double Low, double High) Score(int passed, int total)
+    // One independent trial per thread. Old observations count fractionally both in the rate and in
+    // the 90% Wilson interval: old evidence alone should not be as persuasive as eight fresh trials.
+    private static Verdict Score(IEnumerable<(bool Passed, double Weight)> trials)
     {
+        int passed = 0, total = 0;
+        double wins = 0, weight = 0;
+        foreach (var trial in trials)
+        {
+            total++;
+            weight += trial.Weight;
+            if (!trial.Passed) continue;
+            passed++;
+            wins += trial.Weight;
+        }
         const double z = 1.6448536269514722;
-        var rate = (double)passed / total;
-        var center = passed + z * z / 2;
-        var margin = z * Math.Sqrt(passed * (1 - rate) + z * z / 4);
-        var divisor = total + z * z;
-        return ((decimal)passed / total, (center - margin) / divisor, (center + margin) / divisor);
+        var rate = wins / weight;
+        var center = wins + z * z / 2;
+        var margin = z * Math.Sqrt(wins * (1 - rate) + z * z / 4);
+        var divisor = weight + z * z;
+        return new(passed, total, rate, (center - margin) / divisor, (center + margin) / divisor);
     }
 }

@@ -34,7 +34,8 @@ public sealed partial class ThreadOrchestrator
         ThreadBenchmark.Current?.Verified(original, verification?.Report, unitReport, testing?.Report, pipeline.UnitTests);
 
         // 5. Wrap. A small change that passed every check needs no model to explain it: the plan summary says what was done.
-        var wrapper = WrapperAgent.CanSkip(options.Value.WrapperSkipMaxTasks, request.Prompt, execution, verification?.Report, testing?.Report, unitReport) ? null : pipeline.Wrapper;
+        var wrapper = recorder.Workflow.Path != WorkflowPath.Deep && WrapperAgent.CanSkip(options.Value.WrapperSkipMaxTasks,
+            request.Prompt, execution, verification?.Report, testing?.Report, unitReport) ? null : pipeline.Wrapper;
         if (pipeline.Wrapper is not null && wrapper is null)
             recorder.Log(ActivityLevel.Info, Lang.T("Wrapper dilewati: perubahan kecil dan semua pemeriksaan lolos.", "Wrapper skipped: a small change and every check passed."));
         await recorder.UpdateThreadAsync(t =>
@@ -100,7 +101,10 @@ public sealed partial class ThreadOrchestrator
         if (verification?.Report is { Outcome: not VerificationReport.Passed } report) notes.Add(report.Reason ?? VerificationNote(report));
         if (testing?.Report.Outcome == TestingReport.Failed) notes.Add(TestingNote(testing.Report));
         if (unitReport?.Outcome == UnitTestReport.Failed) notes.Add(UnitTestNote(unitReport));
+        ThreadBenchmark.Current?.VerificationTime(thread.VerificationMs);
         await FinishAsync(recorder, status, finalText, pipeline.Total, wrapTokens, wrapClock.ElapsedMilliseconds, notes.Count > 0 ? string.Join(" ", notes) : null);
+        if (ThreadBenchmark.Current is not null && ThreadBenchmark.Read(thread.BenchmarkJson) is { } sample)
+            optimizer.Observe(sample, pipeline.Settings.MaxParallelTasks);
         if (succeeded > 0) CodeChanged(pipeline.Project.ProjectId, thread.Id);
 
         recorder.Log(status == ThreadStatus.Completed ? ActivityLevel.Success : ActivityLevel.Error,

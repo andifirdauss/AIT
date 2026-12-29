@@ -14,7 +14,7 @@ public sealed partial class CodeSkeletonTools
         if (!scope.TryResolve(path, out var full, out var error)) return $"Error: {error} Function calls are recorded for project files only.";
         if (!File.Exists(full)) return $"Error: '{path}' does not exist.";
         var relative = scope.ToRelative(full);
-        if (Read(full) is not { } file) return $"Error: no outline for '{relative}' (C#, PHP, JavaScript/TypeScript, Python, Java and Kotlin files up to 2 MB only).";
+        if (Read(scope, full) is not { } file) return $"Error: no outline for '{relative}' (C#, PHP, JavaScript/TypeScript, Python, Java and Kotlin files up to 2 MB only).";
 
         var spans = Matching(FunctionSpans.Of(file.Outline), name);
         if (spans.Count == 0) return $"No function or method '{name}' with a body in {relative}. code_outline lists its declarations.";

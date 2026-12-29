@@ -1,3 +1,5 @@
+using AIThread.Service.Orchestration;
+
 namespace AIThread.Service.CliBackend;
 
 // The processes one CLI may run at once on this machine. Work started inside Background() (the background workers)
@@ -23,6 +25,11 @@ public sealed class CliSlots
         _background = new SemaphoreSlim(Math.Clamp(background, 1, Math.Max(1, all - 1)));
     }
 
+    internal int Available
+    {
+        get { lock (_gate) return _free; }
+    }
+
     public static bool IsBackground => InBackground.Value;
 
     public static bool IsPriority => InPriority.Value;
@@ -37,10 +44,16 @@ public sealed class CliSlots
     public async Task<IDisposable> AcquireAsync(CancellationToken cancellationToken)
     {
         var background = IsBackground;
-        if (background) await _background.WaitAsync(cancellationToken);
+        if (background)
+        {
+            if (DispatchTiming.HighLoad()) await Task.Delay(750, cancellationToken);
+            await _background.WaitAsync(cancellationToken);
+        }
         try
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             await TakeAsync(IsPriority && !background, cancellationToken);
+            if (DispatchTiming.Current is { } timing) timing.BackendMs += DispatchTiming.Elapsed(started);
         }
         catch
         {

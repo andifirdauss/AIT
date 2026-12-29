@@ -48,14 +48,25 @@ public sealed partial class NodeCaller
                 if (acquired is not null)
                 {
                     queued += acquired.Queued;
+                    if (DispatchTiming.Current is { } taskClock) taskClock.NodeMs += (long)acquired.Queued.TotalMilliseconds;
                     ThreadBenchmark.Current?.Queue(current, acquired.Queued);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
                 if (isCorrection && current.Id == node.Id) ThreadBenchmark.Current?.Correction(current);
-                using var activity = sidebar.Begin(SidebarArea.Node);
+                using var activity = sidebar.Begin(SidebarArea.Node, SidebarOperation.CallNode);
                 var sent = Stopwatch.GetTimestamp();
-                var result = await router.ChatAsync(request, relay, cancellationToken);
+                ChatCompletionResult result;
+                try { result = await router.ChatAsync(request, relay, cancellationToken); }
+                catch (NineRouterException e) when (e.IsRateLimited || e.IsTimeLimit || e.StatusCode is 408 or 503 or 504)
+                {
+                    if (DispatchTiming.Current is { } load) load.Pressure = true;
+                    throw;
+                }
+                finally
+                {
+                    if (DispatchTiming.Current is { } generation) generation.ModelMs += DispatchTiming.Elapsed(sent);
+                }
                 ThreadBenchmark.Current?.Reply(current, result.TotalTokens, result.CachedTokens, Stopwatch.GetElapsedTime(sent));
                 return new NodeReply(result, current, Stopwatch.GetElapsedTime(start) - queued, queued);
             }

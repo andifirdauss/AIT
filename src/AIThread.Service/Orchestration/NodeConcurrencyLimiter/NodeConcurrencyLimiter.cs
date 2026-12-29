@@ -10,6 +10,9 @@ public sealed class NodeSlot : IDisposable
 {
     private SemaphoreSlim? _semaphore;
 
+    // Prepared edits do not reserve a model. A rejected precondition acquires one on normal fallback.
+    internal NodeSlot(AiNode node) => Node = node;
+
     internal NodeSlot(AiNode node, SemaphoreSlim semaphore, TimeSpan queued)
     {
         Node = node;

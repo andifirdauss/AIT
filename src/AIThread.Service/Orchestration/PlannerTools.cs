@@ -489,6 +489,17 @@ public static partial class PlannerTools
                 ["description"] = "One precise, self-contained question: what to find, what you already know (paths, names) and what exactly you need back, e.g. \"the line range of method Save in src/UserService.cs and its full signature\" or \"every caller of IUserService.Save with path:line\". Ask for verbatim code when you will put it in a contract, a focus range or an instruction."
             }
         };
+        properties["lookup"] = Schema("""
+            {
+              "type": "object",
+              "description": "Optional exact lookup instead of a model turn: one short file range, literal search in a known folder, or a named symbol/reference lookup. Omit for open-ended investigations.",
+              "properties": {
+                "tool": { "type": "string", "enum": ["read_file", "search_text", "find_symbol", "find_references"] },
+                "args": { "type": "object", "description": "Arguments in the named tool's format. For read_file give path, startLine and endLine (at most 80 lines). For search_text restrict path; no regex or wide search." }
+              },
+              "required": ["tool", "args"]
+            }
+            """);
         var required = new JsonArray { "question" };
         if (groups.Count > 1)
         {
@@ -498,12 +509,12 @@ public static partial class PlannerTools
                 ["enum"] = new JsonArray(groups.Select(g => (JsonNode)g.Key).ToArray()),
                 ["description"] = "The sub agent that holds the tools the question needs."
             };
-            required.Insert(0, "agent");
+            // A typed lookup may omit agent: it goes to the configured holder of that capability.
         }
 
         return ChatMessages.Function(Investigate,
             "Delegate a read-only investigation to a cheaper sub agent. It runs the tools itself, as many steps as needed, and returns only its findings (path:line ranges and facts), plus the line ranges you need as exact text copied by AIT from the files (\"Exact excerpts\"), so raw tool output never fills your context. Ask for code by range, never for the sub agent to write it out. " +
-            $"You do not have these tools yourself; use investigate for them. {holders} Several investigate calls in one turn run in parallel; give each its own area and files so they do not read the same code.",
+            $"Use lookup for a bounded task with known arguments; give agent for open-ended questions when there is a choice. {holders} Several investigate calls in one turn run in parallel; give each its own area and files so they do not read the same code.",
             new JsonObject { ["type"] = "object", ["properties"] = properties, ["required"] = required });
     }
 
@@ -736,6 +747,20 @@ public static partial class PlannerTools
                       "to": { "type": "string", "description": "For action move: the destination path relative to the project root; it must not exist yet. For action extract: the .cs file that receives the members (new, or already a partial part of the same class)." },
                       "members": { "type": "array", "items": { "type": "string" }, "description": "Only for action extract: names of the C# members to move (methods, properties, fields, events, nested types). All overloads of a name move together." },
                       "instruction": { "type": "string", "description": "Self-contained instruction for the executor. For delete, move and extract, a short reason is enough." },
+                      "transform": {
+                        "type": "object",
+                        "description": "Optional single C# edit covering the entire instruction. Never combine with batch.",
+                        "properties": {
+                          "kind": { "type": "string", "enum": ["addProperty", "addUsing", "renameLocal", "changeNamespace"] },
+                          "expected": { "type": "string", "description": "Unique complete declaration line copied from read_file, without line number or indentation. For addUsing use the first using or, if none, the first namespace/type declaration." },
+                          "target": { "type": "string", "description": "DTO class name, old local variable name or old namespace. Omit for addUsing." },
+                          "name": { "type": "string", "description": "New property or local name, namespace to import or new namespace." },
+                          "type": { "type": "string", "description": "Only for addProperty: C# primitive keyword or its nullable form. Non-nullable string starts as string.Empty." }
+                        },
+                        "required": ["kind", "expected", "name"],
+                        "additionalProperties": false
+                      },
+                      "batch": { "type": "string", "description": "Optional shared short label for 2-3 tiny independent edit/create tasks on different files in this submission. No transform or dependencies." },
                       "focus": {
                         "type": "array",
                         "description": "Line ranges of the target file around the change (needed for large files).",

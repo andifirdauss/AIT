@@ -123,6 +123,20 @@ public sealed class ContractItem
     public string? Note { get; set; }
 }
 
+// Optional fast path only. The instruction remains sufficient to execute the entire task without it.
+public sealed record PlanTransform
+{
+    public string Kind { get; init; } = string.Empty;
+    public string Expected { get; init; } = string.Empty;
+    public string? Target { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string? Type { get; init; }
+
+    // An unrecognized option (e.g. an initializer) must never silently become a partial edit.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Other { get; init; }
+}
+
 public sealed class PlanTask
 {
     public const string Edit = "edit";
@@ -143,6 +157,8 @@ public sealed class PlanTask
     public List<string>? Members { get; set; }
 
     public string Instruction { get; set; } = string.Empty;
+    public PlanTransform? Transform { get; init; }
+    public string? Batch { get; init; }
     public List<LineRange>? Focus { get; set; }
     public List<ContextRef>? Context { get; set; }
     public List<string>? DependsOn { get; set; }

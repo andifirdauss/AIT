@@ -33,6 +33,7 @@ public static class AppEventTypes
     public const string BusinessChanged = "business.changed";
     public const string IncidentRecorded = "incident.recorded";
     public const string SidebarActivity = "sidebar.activity";
+    public const string SidebarWork = "sidebar.work";
     public const string SidebarLog = "sidebar.log";
     public const string Ping = "ping";
 }

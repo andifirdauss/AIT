@@ -23,6 +23,7 @@ public sealed partial class CodexCliAdapter(IOptions<AIThreadOptions> options, I
     public string Tool => CliModelId.Codex;
 
     public string Name => DisplayName;
+    public int AvailableProcesses => _slots.Available;
 
     // Codex's model names change with each release, so only its default model is offered; any name it knows can be
     // typed ("cli:codex:<model>").

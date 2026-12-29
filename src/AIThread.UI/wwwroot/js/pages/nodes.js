@@ -707,16 +707,37 @@
       </tr>`).join('')}</tbody></table></div>`;
   }
 
+  function workflowDetails(w, usage, succeeded) {
+    if (!w) return '';
+    const path = w.path === 'fast' ? t('Cepat', 'Fast') : w.path === 'standard' ? t('Standar', 'Standard')
+      : w.path === 'deep' ? t('Mendalam', 'Deep') : '–';
+    const tokens = usage.reduce((sum, row) => sum + row.tokens, 0);
+    const tokensPerTask = succeeded > 0 && tokens > 0
+      ? `${fmt.number(tokens / succeeded)} (${fmt.number(tokens)} / ${fmt.number(succeeded)})` : '–';
+    return `<div class="small my-2" data-workflow-metrics>
+      <div><strong>${t('Alur kerja', 'Workflow')}</strong>: ${path}
+        · ${t('Mulai tugas pertama', 'First task start')}: ${fmt.ms(w.firstExecutionMs)}
+        · ${t('Jalur kritis tugas', 'Task critical path')}: ${fmt.ms(w.criticalPathMs)}
+        · ${t('Total waktu slot menganggur', 'Total idle slot time')}: ${fmt.ms(w.idleSlotMs)}</div>
+      <div>${t('Baca yang bisa digunakan ulang', 'Eligible reads')}: ${fmt.number(w.toolReads)}
+        · ${t('Baca ulang yang dihindari', 'Duplicate reads avoided')}: ${fmt.number(w.reusedToolReads)}
+        · ${t('Karakter konteks yang digunakan ulang', 'Context characters reused')}: ${fmt.number(w.reusedContextChars)}</div>
+      <div>${t('Token tercatat (semua peran) per tugas berhasil', 'Recorded tokens (all roles) per successful task')}: ${tokensPerTask}</div>
+      <div class="text-secondary">${t('Karakter menghitung konteks yang digunakan ulang, bukan token yang dihemat atau biaya. Waktu slot dijumlahkan antar-slot; waktu mulai tidak mencakup jeda menunggu balasan.', 'Characters count reused context, not saved tokens or charges. Idle time is summed across slots; time to first task excludes pauses for replies.')}</div>
+    </div>`;
+  }
+
   function measurementRow(m) {
     if (!m) return '';
     const verdict = m.firstPass == null ? t('tanpa hasil pemeriksaan', 'no conclusive check')
       : m.firstPass ? t('lolos pertama', 'first pass') : t('tidak lolos pertama', 'not first pass');
     const kind = workKinds[m.kind] || t('Tidak diketahui', 'Unknown');
-    return `<tr><td colspan="9" class="pt-0"><details><summary class="small text-secondary">
+    return `<tr><td colspan="9" class="pt-0"><details class="planner-benchmark-measurement"><summary class="small text-secondary">
       ${kind}${m.tasks ? ` · ${m.succeeded}/${m.tasks} ${t('tugas', 'tasks')} · ${verdict} · ${t('putaran perbaikan', 'fix rounds')}: ${m.fixRounds}` : ''}
       · ${t('Rincian per model', 'Model breakdown')}</summary>
       <div class="small my-2">${t('Jawaban awal', 'Initial answer')}: ${fmt.ms(m.answerMs)} · ${t('Sebelum Planner', 'Before Planner')}: ${fmt.ms(m.beforePlannerMs)}
         · Brief: ${fmt.ms(m.briefMs)} · ${t('Baca indeks long / wiki', 'Long / wiki index reads')}: ${m.longReads} / ${m.businessReads}</div>
+      ${workflowDetails(m.workflow, m.usage, m.succeeded)}
       ${usageTable(m.usage)}</details></td></tr>`;
   }
 
@@ -746,6 +767,7 @@
   }
 
   function renderPlannerBenchmark(threads) {
+    document.dispatchEvent(new CustomEvent('benchmark:loaded', { detail: { threads, nodes: [...nodes.values()] } }));
     const result = el('plannerBenchmarkResult');
     if (!threads.length) {
       result.textContent = t('Belum ada thread dengan rincian waktu Planner. Selesaikan satu thread, lalu muat ulang riwayat.', 'No threads with detailed Planner timings yet. Finish a thread, then reload the history.');
@@ -765,7 +787,7 @@
       <td class="text-nowrap">${fmt.ms(s.totalMs)}</td>
     </tr>${measurementRow(s.measurement)}`).join('');
 
-    result.innerHTML = `<div class="table-responsive">
+    result.innerHTML = `<div class="table-responsive planner-benchmark-scroll">
       <table class="table table-sm align-middle">
         <thead><tr>
           <th>${t('Thread', 'Thread')}</th><th>${t('Model terakhir', 'Last model')}</th>

@@ -29,12 +29,41 @@ internal sealed class ThreadBenchmark : IDisposable
     private ThreadBenchmarkDto _sample;
     private long? _briefStart;
     private int _longReads, _businessReads;
+    private readonly long _priorActiveMs;
+    private readonly bool _firstExecutionClockKnown;
+    private string? _path;
+    private long _toolReads, _reusedToolReads, _reusedContextChars;
+    private long? _firstExecutionMs, _criticalPathMs, _idleSlotMs;
+    private readonly List<WorkflowStepDto> _steps = [];
+    private int? _slots;
+    private long? _verificationMs;
+    public long Now => ActiveMs;
+
+    public void ScheduleLimit(int slots) => _slots = slots;
+    public void VerificationTime(long? elapsed) => _verificationMs = elapsed;
+    public void RecordStep(WorkflowStepDto step) { lock (_gate) if (!_closed) _steps.Add(step); }
     private bool _closed;
 
     public ThreadBenchmark(Stopwatch clock, string? paused)
     {
         _clock = clock;
-        _sample = Read(paused) ?? new ThreadBenchmarkDto("unknown", "", null, null, 0, 0, 0, null, null, null, 0, 0, []);
+        var savedSample = Read(paused);
+        _sample = savedSample ?? new ThreadBenchmarkDto("unknown", "", null, null, 0, 0, 0, null, null, null, 0, 0, []);
+        // A legacy pause has no active-time checkpoint; the current segment alone would understate the latency.
+        _firstExecutionClockKnown = savedSample is null || savedSample.Workflow?.PausedActiveMs is >= 0;
+        if (_sample.Workflow is { } workflow)
+        {
+            _priorActiveMs = Math.Max(0, workflow.PausedActiveMs.GetValueOrDefault());
+            if (workflow.Steps is not null) _steps.AddRange(workflow.Steps);
+            _slots = workflow.SlotLimit;
+            _path = KnownPath(workflow.Path);
+            _toolReads = Math.Max(0, workflow.ToolReads);
+            _reusedToolReads = Math.Clamp(workflow.ReusedToolReads, 0, _toolReads);
+            _reusedContextChars = Math.Max(0, workflow.ReusedContextChars);
+            _firstExecutionMs = Nonnegative(workflow.FirstExecutionMs);
+            _criticalPathMs = Nonnegative(workflow.CriticalPathMs);
+            _idleSlotMs = Nonnegative(workflow.IdleSlotMs);
+        }
         foreach (var row in _sample.Usage) _usage[(row.Role, row.Model)] = row;
         if (_sample.ExecutorEvidence is { Tasks: not null } saved)
         {
@@ -86,6 +115,51 @@ internal sealed class ThreadBenchmark : IDisposable
 
     // Called inside RunTaskAsync. Its execution context, unlike the shared benchmark, belongs to just this task.
     public void Executing(string key, string kind) => _executing.Value = (key, kind);
+
+    public void ExecutionStarted()
+    {
+        lock (_gate)
+            if (!_closed && _firstExecutionClockKnown) _firstExecutionMs ??= ActiveMs;
+    }
+
+    public void ExecutionSchedule(long criticalPathMs, long idleSlotMs)
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            _criticalPathMs ??= criticalPathMs;
+            _idleSlotMs ??= idleSlotMs;
+        }
+    }
+
+    public void ToolRead(bool reused)
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            _toolReads++;
+            if (reused) _reusedToolReads++;
+        }
+    }
+
+    public void ContextReused(int characters)
+    {
+        if (characters <= 0) return;
+        lock (_gate)
+            if (!_closed) _reusedContextChars += characters;
+    }
+
+    public void Path(string key)
+    {
+        if (KnownPath(key) is not { } path) return;
+        lock (_gate)
+            if (!_closed) _path = path;
+    }
+
+    private long ActiveMs => _priorActiveMs + _clock.ElapsedMilliseconds;
+
+    private static string? KnownPath(string? key) => key is "fast" or "standard" or "deep" ? key : null;
+    private static long? Nonnegative(long? value) => value is >= 0 ? value : null;
 
     public void BeginBrief() => _briefStart = Stopwatch.GetTimestamp();
 
@@ -182,6 +256,15 @@ internal sealed class ThreadBenchmark : IDisposable
         }
     }
 
+    public void ExecutorFinished(string taskKey, Guid initialNodeId, string action, long durationMs)
+    {
+        lock (_gate)
+        {
+            if (!_closed && _answers.TryGetValue(taskKey, out var sample) && sample.NodeId == initialNodeId)
+                _answers[taskKey] = sample with { Action = action, DurationMs = durationMs };
+        }
+    }
+
     public void Queue(AiNode node, TimeSpan wait)
     {
         lock (_gate)
@@ -224,6 +307,9 @@ internal sealed class ThreadBenchmark : IDisposable
             // A clarified request has further input beyond its first brief. Never pair it with an uninterrupted run.
             return JsonSerializer.Serialize(_sample with { AnswerMs = answerMs, CaseKey = answerMs is null ? null : _sample.CaseKey,
                 Usage = _usage.Values.OrderBy(r => r.Role).ThenBy(r => r.Model, StringComparer.Ordinal).ToList(),
+                Workflow = new WorkflowMetricsDto(_path, _toolReads, _reusedToolReads, _reusedContextChars,
+                    _firstExecutionMs, _criticalPathMs, _idleSlotMs, answerMs is null && _firstExecutionClockKnown ? ActiveMs : null,
+                    _slots, _steps.Count == 0 ? null : _steps.OrderBy(s => s.StartMs).ToArray(), _verificationMs),
                 ExecutorEvidence = _scope is not null && _answers.Count > 0
                     ? new ExecutorEvidenceDto(_scope, _answers.Values.OrderBy(t => t.TaskKey, StringComparer.Ordinal).ToList()) : null });
         }

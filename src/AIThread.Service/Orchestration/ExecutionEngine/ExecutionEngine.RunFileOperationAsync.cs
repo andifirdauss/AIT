@@ -16,6 +16,7 @@ public sealed partial class ExecutionEngine
         ClientProgress progress,
         CancellationToken cancellationToken)
     {
+        if (!request.Nested && recorder.Thread.RetryCount == 0) ThreadBenchmark.Current?.ExecutionStarted();
         var stopwatch = Stopwatch.StartNew();
         await recorder.UpdateTaskAsync(entity, e =>
         {

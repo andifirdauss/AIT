@@ -9,9 +9,9 @@ public sealed partial class UnitTestStage
         CancellationToken cancellationToken)
     {
         if (!session.CanRun || session.BaselineClosed) return;
-        var relevant = UnitTestSelection.Relevant(session.Present,session.Settings.Mode, files, modules);
-        foreach (var test in relevant) session.Relevant.Add(test.Id);
-        if (relevant.Count == 0) return;
-        session.BaselineRun = Task.Run(() => BaselineAsync(session, relevant, recorder, cancellationToken), CancellationToken.None);
+        // The prompt is not a change yet. Rank its existing scope without widening until the plan names actual files.
+        var selection = new TestImpact(files).Select(session, null, modules, []);
+        if (selection.Tests.Count == 0) return;
+        session.BaselineRun = Task.Run(() => BaselineAsync(session, selection.Tests, recorder, cancellationToken, selection.Priority), CancellationToken.None);
     }
 }

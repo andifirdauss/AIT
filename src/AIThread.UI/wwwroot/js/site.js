@@ -338,7 +338,7 @@
   }
 
   function sidebarActivity() {
-    const activityText = t('Ada aktivitas', 'Activity in progress');
+    const activityText = t('Ada aktivitas. Buka Aktivitas AIT untuk detail.', 'Activity in progress. Open AIT activity for details.');
     const links = Array.from(document.querySelectorAll('.app-nav [data-activity-area]'), link => {
       const dot = document.createElement('span');
       dot.className = 'app-nav-activity';
@@ -364,15 +364,27 @@
         item.caption.textContent = active ? ` (${activityText})` : '';
       }
     };
-    const reset = () => { clearTimeout(timer); areas.clear(); logging = false; render(); };
+    const reset = () => {
+      clearTimeout(timer);
+      areas.clear();
+      logging = false;
+      render();
+      window.AIThread.activityPanel?.reset();
+    };
     const flashLog = () => {
       clearTimeout(timer);
       logging = true;
       render();
-      timer = setTimeout(() => { logging = false; render(); }, 4500);
+      window.AIThread.activityPanel?.flashLog(true);
+      timer = setTimeout(() => {
+        logging = false;
+        render();
+        window.AIThread.activityPanel?.flashLog(false);
+      }, 4500);
     };
     const handlers = {
       'sidebar.activity': ({ data }) => { areas = new Set(data); render(); },
+      'sidebar.work': ({ data }) => window.AIThread.activityPanel?.update(data),
       'sidebar.log': flashLog,
       'incident.recorded': () => {
         incidentMarkerRequest++;

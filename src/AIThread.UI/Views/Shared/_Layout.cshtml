@@ -51,6 +51,10 @@
                     <img class="app-brand-mark" src="~/img/aithread.svg" alt="" width="30" height="30" />
                     <span>AIT</span>
                 </a>
+                <button type="button" class="btn btn-sm btn-outline-secondary btn-sidebar" id="activityToggle"
+                        aria-haspopup="dialog" aria-controls="activityModal" data-bs-toggle="modal" data-bs-target="#activityModal">
+                    @Lang.T("Aktivitas", "Activity") <span class="badge" id="activityBadge" hidden></span>
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary btn-sidebar app-menu-toggle" id="appMenuToggle" aria-controls="appMenuPanel">@Lang.T("Menu", "Menu")</button>
             </div>
             @* Icons are one stroke SVG sprite so they share size and weight in every font (the old Unicode glyphs did not). *@
@@ -188,6 +192,7 @@
     <partial name="_RepoMemoryNotice" />
     <partial name="_RepoMemoryReview" />
     <partial name="_Discovery" />
+    <partial name="_ActivityPanel" />
 
     @* Asked once, the first time AIThread is opened, when no developer name is saved and git has no user.name (site.js). *@
     <div class="modal fade" id="developerNameModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="developerNameTitle" aria-hidden="true">
@@ -213,6 +218,7 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <partial name="_UiComponents" />
+    <script src="~/js/sidebar-activity.js" asp-append-version="true"></script>
     <script src="~/js/repo-memory-review.js" asp-append-version="true"></script>
     <script src="~/js/repo-memory-notice.js" asp-append-version="true"></script>
     <script src="~/js/knowledge-reminder.js" asp-append-version="true"></script>

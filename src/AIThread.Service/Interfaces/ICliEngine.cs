@@ -14,6 +14,9 @@ public interface ICliEngine
     // Shown to the user: "Claude Code", "Codex", "Gemini" (messages add "CLI").
     string Name { get; }
 
+    // A scheduling hint only. RunAsync still acquires a real process slot.
+    int AvailableProcesses { get; }
+
     // The models offered in the Node and Setup pickers ("" = the CLI's own default model): a fixed list of aliases, or
     // what the CLI itself lists. Any other name the CLI knows can still be typed.
     Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default);

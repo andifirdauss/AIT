@@ -26,6 +26,7 @@ public sealed partial class ThreadOrchestrator(
     ITeamActivityService team,
     IPlannerAgent plannerAgent,
     IExecutionEngine executionEngine,
+    IWorkflowOptimizer optimizer,
     IVerificationStage verificationStage,
     IUnitTestStage unitTestStage,
     IUnitTestCatalog testCatalog,

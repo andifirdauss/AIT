@@ -6,6 +6,7 @@ public sealed partial class SecretGuard
     // still come back.
     public void Configure(bool enabled, bool maskPassthrough)
     {
+        if (_enabled != enabled || _maskPassthrough != maskPassthrough) _evidenceIdentity = new();
         _enabled = enabled;
         _maskPassthrough = maskPassthrough;
     }

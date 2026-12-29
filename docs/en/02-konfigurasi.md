@@ -239,6 +239,12 @@ with conclusive checks. The unit is a change, not a file: a shared build or revi
 Inconclusive changes are separate, not zero percent. Consider sample size, fix rounds, node waits, time to the initial
 answer and tokens. This change-level benchmark does not select an Executor.
 
+**Workflow** in the model breakdown shows time until the first task starts (excluding time waiting for the developer),
+longest dependency chain based on task durations, and total unused thread-local Executor slot time. For paused threads,
+the scheduling metrics describe the first execution segment. Reads count local operations eligible for reuse. Reused
+characters do not estimate saved tokens or charges. Tokens per successful task use recorded tokens from all roles up to
+the initial answer.
+
 **Run synthetic test** is still available to estimate model time for a small change without starting a thread. Each
 model and context size is called 3 times (about 30,000 tokens for the Planner and Tools Node, 6,000 for other nodes).
 The median is multiplied by the estimated calls per node. Prompt caching is deliberately bypassed; build, tests, and
@@ -246,9 +252,9 @@ AIT queueing are excluded. A run can use about 200,000 tokens.
 
 ### Executor routing
 
-In **Node**, choose a global mode. **Capacity** (default) assigns by free slots and priority. **Recommendation** keeps that policy and logs advice. **Adaptive** prefers a leader only if it is healthy and has a free slot. A full, unhealthy or inconclusive candidate does not override capacity. Editing priority affects all projects and task types.
+In **Node**, choose a global mode. **Capacity** (default) assigns by free slots and priority. **Recommendation** logs advice without changing the choice. **Adaptive** follows a recommendation if the model is ready and has a free slot. Sparse evidence falls back to capacity. Adaptive accounts for shared CLI slots, reduces new admissions on long queues, timeouts or throttling and gradually raises concurrency after successful tasks. Running work is not cancelled.
 
-The report separates frontend, backend, SQL, tests and other files. It looks at up to 200 completed initial threads in 30 days for the selected local project and matching Executor configuration, excluding rollbacks. Credit goes to the answering model, including a fallback. Corrections and unclear checks are unscored; a joint build or review is not a verdict on every file. A test with one explicit target and a passing baseline can support a file-level result.
+Profiles compare up to 200 initial runs in 30 days for the selected project and matching executor configuration. File type estimates language and stack; instruction length and dependencies estimate complexity. Sample weight halves every 14 days. Corrections, inconclusive checks and rollbacks are not first-pass scores. Corrections and rollbacks can veto a recommendation. If all comparable checks pass, AIT considers fewer corrections, then at least 15% shorter duration, then at least 15% fewer tokens if no more than 15% slower than the fastest model. A joint build or review is not a verdict on every file.
 
 AIT compares one verdict per thread, kind, model and comparable check. It needs distinct active models, at least 8 comparable threads each, a lead of at least 15 percentage points, non-overlapping 90% Wilson intervals and no conflicting qualifying group. Past results are not a controlled experiment. Check the thread log for the actual dispatch decision.
 
@@ -390,6 +396,22 @@ The rules:
   numbers carefully; a model that is too weak makes the planner ask again (more steps).
 - Tools node tokens are recorded separately (*Tools node tokens* in the thread detail) and count toward the thread's
   total tokens.
+
+### Node workflow paths
+
+AIT chooses **Fast**, **Standard**, or **Deep** from known files and modules, then refines the choice from the plan. Fast uses a smaller overview; Deep asks for independent investigations by area and keeps the Wrapper when configured. All paths preserve applicable approval, build, review, unit tests, and Auto Testing. When a slot opens, ready tasks on the longest known dependency chain go first, including when new batches arrive through `commit_tasks`.
+
+For exact questions, `investigate` can run a local `lookup` without an extra model turn. Only delegated read tools are eligible, with at most eight lookups per active planning session and bounded output. Broader investigations still use a Tools Node. A Tools Node without `read_file` cannot request file excerpts through `report_findings`.
+
+AIT can prepare local outlines of named files without calling another model. Masked excerpts from unchanged project files can cover smaller ranges, including later turns in the same session, project, workspace and security context. Identical searches are shared only while in flight. File or masking policy changes invalidate associated evidence. Executors receive summaries of successful dependencies. Reviewers and Testers receive only referenced excerpts within role-specific budgets.
+
+The Planner can group two or three small, ready independent tasks. One model response is split by target, allocating tokens without double counting. Simple C# changes such as adding a property or `using`, renaming a local or changing a file-local type's namespace can skip the executor model when preconditions hold. Each file still goes through normal checks, journaling and rollback. Changed preconditions or invalid edits fall back to normal execution. Corrections adjust context, continue truncated blocks only when safe or use a configured fallback within the retry budget. Successful strategies are kept temporarily without code content. Verification prioritizes nearby tests, callers and related endpoints without dropping required checks.
+
+### Simulation and slot optimization
+
+In **Node → Benchmark**, select a thread and try 1–64 slots. Simulation uses recorded durations, not predictions of quality or quota. Legacy history is reconstructed when possible. **Compare live** requires consent: two non-CLI executors receive the task and masked original file content. Results only indicate whether the patch applies in memory. No project writes, code execution or builds.
+
+**Slot optimization** is machine-wide. **Observe only** (default) records pressure, **Recommend** displays advice and **Automatic** requires consent and respects the user ceiling. AIT evaluates load after six runs, lowers the limit when at least a third experienced pressure and gradually raises it on stable checks. A pass rate drop exceeding 15 points with at least four results can restore the previous limit. History shows the last 20 changes. **Undo last change** restores the previous mode and limit.
 
 ### Auto Testing (Tester node)
 

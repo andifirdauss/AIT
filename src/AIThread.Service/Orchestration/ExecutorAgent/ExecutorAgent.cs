@@ -24,6 +24,11 @@ public sealed record ExecutorJob(
     Guid? ProjectId = null)
 {
     internal string Lessons { get; init; } = string.Empty;
+    internal WorkflowContext? Workflow { get; init; }
+    internal string DependencyContext { get; init; } = string.Empty;
+    internal string? PreparedReply { get; init; }
+    internal TextFileState? PreparedState { get; init; }
+    internal bool UsedPreparedReply { get; set; }
 }
 
 public sealed record ExecutorOutcome(bool Success, string? Summary, string? Diff, string? Error, int Tokens, int Attempts);
@@ -37,6 +42,7 @@ public sealed record ExecutorAttempt(int Number, string Model, string? FinishRea
 // ExecutionEngine reserves the first slot. Further calls (including corrections) acquire their own.
 public sealed partial class ExecutorAgent(
     INodeCaller caller,
+    INodeService nodes,
     IFileLockProvider fileLocks,
     INodePromptBuilder prompts,
     ISecretGuard secrets,
@@ -46,4 +52,8 @@ public sealed partial class ExecutorAgent(
     private const int ExcerptMargin = 40;
     private const int MaxContextLinesPerRef = 250;
     private const int MaxContextChars = 40_000;
+    private readonly RecoveryMemory _recovery = new();
+
+    private readonly record struct EditAttempt(RecoveryCause Cause = default, string Error = "", TextFileState? Current = null,
+        IReadOnlyList<EditBlock>? Held = null, ExecutorOutcome? Outcome = null);
 }

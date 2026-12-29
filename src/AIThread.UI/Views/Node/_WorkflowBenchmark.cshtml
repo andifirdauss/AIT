@@ -1,0 +1,43 @@
+<details class="mt-3 border-top pt-3" id="workflowLab">
+    <summary class="fw-semibold">@Lang.T("Simulasi dan perbandingan Executor", "Simulation and executor comparison")</summary>
+    <p class="small text-secondary mt-2">@Lang.T("Simulasi memakai durasi dan dependensi tugas yang terekam, tanpa memanggil model. Hasilnya perkiraan waktu eksekusi, bukan prediksi kualitas atau waktu total thread.", "Simulation uses recorded task durations and dependencies without calling a model. It estimates execution time, not quality or total thread time.")</p>
+    <div id="workflowNoRuns" class="small mb-2" hidden>@Lang.T("Belum ada thread dengan tugas yang bisa diputar ulang.", "No threads with tasks to replay yet.")</div>
+    <fieldset id="workflowInputs" disabled>
+        <form id="workflowSimulation" class="row g-2 align-items-end">
+            <label class="col-12 col-md-6">Thread<select id="workflowThread" required class="form-select form-select-sm"></select></label>
+            <label class="col-5 col-md-2">@Lang.T("Slot", "Slots")<input type="number" min="1" max="64" required value="2" id="workflowSlots" class="form-control form-control-sm" /></label>
+            <div class="col-auto"><button class="btn btn-outline-primary btn-sm">@Lang.T("Putar ulang & simulasi", "Replay & simulate")</button></div>
+        </form>
+        <div id="workflowReplay" class="mt-2 small" role="status"></div>
+        <details class="mt-3">
+            <summary>@Lang.T("Bandingkan dua Executor secara langsung", "Compare two executors live")</summary>
+            <p class="small text-secondary mt-2">@Lang.T("Dua model non-CLI menerima satu tugas dan isi awal file yang disamarkan. Dua panggilan ini memakai kuota. AIT memeriksa apakah edit dapat diterapkan di memori, tanpa mengubah proyek atau menjalankan kode.", "Two non-CLI models receive one task and masked original file content. These two calls use quota. AIT checks whether edits apply in memory without changing the project or running code.")</p>
+            <form id="workflowLive" class="row align-items-end g-2">
+                <label class="col-12 col-md-6">Executor A<select class="form-select form-select-sm" id="workflowA" required></select></label>
+                <label class="col-12 col-md-6">Executor B<select class="form-select form-select-sm" id="workflowB" required></select></label>
+                <label class="col-12 small"><input type="checkbox" class="form-check-input" id="workflowConsent" required /> @Lang.T("Saya setuju mengirim tugas ke kedua model dan memakai kuota.", "I agree to send the task to both models and use quota.")</label>
+                <div class="col-auto"><button class="btn btn-outline-primary btn-sm">@Lang.T("Bandingkan langsung", "Compare live")</button></div>
+            </form>
+            <div id="workflowLiveResult" class="small mt-2 text-break" role="status"></div>
+        </details>
+    </fieldset>
+</details>
+<details class="mt-3 border-top pt-3" id="workflowPolicy">
+    <summary class="fw-semibold">@Lang.T("Optimasi slot di mesin ini", "Slot optimization on this machine")</summary>
+    <p class="small text-secondary mt-2">@Lang.T("Berlaku untuk eksekusi berikutnya di semua proyek. Mode otomatis menyesuaikan batas slot tanpa mengubah model, izin, atau pemeriksaan wajib.", "Applies to future executions across projects. Automatic mode adjusts the slot limit without changing models, permissions or required checks.")</p>
+    <form id="workflowPolicyForm">
+        <fieldset class="row g-2 align-items-end" disabled>
+            <label class="col-12 col-md-4">Mode<select id="workflowMode" class="form-select form-select-sm">
+                <option value="observe">@Lang.T("Pantau saja", "Observe only")</option>
+                <option value="recommend">@Lang.T("Beri saran", "Recommend")</option>
+                <option value="auto">@Lang.T("Otomatis", "Automatic")</option>
+            </select></label>
+            <label class="col-6 col-md-3">@Lang.T("Batas slot", "Slot ceiling")<input type="number" required min="1" max="64" id="workflowCeiling" class="form-control form-control-sm" /></label>
+            <div class="col-auto"><button class="btn btn-primary btn-sm">@Lang.T("Simpan", "Save")</button></div>
+            <div class="col-auto"><button class="btn btn-outline-secondary btn-sm" type="button" id="workflowUndo">@Lang.T("Batalkan perubahan terakhir", "Undo last change")</button></div>
+            <label class="small col-12" hidden><input class="form-check-input" type="checkbox" id="workflowConfirm" /> @Lang.T("Izinkan AIT menyesuaikan slot secara otomatis.", "Allow AIT to adjust slots automatically.")</label>
+        </fieldset>
+    </form>
+    <div class="small mt-2" id="workflowAdvice" role="status"></div>
+    <div id="workflowHistory" class="small mt-2"></div>
+</details>

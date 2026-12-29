@@ -10,7 +10,7 @@ public sealed partial class CodeSkeletonTools
     private async Task<string> FileAsync(ProjectContext project, WorkspaceScope scope, string full, string? name, CancellationToken cancellationToken)
     {
         var display = scope.ToDisplay(full);
-        if (Read(full) is not { } file)
+        if (Read(scope, full) is not { } file)
             return $"Error: no outline for '{display}' (C#, PHP, JavaScript/TypeScript, Python, Java and Kotlin files up to 2 MB only). Use read_file.";
 
         var types = name is null ? file.Outline.Types : file.Outline.Types.Where(t => TypeMatches(t, name)).ToList();

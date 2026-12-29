@@ -60,7 +60,7 @@ public sealed partial class ThreadOrchestrator
             var earlier = prepared.Resume?.Conversation.Committed;
             var unitTests = resolvingTeam ? resumedTests : resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
             // Every write is journaled, including tasks that run while the planner plans.
-            var journal = new FileJournal(dbFactory, thread.Id, scope, artifacts);
+            var journal = new FileJournal(dbFactory, thread.Id, scope, artifacts) { Workflow = recorder.Workflow };
             if (unitTests is not null) unitTests.AttachJournal(journal, earlier is { Executed: true } && resumedTests is null);
             var (codeMap, labelsFromSession, promptFiles, previousTurn) = resolvingTeam
                 ? (Array.Empty<Memory.CodeMapHit>(), null, Array.Empty<string>(), null)
@@ -116,6 +116,7 @@ public sealed partial class ThreadOrchestrator
                 CanAsk = canAsk, AutoTesting = tester is not null, PreviousTurn = previousTurn, SessionChanges = sessionChanges,
                 CanApprove = canApprove, Databases = resolvingTeam ? null : await DatabasesAsync(project.ProjectId, cancellationToken), OutsideChanges = outsideChanges, Stream = stream
             };
+            recorder.Workflow.SetPath(WorkflowPaths.ForRequest(plannerInput));
             var planClock = Stopwatch.StartNew();
             PlanningResult planning;
             await progress.PhaseAsync("🧠", $"Planner · {planner.Model}", cancellationToken);
@@ -180,6 +181,7 @@ public sealed partial class ThreadOrchestrator
                 await stream.DrainAsync();
                 throw;
             }
+            recorder.Workflow.SetPath(WorkflowPaths.ForPlan(plan, recorder.Workflow.Path));
             benchmark.Plan(plan);
             // The planner's dev servers served the investigation; the change and its testing need them gone (stale code, busy ports).
             StopBackgroundProcesses(recorder);

@@ -171,6 +171,10 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 | `POST` | `/api/nodes/background/{task}/test` | `wiki` or `skill`: directly test the saved background model or automatic Planner. Same result as a node test; can use tokens |
 | `GET` | `/api/nodes/pipeline` | — (`isReady`, counts per role, `issues`) |
 | `GET` | `/api/nodes/benchmark/planner-threads` | Up to 10 threads with Planner timings; `measurement` includes initial outcomes, brief time, index reads and `usage[]` by role/model, `null` for older history |
+| `GET` | `/api/nodes/benchmark/replay/{threadId}?slots=2` | Replay and simulate 1–64 slots without a model |
+| `POST` | `/api/nodes/benchmark/compare-live` | `threadId`, `firstNodeId`, `secondNodeId`, `consent: true`, `maxTasks` 1–3 (default 1). Uses quota on two non-CLI executors |
+| `GET`, `PUT` | `/api/nodes/benchmark/optimizer` | Inspect or set `mode` (`observe`, `recommend`, `auto`) and `ceiling`; `auto` requires `confirm: true` |
+| `POST` | `/api/nodes/benchmark/optimizer/undo` | Restore the policy before the last change |
 | `GET` | `/api/nodes/benchmark/changes` | `samples`, `unmatched`, `comparisons[]` by work type and matched case. `configurations[]`: first-pass, checked and unchecked counts, total fix rounds, average initial answer time, total `usage[]` and `threadIds[]`. No model calls |
 | `GET` | `/api/nodes/{id}` | — |
 | `POST` | `/api/nodes` | `name`, `role` (`Planner`, `ToolsNode`, `Executor`, `Reviewer`, `Tester`, `Wrapper`, `ContextKeeper`), `model`, `temperature`, `maxTokens`, `maxConcurrency`, `priority`, `systemPrompt`, `isActive`, `skillIds` (optional, order = the order in the prompt, at most 10; not sent/`null` = the node's skills are not changed), `fallbackNodeId` (optional; a node with the same role, `null` = no fallback; 400 when the role differs, it is the node itself, or the chain loops), `toolDelegations` (optional, Planner only: `[{ tool, toolsNodeId }]`, `tool` one of `list_directory`, `find_files`, `search_text`, `find_symbol`, `find_references`, `read_file`, `search_memory`, `read_memory`, `read_thread`, `run_build`; `toolsNodeId` a node with the `ToolsNode` role; not sent/`null` = delegations are not changed; 400 when a tool is unknown/duplicated or the target is not a Tools Node), `autoTesting` (optional, Planner only: `true`/`false`; not sent/`null` = not changed; other roles are always `false`). The node response holds `toolDelegations: [{ tool, toolsNodeId, toolsNodeName, toolsNodeActive }]` and `autoTesting` |
@@ -472,6 +476,7 @@ sent every 15 seconds when it is quiet.
 | `incident.recorded` | `id` — a new incident in the Log menu (the event's `threadId` is set when it belongs to a thread) |
 | `business.changed` | `action` (`created`, `updated`, `deleted`, `running`, `finished`, `settings`), the page `id` and/or `projectKey` |
 | `sidebar.activity` | Menu areas with work in progress, sent when the connection opens and when active areas change. Not sent on single-thread streams. |
+| `sidebar.work` | Snapshot of running work and work that ended less than 60 seconds ago: `id`, `areas`, `operation`, `startedAt`, `endedAt` (UTC, `null` while running). Sent when a matching global stream opens and when work starts or ends; `[]` when empty. An end time does not indicate success. |
 | `sidebar.log` | A brief signal with no log contents, used by the sidebar activity indicator. |
 | `ping` | — |
 
