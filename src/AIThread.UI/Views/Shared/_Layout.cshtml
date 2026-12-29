@@ -80,6 +80,8 @@
                 <a class="app-nav-link @Active("Home") @Active("Thread")" data-activity-area="dashboard" asp-controller="Home" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-dashboard" /></svg>@Lang.T("Dasbor", "Dashboard")</a>
                 <a class="app-nav-link @Active("MyTasks")" data-activity-area="myTasks" asp-controller="MyTasks" asp-action="Index"><svg class="app-nav-icon" aria-hidden="true"><use href="#nav-tasks" /></svg>@Lang.T("Tugas Saya", "My Tasks")</a>
                 <a class="app-nav-link @Active("Project")" data-activity-area="project" asp-controller="Project" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-project" /></svg>@Lang.T("Proyek", "Project")</a>
+                <a class="app-nav-link @Active("Database")" asp-controller="Database" asp-action="Index"><svg class="app-nav-icon" aria-hidden="true"><use href="#nav-memory" /></svg>Database</a>
+                <a class="app-nav-link @Active("Hub")" asp-controller="Hub" asp-action="Index"><svg class="app-nav-icon" aria-hidden="true"><use href="#icon-delegation" /></svg>Knowledge Hub</a>
                 <div class="app-nav-group" data-nav-group="memory">
                     <button type="button" class="app-nav-link @Active("Memory") @Active("KnowledgeInbox")" data-activity-area="memory businessMemory" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-memory"><svg class="app-nav-icon"><use href="#nav-memory" /></svg>@Lang.T("Memori", "Memory")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
                     <div class="app-nav-sub" id="nav-sub-memory">
@@ -97,7 +99,7 @@
                 <a class="app-nav-link @Active("Setup")" data-activity-area="setup" asp-controller="Setup" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-setup" /></svg>@Lang.T("Penyiapan", "Setup")<span class="app-nav-badge d-none" id="setupBadge"></span></a>
                 <a class="app-nav-link @Active("Node")" data-activity-area="node" asp-controller="Node" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-node" /></svg>Node</a>
                 <a class="app-nav-link @Active("Skill")" data-activity-area="skill" asp-controller="Skill" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-skill" /></svg>Skill</a>
-                <a class="app-nav-link @Active("Cli")" data-activity-area="cli" asp-controller="Cli" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-cli" /></svg>CLI</a>
+                <a class="app-nav-link @Active("Cli")" data-activity-area="cli" asp-controller="Cli" asp-action="Index"><svg class="app-nav-icon"><use href="#nav-cli" /></svg>@Lang.T("CLI / Desktop AI", "CLI / Desktop AI")</a>
                 <div class="app-nav-group" data-nav-group="setting">
                     <button type="button" class="app-nav-link @Active("Setting")" data-activity-area="setting" data-nav-toggle aria-expanded="false" aria-controls="nav-sub-setting"><svg class="app-nav-icon"><use href="#nav-setting" /></svg>@Lang.T("Pengaturan", "Setting")<svg class="app-nav-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg></button>
                     <div class="app-nav-sub" id="nav-sub-setting">

@@ -164,7 +164,7 @@ public sealed class TechnicalMemoryTests
         policies.Save(h.ProjectId, new LearningPolicy("balanced"));
         TechnicalMemory.Replace(h.ProjectId, Key, h.Project.Root, Branch, head, TechnicalMemory.Extract(FileName, Source, 1), state.Root);
         var hub = h.Service<IKnowledgeHub>();
-        await hub.EnableAsync(h.ProjectId, new HubEnableRequest(false, false, true, false), 5225, default);
+        await hub.ConfigureAsync(new(true, new HubEnableRequest(Files: true, Notifications: false)), 5225, default);
         const string signature = "OrderService.Search(int page)";
         Assert.Contains(signature, await hub.ContextAsync(h.ProjectId, null, default));
         Assert.DoesNotContain(signature, await File.ReadAllTextAsync(Path.Combine(h.Project.Root, ".aithread/context/CONTEXT.md")));

@@ -11,7 +11,6 @@ public sealed record DatabaseTarget(
     string Name,
     MemoryStoreConnection Connection,
     DatabaseEnvironment Environment,
-    IReadOnlyList<string> MaskedColumns,
     int MaxRows,
     bool AllowWrites,
     string? Description)
@@ -30,4 +29,8 @@ public sealed record TableName(string? Schema, string Name)
 }
 
 // Something AIT refuses to run or cannot run against a project database; Message is for the model and the developer.
-public sealed class DatabaseToolException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class DatabaseToolException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    // Only AIT policy errors are safe to expose; provider errors may echo values, SQL or connection details.
+    public string ForModel => InnerException is null ? Message : "the database operation failed; details were withheld because they may contain private data";
+}

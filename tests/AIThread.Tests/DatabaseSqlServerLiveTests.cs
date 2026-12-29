@@ -47,7 +47,7 @@ public class DatabaseSqlServerLiveTests
             var service = new DatabaseQueryService(Options.Create(options), NullLogger<DatabaseQueryService>.Instance);
             var protector = new EphemeralDataProtectionProvider().CreateProtector("live");
             var target = new DatabaseTarget(Guid.NewGuid(), Guid.NewGuid(), "shop", new MemoryStoreConnection(MemoryStoreProvider.SqlServer, Host, null, name), DatabaseEnvironment.Dev,
-                [], 50, true, null);
+                50, true, null);
             var table = SqlStatement.Classify("UPDATE [dbo].[Orders] SET Status = 'x'", MemoryStoreProvider.SqlServer).Target!;
 
             Task<BackupSnapshot> BackupAsync(string sql)

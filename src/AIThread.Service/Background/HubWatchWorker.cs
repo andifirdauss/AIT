@@ -66,6 +66,7 @@ public sealed class HubWatchWorker(IKnowledgeHub hub, ILogger<HubWatchWorker> lo
 
     private async Task ReconcileAsync(CancellationToken ct)
     {
+        await hub.ReconcileProjectsAsync(ct);
         var targets = (await hub.TargetsAsync(ct)).ToDictionary(t => t.ProjectId);
         foreach (var (id, watch) in _watches.ToArray())
         {

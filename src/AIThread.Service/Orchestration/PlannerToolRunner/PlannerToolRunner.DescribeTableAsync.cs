@@ -25,7 +25,7 @@ public sealed partial class PlannerToolRunner
         }
         catch (DatabaseToolException ex)
         {
-            return new PlannerToolOutcome($"Error: {ex.Message}", null, true);
+            return new PlannerToolOutcome($"Error: {ex.ForModel}", null, true);
         }
     }
 }

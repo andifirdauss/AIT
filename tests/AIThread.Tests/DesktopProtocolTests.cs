@@ -30,11 +30,13 @@ public class DesktopProtocolTests
             Assert.False(request.Headers.Contains("Cookie"));
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(token);
             Requests.Add((request.Method.Method, request.RequestUri!.AbsoluteUri, body));
-            return respond?.Invoke(request) ?? Reply(request.Method == HttpMethod.Get ? "Billing" : "first line\nsecond line");
+            return respond?.Invoke(request) ?? (request.Method == HttpMethod.Get ? Identify() : Reply("first line\nsecond line"));
         }
     }
 
     private static HttpResponseMessage Reply(string data) => new(HttpStatusCode.OK) { Content = JsonContent.Create(ApiResponse<string>.Ok(data)) };
+    private static HttpResponseMessage Identify(bool knowledge = true, bool database = false) =>
+        new(HttpStatusCode.OK) { Content = JsonContent.Create(ApiResponse<HubIdentityDto>.Ok(new("Billing", knowledge, database))) };
 
     private static async Task<JsonElement[]> RunAsync(Hub hub, string stdin, string command = Mcp, int exit = 0)
     {
@@ -50,6 +52,7 @@ public class DesktopProtocolTests
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
+    [InlineData("antigravity")]
     public async Task Negotiates_project_scope_and_forwards_only_valid_arguments_not_client_metadata(string source)
     {
         var hub = new Hub();
@@ -97,6 +100,25 @@ public class DesktopProtocolTests
             messages.Where(m => m.TryGetProperty("error", out _)).Select(ErrorCode));
     }
 
+    [Fact]
+    public async Task Database_only_lists_and_forwards_read_only_tools_without_memory_or_sql()
+    {
+        var hub = new Hub(r => r.Method == HttpMethod.Get ? Identify(knowledge: false, database: true) : Reply("tokenized rows"));
+        var messages = await RunAsync(hub, Init + "\n" + """
+            {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ait_get_context"}}
+            {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ait_sample_database","arguments":{"database":"orders","table":"Orders","columns":["Status"],"sql":"SELECT *"}}}
+            {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ait_sample_database","arguments":{"database":"orders","table":"Orders","columns":["Status"]}}}
+            """);
+        var tools = messages[1].GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString());
+        Assert.Equal(new[] { "ait_list_databases", "ait_list_database_tables", "ait_describe_database_table", "ait_profile_database_column", "ait_sample_database" }, tools);
+        Assert.DoesNotContain("ait_get_context", messages[0].GetProperty("result").GetProperty("instructions").GetString());
+        Assert.Equal(-32602, ErrorCode(messages[2]));
+        Assert.Equal(-32602, ErrorCode(messages[3]));
+        Assert.False(messages[4].GetProperty("result").GetProperty("isError").GetBoolean());
+        Assert.Equal(Root + "tool/ait_sample_database?source=claude", Assert.Single(hub.Requests, r => r.Method == "POST").Url);
+    }
+
     private static int ErrorCode(JsonElement response) => response.GetProperty("error").GetProperty("code").GetInt32();
 
     [Fact]
@@ -138,7 +160,7 @@ public class DesktopProtocolTests
                 first = false;
                 throw new HttpRequestException(HttpRequestError.ConnectionError);
             }
-            if (request.Method == HttpMethod.Get) return Reply("Billing");
+            if (request.Method == HttpMethod.Get) return Identify();
             throw new HttpRequestException("Lost response");
         });
         var messages = await RunAsync(hub, Init + "\n" + """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ait_report_change","arguments":{"module":"A","summary":"Done"}}}""");
@@ -181,7 +203,7 @@ public class DesktopProtocolTests
     [InlineData(HttpStatusCode.TemporaryRedirect)]
     public async Task Prompt_sends_only_an_empty_cursor_event_and_always_allows_submission(HttpStatusCode status)
     {
-        var hub = new Hub(r => r.Method == HttpMethod.Get ? Reply("Billing") : new HttpResponseMessage(status) { Content = new StringContent("bad JSON") });
+        var hub = new Hub(r => r.Method == HttpMethod.Get ? Identify() : new HttpResponseMessage(status) { Content = new StringContent("bad JSON") });
         var response = Assert.Single(await RunAsync(hub, """{"prompt":"private","attachments":["do not copy"]}""", Prompt));
         Assert.Equal("{\"continue\":true}", response.GetRawText());
         Assert.Equal(("POST", Root + "tool/prompt_start?source=cursor", "{}"), hub.Requests.Last());

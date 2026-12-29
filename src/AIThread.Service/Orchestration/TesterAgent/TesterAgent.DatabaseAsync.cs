@@ -5,7 +5,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class TesterAgent
 {
-    // The tester's database tools: reads only, sensitive columns as placeholders (run.Mask masks the rest).
+    // The tester gets the same tokenized reads as the planner.
     private async Task<string> DatabaseAsync(string tool, JsonObject args, TestRun run, CancellationToken cancellationToken)
     {
         if (tool == PlannerTools.ListDatabases) return DatabaseToolText.Databases(run.Databases);
@@ -14,6 +14,9 @@ public sealed partial class TesterAgent
         if (database is null) return error!;
         try
         {
+            if (tool is PlannerTools.ListDatabaseTables or PlannerTools.ProfileDatabaseColumn)
+                return await DatabaseAnalysis.RunAsync(tool, database, args, databaseQueries, cancellationToken);
+
             if (tool == PlannerTools.DescribeTable)
             {
                 var name = PlannerToolRunner.Str(args, "table");
@@ -23,12 +26,12 @@ public sealed partial class TesterAgent
             }
 
             if (PlannerToolRunner.Str(args, "sql") is not { } sql) return "Error: \"sql\" is required.";
-            var maxRows = Math.Clamp(PlannerToolRunner.Int(args, "max_rows") ?? database.MaxRows, 1, Implementations.ProjectDatabaseService.MaxRowsLimit);
-            return DatabaseToolText.Rows(await databaseQueries.QueryAsync(database, sql, maxRows, cancellationToken), database, secrets);
+            var maxRows = Math.Clamp(PlannerToolRunner.Int(args, "max_rows") ?? database.MaxRows, 1, database.MaxRows);
+            return DatabaseToolText.Rows(await databaseQueries.QueryAsync(database, sql, maxRows, cancellationToken), database);
         }
         catch (DatabaseToolException ex)
         {
-            return $"Error: {ex.Message}";
+            return $"Error: {ex.ForModel}";
         }
     }
 }

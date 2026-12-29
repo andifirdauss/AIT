@@ -2,10 +2,9 @@ using AIThread.Common.Enums;
 
 namespace AIThread.Common.DTOs;
 
-// A project database as the Project > Detail card shows it: never the password, only whether one is stored.
+// Connection details for the local catalog; the password is write-only.
 public record ProjectDatabaseDto(
     Guid Id,
-    Guid ProjectId,
     string Name,
     MemoryStoreProvider Provider,
     string? Host,
@@ -15,7 +14,6 @@ public record ProjectDatabaseDto(
     bool HasPassword,
     string? Options,
     DatabaseEnvironment Environment,
-    string? MaskedColumns,
     int MaxRows,
     bool AllowWrites,
     string? Description,
@@ -34,7 +32,6 @@ public record SaveProjectDatabaseRequest(
     string? Password,
     string? Options,
     DatabaseEnvironment Environment,
-    string? MaskedColumns,
     int? MaxRows,
     bool AllowWrites,
     string? Description);
@@ -44,6 +41,11 @@ public record SaveProjectDatabaseRequest(
 public record TestProjectDatabaseRequest(Guid? Id, SaveProjectDatabaseRequest Database);
 
 public record DatabaseTestResultDto(bool Success, long? LatencyMs, string Message, string? ServerVersion = null);
+
+// Only information needed to select a catalog connection from a project.
+public record DatabaseChoiceDto(Guid Id, string Name, MemoryStoreProvider Provider, DatabaseEnvironment Environment, bool AllowWrites);
+
+public record ProjectDatabaseChoicesDto(IReadOnlyList<DatabaseChoiceDto> Catalog, IReadOnlyList<Guid> Selected);
 
 public record DatabaseBackupDto(
     Guid Id,

@@ -27,9 +27,9 @@ public sealed class DesktopIntegrationTests : IDisposable
 
     public void Dispose() => _workspace.Dispose();
 
-    private (bool Cursor, bool Claude, bool Codex, string[] Warnings) Save(bool cursor = true, bool claude = true,
-        bool files = true, int port = 5225, DesktopPaths? paths = null, bool codex = false) =>
-        DesktopIntegration.Configure(_id, Root, port, cursor, claude, files, paths ?? _paths, codex);
+    private (bool Cursor, bool Claude, bool Codex, bool Antigravity, string[] Warnings, string[] Cli) Save(bool cursor = true, bool claude = true,
+        bool files = true, int port = 5225, DesktopPaths? paths = null, bool codex = false, bool antigravity = false) =>
+        DesktopIntegration.Configure(_id, Root, port, cursor, claude, files, paths ?? _paths, codex, antigravity);
 
     private static JsonObject Read(string path) => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
     private static JsonArray Prompts(string path) => Read(path)["hooks"]!["beforeSubmitPrompt"]!.AsArray();
@@ -267,6 +267,7 @@ public sealed class DesktopIntegrationTests : IDisposable
     [Theory]
     [InlineData(".cursor")]
     [InlineData(".codex")]
+    [InlineData(".agents")]
     public void Refuses_configuration_through_a_link_to_an_unrelated_directory(string clientFolder)
     {
         var elsewhere = Directory.CreateDirectory(Path.Combine(_workspace.Root, "elsewhere")).FullName;
@@ -276,8 +277,8 @@ public sealed class DesktopIntegrationTests : IDisposable
         catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) == 1314) { return; }
         try
         {
-            var result = Save(cursor: clientFolder == ".cursor", claude: false, codex: clientFolder == ".codex");
-            Assert.False(result.Cursor || result.Codex);
+            var result = Save(cursor: clientFolder == ".cursor", claude: false, codex: clientFolder == ".codex", antigravity: clientFolder == ".agents");
+            Assert.False(result.Cursor || result.Codex || result.Antigravity);
             Assert.Contains(result.Warnings, warning => warning.Contains("symlink"));
             Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
         }

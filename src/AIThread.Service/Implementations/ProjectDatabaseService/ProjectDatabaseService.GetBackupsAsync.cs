@@ -9,7 +9,7 @@ public sealed partial class ProjectDatabaseService
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var rows = await db.DatabaseBackups.AsNoTracking()
-            .Where(b => b.ProjectDatabase!.ProjectId == projectId)
+            .Where(b => b.ProjectId == projectId)
             .OrderByDescending(b => b.CreatedAt)
             .Take(200)
             .Select(b => new { Backup = b, b.ProjectDatabase!.Name, b.ProjectDatabase.Environment })

@@ -9,7 +9,7 @@ public sealed partial class KnowledgeHub
         WithProjectAsync(projectId, false, async session =>
         {
             var state = session.State;
-            if (!state.Enabled) return false;
+            if (!IsActive(state)) return false;
             // Import first: a report left in the inbox while AIT was closed suppresses its reminder.
             if (state.Options.Files) await ExchangeAsync(session, ct, state.Options.AutoRefresh);
             var now = clock.GetUtcNow().UtcDateTime;

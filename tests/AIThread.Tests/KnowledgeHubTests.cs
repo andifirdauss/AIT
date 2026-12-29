@@ -54,6 +54,177 @@ public sealed class KnowledgeHubTests
     }
 
     [Fact]
+    public async Task Independent_client_grants_keep_database_access_when_knowledge_is_disabled()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        var empty = JsonSerializer.SerializeToElement(new { });
+        var database = h.Service<IProjectDatabaseService>();
+        var file = h.Project.Write("orders.db", "");
+        await using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={file}"))
+        {
+            await connection.OpenAsync();
+            await using var statement = connection.CreateCommand();
+            statement.CommandText = "CREATE TABLE Orders(Status TEXT); INSERT INTO Orders VALUES ('private-order-status');";
+            await statement.ExecuteNonQueryAsync();
+        }
+        var saved = await database.CreateAsync(new SaveProjectDatabaseRequest("orders", MemoryStoreProvider.Sqlite, null, null,
+            file, null, null, null, DatabaseEnvironment.Dev, 20, false, null));
+        var sample = JsonSerializer.SerializeToElement(new { database = "orders", table = "Orders", columns = new[] { "Status" } });
+        await hub.SetClientAsync("cursor", new("database", true), 5225, default);
+        Assert.False((await hub.GetSettingsAsync(default)).Enabled);
+        Assert.False(File.Exists(Path.Combine(h.Project.Root, ".cursor", "hooks.json")));
+        Assert.True((await hub.IdentityAsync(id, "cursor", default)).Database);
+        Assert.DoesNotContain("orders", await hub.ToolAsync(id, "cursor", "ait_list_databases", empty, default));
+        await database.SetSelectedAsync(id, saved.Id, true);
+        var response = await hub.ToolAsync(id, "cursor", "ait_sample_database", sample, default);
+        Assert.Contains("db_", response);
+        Assert.DoesNotContain("private-order-status", response);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "cursor", "ait_get_context", empty, default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "cursor", "change_database", empty, default));
+        await hub.SetClientAsync("claude-code", new("knowledge", true), 5225, default);
+        Assert.True(File.Exists(Path.Combine(h.Project.Root, ".mcp.json")));
+        Assert.Contains("Order limit", await hub.ToolAsync(id, "claude-code", "ait_get_context", empty, default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "claude-code", "ait_list_databases", empty, default));
+        await hub.SetClientAsync("cursor", new("knowledge", true), 5225, default);
+        var both = await hub.IdentityAsync(id, "cursor", default);
+        Assert.True(both.Knowledge && both.Database);
+        await hub.ConfigureAsync(new(false, new(), PreserveClients: true), 5225, default);
+        Assert.False(File.Exists(Path.Combine(h.Project.Root, ".cursor", "hooks.json")));
+        Assert.False((await hub.IdentityAsync(id, "cursor", default)).Knowledge);
+        Assert.Contains("db_", await hub.ToolAsync(id, "cursor", "ait_sample_database", sample, default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "claude-code", default));
+        await hub.SetClientAsync("cursor", new("database", false), 5225, default);
+        Assert.False(File.Exists(Path.Combine(h.Project.Root, ".cursor", "mcp.json")));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "cursor", default));
+    }
+
+    [Theory]
+    [InlineData("claude-code", ".mcp.json")]
+    [InlineData("gemini-cli", ".gemini/settings.json")]
+    [InlineData("opencode", "opencode.json")]
+    [InlineData("qwen-code", ".qwen/settings.json")]
+    [InlineData("oh-my-pi-provider", ".omp/mcp.json")]
+    public async Task Cli_hub_uses_project_config_and_removes_the_owned_connector_only(string client, string relative)
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        const string original = """{"settingsMarker":"keep"}""";
+        var path = h.Project.Write(relative, original);
+        var enabled = Assert.Single(await hub.SetClientAsync(client, new("knowledge", true), 5225, default), row => row.Id == client);
+        Assert.True(enabled.Knowledge);
+        Assert.False(enabled.Database);
+        using (var json = JsonDocument.Parse(await File.ReadAllTextAsync(path)))
+        {
+            var root = json.RootElement;
+            Assert.Equal("keep", root.GetProperty("settingsMarker").GetString());
+            var servers = client == "opencode" ? root.GetProperty("mcp").GetProperty("servers") : root.GetProperty("mcpServers");
+            var entry = servers.GetProperty($"ait-{h.ProjectId:N}");
+            var args = entry.GetProperty(client == "opencode" ? "command" : "args").EnumerateArray().Select(x => x.GetString()).ToArray();
+            Assert.Equal(new[] { "desktop-mcp", "--project", h.ProjectId.ToString(), "--port", "5225", "--source", client }, args[^7..]);
+        }
+        Assert.Contains("Order limit", await hub.ToolAsync(h.ProjectId, client, "ait_get_context", JsonSerializer.SerializeToElement(new { }), default));
+        await hub.SetClientAsync(client, new("knowledge", false), 5225, default);
+        Assert.Empty(await hub.TargetsAsync(default));
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task Global_consent_connects_current_and_future_projects_and_revokes_desktop_access_together()
+    {
+        using var state = new TempWorkspace();
+        using var future = new TempWorkspace();
+        using var unregistered = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var options = new HubEnableRequest(Cursor: true, Claude: true, AutoRefresh: false, Antigravity: true);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        var other = new Project { Name = "Future project", RootPath = future.Root, ProjectKey = "git:demo/future" };
+        await using (var db = await h.CreateDbAsync())
+        {
+            db.Projects.Add(other);
+            db.LongMemories.Add(new LongMemory { ProjectKey = other.ProjectKey, Type = MemoryType.Project, Label = "Billing", Description = "Future project invoices" });
+            await db.SaveChangesAsync();
+        }
+        Assert.False((await hub.GetAsync(other.Id, default)).Enabled);
+        await hub.ReconcileProjectsAsync(default);
+        var targets = await hub.TargetsAsync(default);
+        Assert.Equal(2, targets.Count);
+        Assert.True((await hub.GetAsync(h.ProjectId, default)).ClaudeLinked);
+        var futureProject = await hub.GetAsync(other.Id, default);
+        Assert.True(futureProject.CursorLinked && futureProject.AntigravityLinked);
+        Assert.False(Directory.Exists(Path.Combine(unregistered.Root, ".cursor")));
+        Assert.False(Directory.Exists(Path.Combine(unregistered.Root, ".agents")));
+        var empty = JsonSerializer.SerializeToElement(new { });
+        var mainContext = await hub.ToolAsync(h.ProjectId, "claude", "ait_get_context", empty, default);
+        var futureContext = await hub.ToolAsync(other.Id, "antigravity", "ait_get_context", empty, default);
+        Assert.Contains("Order limit", mainContext);
+        Assert.DoesNotContain("Future project invoices", mainContext);
+        Assert.Contains("Future project invoices", futureContext);
+        Assert.DoesNotContain("Order limit", futureContext);
+        var note = JsonSerializer.SerializeToElement(new { module = "Billing", summary = "Confirm future invoices" });
+        await hub.ToolAsync(other.Id, "cursor", "ait_report_change", note, default);
+        Assert.Empty((await hub.GetAsync(h.ProjectId, default)).Reports);
+        var report = Assert.Single((await hub.InboxAsync(default)).Items);
+        Assert.Equal(other.Id, report.ProjectId);
+        Assert.DoesNotContain(report.Report.Summary, await hub.ContextAsync(other.Id, null, default));
+
+        await hub.ConfigureAsync(new(false, options), 5225, default);
+        Assert.Empty(await hub.TargetsAsync(default));
+        Assert.False(File.Exists(Path.Combine(other.RootPath, ".cursor", "mcp.json")));
+        Assert.False(File.Exists(Path.Combine(other.RootPath, ".agents", "mcp_config.json")));
+        var claudeConfig = Path.Combine(state.Root, "claude.json");
+        if (File.Exists(claudeConfig))
+        {
+            using var config = JsonDocument.Parse(await File.ReadAllTextAsync(claudeConfig));
+            if (config.RootElement.TryGetProperty("mcpServers", out var servers))
+                Assert.Empty(servers.EnumerateObject());
+        }
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(h.ProjectId, "claude", default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(other.Id, "cursor", "ait_report_change", note, default));
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        Assert.Equal(report.Report.Id, Assert.Single((await hub.InboxAsync(default)).Items).Report.Id);
+    }
+
+    [Fact]
+    public async Task Legacy_grant_is_not_broadened_and_unavailable_projects_connect_only_after_the_folder_exists()
+    {
+        using var state = new TempWorkspace();
+        using var parent = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var missing = new Project { Name = "Missing", RootPath = Path.Combine(parent.Root, "missing"), ProjectKey = "git:demo/missing" };
+        await using (var db = await h.CreateDbAsync())
+        {
+            db.Projects.Add(missing);
+            await db.SaveChangesAsync();
+        }
+        await File.WriteAllTextAsync(Path.Combine(state.Root, $"{h.ProjectId:N}.json"), JsonSerializer.Serialize(new
+        {
+            enabled = true, key = Key, root = h.Project.Root, options = new HubEnableRequest()
+        }));
+        var legacy = await hub.GetSettingsAsync(default);
+        Assert.True(legacy.LegacyEnabled);
+        Assert.False(legacy.Enabled);
+        await hub.ReconcileProjectsAsync(default);
+        Assert.Single(await hub.TargetsAsync(default));
+        Assert.False((await hub.GetAsync(missing.Id, default)).Enabled);
+
+        var options = new HubEnableRequest(Cursor: true);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        Assert.False((await hub.GetSettingsAsync(default)).LegacyEnabled);
+        Assert.False((await hub.GetAsync(missing.Id, default)).Enabled);
+        Assert.False(Directory.Exists(missing.RootPath));
+        Directory.CreateDirectory(missing.RootPath);
+        await hub.ReconcileProjectsAsync(default);
+        Assert.True((await hub.GetAsync(missing.Id, default)).CursorLinked);
+        Assert.False(Directory.Exists(Path.Combine(missing.RootPath, ".aithread")));
+    }
+
+    [Fact]
     public async Task Hook_and_context_are_project_scoped_and_an_MCP_report_needs_review_before_it_can_be_read()
     {
         using var lang = Lang.Use("en");
@@ -63,7 +234,8 @@ public sealed class KnowledgeHubTests
         var id = h.ProjectId;
         var empty = JsonSerializer.SerializeToElement(new { });
         await Assert.ThrowsAsync<AppValidationException>(() => hub.ContextAsync(id, null, default));
-        var linked = await hub.EnableAsync(id, new HubEnableRequest(Files: false), 5225, default);
+        await hub.ConfigureAsync(new(true, new HubEnableRequest(Cursor: true, Claude: true)), 5225, default);
+        var linked = await hub.GetAsync(id, default);
         Assert.True(linked.CursorLinked && linked.ClaudeLinked);
         Assert.False(linked.FilesReady || linked.Codex || linked.CodexLinked);
         await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
@@ -93,7 +265,7 @@ public sealed class KnowledgeHubTests
         await Task.WhenAll(hub.ReviewAsync(id, report.Id, true, default), hub.ReviewAsync(id, report.Id, true, default));
         Assert.Contains(report.Summary, await hub.ContextAsync(id, null, default));
         Assert.Single((await h.Service<IMemoryService>().QueryAsync(new MemoryQuery(MemoryLevel.Short, MemoryType.Project, id, null))).Items);
-        await hub.DisableAsync(id, default);
+        await hub.ConfigureAsync(new(false, (await hub.GetSettingsAsync(default)).Options), 5225, default);
         Assert.Empty(await hub.TargetsAsync(default));
         await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "cursor", default));
         Assert.Empty(h.Router.Calls);
@@ -106,13 +278,13 @@ public sealed class KnowledgeHubTests
         await using var h = await CreateAsync(state);
         var hub = h.Service<IKnowledgeHub>();
         var id = h.ProjectId;
-        var options = new HubEnableRequest(Files: false, AutoRefresh: false, DesktopBudgetTokens: 256);
-        await Assert.ThrowsAsync<AppValidationException>(() => hub.EnableAsync(id, options with { DesktopBudgetTokens = 0 }, 5225, default));
-        await hub.EnableAsync(id, options, 5225, default);
+        var options = new HubEnableRequest(Cursor: true, Claude: true, AutoRefresh: false, DesktopBudgetTokens: 256);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ConfigureAsync(new(true, options with { DesktopBudgetTokens = 0 }), 5225, default));
+        await hub.ConfigureAsync(new(true, options), 5225, default);
         await hub.ObserveAsync(id, ["First.cs"], null, default);
         Assert.Null((await hub.GetAsync(id, default)).LastPreparedAt);
         Assert.NotNull((await hub.PrepareAsync(id, default)).LastPreparedAt);
-        await hub.EnableAsync(id, options with { AutoRefresh = true }, 5225, default);
+        await hub.ConfigureAsync(new(true, options with { AutoRefresh = true }), 5225, default);
         var sha = new string('a', 40);
         await hub.ObserveAsync(id, ["Second.cs"], sha, default);
         Assert.NotNull((await hub.GetAsync(id, default)).LastPreparedAt);
@@ -147,15 +319,15 @@ public sealed class KnowledgeHubTests
                     Description = $"Order {i}: " + string.Concat(Enumerable.Repeat("Order totals include taxes. ", 24)) });
             await db.SaveChangesAsync();
         }
-        var options = new HubEnableRequest(Claude: false, DesktopBudgetTokens: 256, FileBudgetChars: 2048);
+        var options = new HubEnableRequest(Cursor: true, Files: true, DesktopBudgetTokens: 256, FileBudgetChars: 2048);
         var id = h.ProjectId;
         var path = Path.Combine(root, ".aithread/context/CONTEXT.md");
-        await hub.EnableAsync(id, options, 5225, default);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
         Assert.Equal(2048, File.ReadAllText(path).Length);
         var args = JsonSerializer.SerializeToElement(new { });
         Assert.Equal(1024, (await hub.ToolAsync(id, "cursor", "ait_get_context", args, default)).Length);
         Assert.Equal(1024, (await hub.ToolAsync(id, "cursor", "ait_search_memory", args, default)).Length);
-        await hub.EnableAsync(id, options with { DesktopBudgetTokens = 512, FileBudgetChars = 1024 }, 5225, default);
+        await hub.ConfigureAsync(new(true, options with { DesktopBudgetTokens = 512, FileBudgetChars = 1024 }), 5225, default);
         Assert.Equal(1024, File.ReadAllText(path).Length);
         Assert.Equal(2048, (await hub.ToolAsync(id, "cursor", "ait_get_context", args, default)).Length);
     }
@@ -168,7 +340,7 @@ public sealed class KnowledgeHubTests
         await using var h = await CreateAsync(state, clock);
         var hub = h.Service<IKnowledgeHub>();
         var id = h.ProjectId;
-        await hub.EnableAsync(id, new HubEnableRequest(false, false, false, AutoRefresh: false), 5225, default);
+        await hub.ConfigureAsync(new(true, new HubEnableRequest(AutoRefresh: false)), 5225, default);
         await hub.ObserveAsync(id, ["Order.cs"], null, default);
         await hub.ObserveAsync(id, ["Order.cs"], null, default);
         var report = await hub.ProposeAsync(id, new HubReportRequest("Orders", "Fix totals", ["Order.cs"]), default);
@@ -213,8 +385,8 @@ public sealed class KnowledgeHubTests
             await db.SaveChangesAsync();
         }
         var options = new HubEnableRequest(false, false, false, AutoRefresh: false);
-        await hub.EnableAsync(id, options, 5225, default);
-        await hub.EnableAsync(project.Id, options, 5225, default);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+
         var sha = new string('b', 40);
         await hub.ObserveAsync(id, ["Order.cs"], sha, default);
         await hub.ProposeAsync(id, new HubReportRequest("Orders", "Recalculate tax", ["Order.cs"]), default);
@@ -229,12 +401,13 @@ public sealed class KnowledgeHubTests
         Assert.Equal("Recalculate tax", Assert.Single(summary.RecentReports).Summary);
         Assert.Contains(sha, summary.CommitsList);
         Assert.Contains("Order.cs", summary.Files);
-        await hub.DisableAsync(project.Id, default);
+        await h.Service<IProjectService>().DeleteAsync(project.Id);
+        Assert.True((await hub.GetAsync(id, default)).Enabled);
         Assert.Empty((await hub.InboxAsync(default)).Items);
     }
 
     [Fact]
-    public async Task Preview_test_and_disable_require_explicit_safe_actions()
+    public async Task Preview_and_test_do_not_connect_until_the_global_settings_are_enabled()
     {
         using var state = new TempWorkspace();
         await using var h = await CreateAsync(state);
@@ -247,10 +420,12 @@ public sealed class KnowledgeHubTests
         Assert.False(preview.BackupAvailable);
         var test = await hub.TestAsync(id, options, default);
         Assert.False(test.Success);
-        await hub.EnableAsync(id, options, 5225, default);
-        await Assert.ThrowsAsync<AppValidationException>(() => hub.DisableAsync(id, default, false));
+        Assert.False((await hub.GetAsync(id, default)).Enabled);
+        Assert.False(File.Exists(Path.Combine(h.Project.Root, ".cursor", "mcp.json")));
+        await hub.ConfigureAsync(new(true, options), 5225, default);
         Assert.True((await hub.GetAsync(id, default)).Enabled);
-        var disabled = await hub.DisableAsync(id, default, true);
+        await hub.ConfigureAsync(new(false, options), 5225, default);
+        var disabled = await hub.GetAsync(id, default);
         Assert.False(disabled.Enabled);
     }
 
@@ -265,7 +440,8 @@ public sealed class KnowledgeHubTests
         var options = new HubEnableRequest(false, false, false, Codex: true);
         var empty = JsonSerializer.SerializeToElement(new { });
         Assert.True((await GitProcess.RunAsync(h.Project.Root, ["init", "-q"], default)).Ok);
-        var linked = await hub.EnableAsync(id, options, 5225, default);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        var linked = await hub.GetAsync(id, default);
         Assert.True(linked.Codex && linked.CodexLinked);
         Assert.False(linked.CursorLinked || linked.ClaudeLinked || linked.FilesReady);
         Assert.True((await GitProcess.RunAsync(h.Project.Root, ["check-ignore", ".codex/config.toml"], default)).Ok);
@@ -282,18 +458,73 @@ public sealed class KnowledgeHubTests
         await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
         File.WriteAllText(config, originalConfig);
         Assert.True((await hub.GetAsync(id, default)).CodexLinked);
-        var disabled = await hub.DisableAsync(id, default);
+        await hub.ConfigureAsync(new(false, options), 5225, default);
+        var disabled = await hub.GetAsync(id, default);
         Assert.False(disabled.CodexLinked);
         Assert.False(File.Exists(config));
         await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "codex", default));
         const string original = "model = 'custom'";
         File.WriteAllText(config, original);
         Assert.True((await GitProcess.RunAsync(h.Project.Root, ["add", "-f", ".codex/config.toml"], default)).Ok);
-        var blocked = await hub.EnableAsync(id, options, 5225, default);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        var blocked = await hub.GetAsync(id, default);
         Assert.True(blocked.Codex);
         Assert.False(blocked.CodexLinked);
         Assert.Equal(original, File.ReadAllText(config));
         await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "codex", "ait_get_context", empty, default));
+    }
+
+    [Fact]
+    public async Task Antigravity_uses_owned_project_mcp_and_preserves_tracked_or_unrelated_settings()
+    {
+        using var state = new TempWorkspace();
+        await using var h = await CreateAsync(state);
+        var hub = h.Service<IKnowledgeHub>();
+        var id = h.ProjectId;
+        const string relative = ".agents/mcp_config.json";
+        const string original = """{"mcpServers":{"work":{"command":"custom-tool","args":["--help"]}}}""";
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["init", "-q"], default)).Ok);
+        var config = h.Project.Write(relative, original);
+        var options = new HubEnableRequest(Antigravity: true, AutoRefresh: false);
+        var empty = JsonSerializer.SerializeToElement(new { });
+        Assert.Contains(relative, (await hub.PreviewAsync(id, options, default)).Settings);
+        Assert.False((await hub.GetSettingsAsync(default)).Options.Antigravity);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "antigravity", default));
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        Assert.True((await hub.GetAsync(id, default)).AntigravityLinked);
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["check-ignore", relative], default)).Ok);
+        var installed = await File.ReadAllTextAsync(config);
+        using (var json = JsonDocument.Parse(installed))
+        {
+            var servers = json.RootElement.GetProperty("mcpServers");
+            Assert.Equal("custom-tool", servers.GetProperty("work").GetProperty("command").GetString());
+            Assert.Equal(new[] { "desktop-mcp", "--project", id.ToString(), "--port", "5225", "--source", "antigravity" },
+                servers.GetProperty($"ait-{id:N}").GetProperty("args").EnumerateArray().Select(a => a.GetString()));
+        }
+        Assert.Contains("Order limit", await hub.ToolAsync(id, "antigravity", "ait_get_context", empty, default));
+        Assert.DoesNotContain("other tenant", await hub.ToolAsync(id, "antigravity", "ait_search_memory", empty, default));
+        var report = JsonSerializer.SerializeToElement(new { module = "Orders", summary = "Antigravity adjustment" });
+        await hub.ToolAsync(id, "antigravity", "ait_report_change", report, default);
+        var pending = Assert.Single((await hub.InboxAsync(default)).Items).Report;
+        Assert.Equal("antigravity", pending.Source);
+        Assert.Equal("Pending", pending.Status);
+        Assert.DoesNotContain(pending.Summary, await hub.ContextAsync(id, null, default));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.ToolAsync(id, "antigravity", "approve", empty, default));
+        await File.WriteAllTextAsync(config, installed.Replace("5225", "5300"));
+        Assert.False((await hub.GetAsync(id, default)).AntigravityLinked);
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "antigravity", default));
+        await File.WriteAllTextAsync(config, installed);
+        await hub.ConfigureAsync(new(true, options with { Antigravity = false }), 5225, default);
+        Assert.Equal(original, await File.ReadAllTextAsync(config));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "antigravity", default));
+        Assert.True((await GitProcess.RunAsync(h.Project.Root, ["add", "-f", relative], default)).Ok);
+        await hub.ConfigureAsync(new(true, options), 5225, default);
+        var blocked = await hub.GetAsync(id, default);
+        Assert.True(blocked.Antigravity);
+        Assert.False(blocked.AntigravityLinked);
+        Assert.Contains(blocked.Warnings, warning => warning.Contains(relative));
+        Assert.Equal(original, await File.ReadAllTextAsync(config));
+        await Assert.ThrowsAsync<AppValidationException>(() => hub.IdentityAsync(id, "antigravity", default));
     }
 
     [Fact]
@@ -306,7 +537,8 @@ public sealed class KnowledgeHubTests
         var root = h.Project.Root;
         var init = await GitProcess.RunAsync(root, ["init", "-q"], default);
         Assert.True(init.Ok, init.Error);
-        var linked = await hub.EnableAsync(id, new HubEnableRequest(false, false, true, false), 5225, default);
+        await hub.ConfigureAsync(new(true, new HubEnableRequest(false, false, true, false)), 5225, default);
+        var linked = await hub.GetAsync(id, default);
         Assert.True(linked.FilesReady);
         var context = Path.Combine(root, ".aithread/context/CONTEXT.md");
         Assert.Contains("Order limit", File.ReadAllText(context));
@@ -336,7 +568,7 @@ public sealed class KnowledgeHubTests
         await hub.RefreshAsync(id, default);
         Assert.False((await hub.GetAsync(id, default)).FilesReady);
         Assert.Equal("my edits", File.ReadAllText(context));
-        await hub.DisableAsync(id, default);
+        await hub.ConfigureAsync(new(false, (await hub.GetSettingsAsync(default)).Options), 5225, default);
         Assert.Equal("my edits", File.ReadAllText(context));
         Assert.False(File.Exists(Path.Combine(root, ".aithread/context/report.schema.json")));
         Assert.Empty(h.Router.Calls);
@@ -369,7 +601,7 @@ public sealed class KnowledgeHubTests
             db.UnitTestCases.Add(test);
             await db.SaveChangesAsync();
         }
-        await hub.EnableAsync(id, new HubEnableRequest(false, false, false), 5225, default);
+        await hub.ConfigureAsync(new(true, new HubEnableRequest()), 5225, default);
         var request = new HubReportRequest("Orders", "Verify commit", ["Order.cs"], Tests: "UT-0001", Commit: sha);
         var proposal = await hub.ProposeAsync(id, request, default);
         Assert.True(proposal.CodeVerified && proposal.Committed && proposal.TestVerified);

@@ -144,6 +144,9 @@ public sealed partial class PlannerToolRunner
                 case PlannerTools.ListDatabases:
                     return await ListDatabasesAsync(input, prefix, recorder, progress, cancellationToken);
 
+                case PlannerTools.ListDatabaseTables or PlannerTools.ProfileDatabaseColumn:
+                    return await AnalyzeDatabaseAsync(tool, input, args, cancellationToken);
+
                 case PlannerTools.DescribeTable:
                     return await DescribeTableAsync(input, args, prefix, recorder, progress, cancellationToken);
 

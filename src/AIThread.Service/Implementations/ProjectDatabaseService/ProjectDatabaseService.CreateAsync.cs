@@ -9,21 +9,18 @@ namespace AIThread.Service.Implementations;
 
 public sealed partial class ProjectDatabaseService
 {
-    public async Task<ProjectDatabaseDto> CreateAsync(Guid projectId, SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default)
+    public async Task<ProjectDatabaseDto> CreateAsync(SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-        if (!await db.Projects.AnyAsync(p => p.Id == projectId, cancellationToken))
-            throw new AppValidationException(Lang.T("Project tidak ditemukan.", "Project not found."));
-
-        var entity = new ProjectDatabase { ProjectId = projectId };
+        var entity = new ProjectDatabase();
         Apply(entity, request);
-        if (await db.ProjectDatabases.AnyAsync(d => d.ProjectId == projectId && d.Name == entity.Name, cancellationToken))
-            throw new AppValidationException(Lang.T($"Database bernama '{entity.Name}' sudah ada di project ini.", $"A database named '{entity.Name}' already exists in this project."));
+        var name = entity.Name.ToUpperInvariant();
+        if (await db.ProjectDatabases.AnyAsync(d => d.Name.ToUpper() == name, cancellationToken))
+            throw new AppValidationException(Lang.T($"Database bernama '{entity.Name}' sudah ada.", $"A database named '{entity.Name}' already exists."));
 
         db.ProjectDatabases.Add(entity);
         await db.SaveChangesAsync(cancellationToken);
-        activityLog.Info("database", Lang.T($"Database project ditambahkan: {entity.Name} ({entity.Environment}, {ToConnection(entity, null).Describe()}).",
-            $"Project database added: {entity.Name} ({entity.Environment}, {ToConnection(entity, null).Describe()})."), projectId: projectId);
+        activityLog.Info("database", Lang.T($"Koneksi database ditambahkan: {entity.Name}.", $"Database connection added: {entity.Name}."));
         return ToDto(entity);
     }
 }

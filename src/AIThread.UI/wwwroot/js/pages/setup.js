@@ -303,14 +303,12 @@
     try {
       const list = await api.get('/api/projects');
       if (request !== projectRequest) return;
-      window.AIThread.knowledgeHub.setProjects(list);
       const shown = list.slice(0, 12);
       el('setupProjects').innerHTML = list.length
         ? `<div class="d-flex flex-wrap gap-1">${shown.map(p => `<a class="badge text-bg-secondary text-decoration-none" href="/Project/Detail/${p.id}" title="${escapeHtml(p.rootPath)}">${escapeHtml(p.name)}</a>`).join('')}${list.length > shown.length ? `<span class="text-secondary ms-1">+${list.length - shown.length} lainnya</span>` : ''}</div>`
         : t('<span class="text-secondary">Belum ada project terdaftar.</span>', '<span class="text-secondary">No project registered yet.</span>');
     } catch (error) {
       if (request !== projectRequest) return;
-      window.AIThread.knowledgeHub.projectsFailed(error.message);
       el('setupProjects').innerHTML = `<span class="text-danger">${escapeHtml(error.message)}</span>`;
     }
   }
@@ -332,12 +330,6 @@
 
   const browse = () => window.AIThread.projectBrowser.open({ startPath: el('setupProjectPath').value.trim(), onRegistered: projectsChanged });
   el('btnSetupBrowse').addEventListener('click', browse);
-  el('hubBrowse').addEventListener('click', () => {
-    document.querySelector('#knowledgeHub.win-maximized .win-max')?.click();
-    browse();
-  });
-  document.addEventListener('aithread:hub-changed', () => loadStatus());
-  document.addEventListener('aithread:hub-reload-projects', loadProjects);
 
   // --- CLI ---
 

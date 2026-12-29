@@ -3,19 +3,22 @@ using AIThread.Service.Databases;
 
 namespace AIThread.Service.Interfaces;
 
-// The databases of a project (Project > Detail → Database): kept on this machine, password encrypted. The planner and
-// tester reach them through GetTargetsAsync; the card lists, tests, edits them and restores their backups.
+// Local connection catalog and the subset each project may access. Backups remain scoped to the project that made them.
 public interface IProjectDatabaseService
 {
-    Task<IReadOnlyList<ProjectDatabaseDto>> GetAllAsync(Guid projectId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<ProjectDatabaseDto>> GetAllAsync(CancellationToken cancellationToken = default);
 
-    Task<ProjectDatabaseDto> CreateAsync(Guid projectId, SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default);
+    Task<ProjectDatabaseDto> CreateAsync(SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default);
 
-    Task<ProjectDatabaseDto> UpdateAsync(Guid projectId, Guid id, SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default);
+    Task<ProjectDatabaseDto> UpdateAsync(Guid id, SaveProjectDatabaseRequest request, CancellationToken cancellationToken = default);
 
-    Task DeleteAsync(Guid projectId, Guid id, CancellationToken cancellationToken = default);
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 
-    Task<DatabaseTestResultDto> TestAsync(Guid projectId, TestProjectDatabaseRequest request, CancellationToken cancellationToken = default);
+    Task<DatabaseTestResultDto> TestAsync(TestProjectDatabaseRequest request, CancellationToken cancellationToken = default);
+
+    Task<ProjectDatabaseChoicesDto> GetChoicesAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    Task SetSelectedAsync(Guid projectId, Guid databaseId, bool selected, CancellationToken cancellationToken = default);
 
     // Decrypted, for the tools of one thread. Empty when the project has none.
     Task<IReadOnlyList<DatabaseTarget>> GetTargetsAsync(Guid projectId, CancellationToken cancellationToken = default);

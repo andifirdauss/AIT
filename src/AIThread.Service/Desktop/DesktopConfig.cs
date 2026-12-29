@@ -6,7 +6,7 @@ using AIThread.Service.Models;
 
 namespace AIThread.Service.Desktop;
 
-internal enum DesktopPart { CursorMcp, CursorHook, CursorRule, ClaudeMcp, CodexMcp }
+internal enum DesktopPart { CursorMcp, CursorHook, CursorRule, ClaudeMcp, CodexMcp, AntigravityMcp, ClaudeCodeMcp, GeminiMcp, OpenCodeMcp, QwenMcp, OhMyPiMcp }
 
 // A name or command alone is not proof of ownership. Keep the exact installed fragment and the
 // pre-link file, so unlink can restore its formatting without reverting subsequent unrelated edits.
@@ -30,26 +30,37 @@ internal static class DesktopConfig
         if (part == DesktopPart.CursorHook)
             Hook(root, original, projectId, prior?.Installed, next);
         else
-            Mcp(root, original, $"ait-{projectId:N}", prior?.Installed, next);
+            Mcp(part, root, original, $"ait-{projectId:N}", prior?.Installed, next);
 
         if (next == null && JsonNode.DeepEquals(root, original)) return prior?.Original;
         if (JsonNode.DeepEquals(next, prior?.Installed)) return current;
         return JsonConfigFile.Write(root);
     }
 
-    internal static bool HasServer(string text, string name, JsonNode expected) =>
-        Parse(text)["mcpServers"] is JsonObject servers && JsonNode.DeepEquals(servers[name], expected);
-
-    private static void Mcp(JsonObject root, JsonObject? original, string name, JsonNode? previous, JsonNode? next)
+    internal static bool HasServer(string text, string name, JsonNode expected, DesktopPart part)
     {
-        var servers = Section(root, "mcpServers");
+        var root = Parse(text);
+        var node = part == DesktopPart.OpenCodeMcp ? (root["mcp"] as JsonObject)?["servers"] : root["mcpServers"];
+        return node is JsonObject servers && JsonNode.DeepEquals(servers[name], expected);
+    }
+
+    private static void Mcp(DesktopPart part, JsonObject root, JsonObject? original, string name, JsonNode? previous, JsonNode? next)
+    {
+        var openCode = part == DesktopPart.OpenCodeMcp;
+        var key = openCode ? "servers" : "mcpServers";
+        var parent = openCode ? Section(root, "mcp") : root;
+        var originalParent = openCode ? original?["mcp"] as JsonObject : original;
+        // OpenCode 1.x stores server entries directly under `mcp`. Do not mix formats.
+        if (openCode && !parent.ContainsKey(key) && parent.Any(entry => entry.Value is JsonObject)) throw Conflict();
+        var servers = Section(parent, key);
         if (servers.TryGetPropertyValue(name, out var existing) != (previous != null) ||
             !JsonNode.DeepEquals(existing, previous)) throw Conflict();
         if (next != null) servers[name] = next;
         else
         {
             servers.Remove(name);
-            if (servers.Count == 0 && !original!.ContainsKey("mcpServers")) root.Remove("mcpServers");
+            if (servers.Count == 0 && originalParent?.ContainsKey(key) != true) parent.Remove(key);
+            if (openCode && parent.Count == 0 && !original!.ContainsKey("mcp")) root.Remove("mcp");
         }
     }
 

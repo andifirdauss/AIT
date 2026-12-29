@@ -1,0 +1,116 @@
+@{
+    ViewData["Title"] = "Database";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Database</h1>
+        <p class="page-subtitle">@Lang.T("Simpan koneksi sekali, lalu pilih dari detail proyek yang boleh menggunakannya.", "Save a connection once, then select it in each project that may use it.")</p>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm" asp-controller="Cli" asp-action="Index">@Lang.T("Atur akses Database Hub", "Manage Database Hub access")</a>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <span class="me-auto">@Lang.T("Koneksi tersimpan", "Saved connections") <span class="small text-secondary" id="databaseCount"></span></span>
+        <button type="button" class="btn btn-outline-primary btn-sm" id="btnDatabaseAdd">@Lang.T("Tambah koneksi", "Add connection")</button>
+    </div>
+    <div class="card-body small text-secondary border-bottom">
+        @Lang.T("Kredensial disimpan di mesin ini, bukan dikirim ke AI. AIT mengganti nilai hasil SQL dengan token sebelum mengirimkannya ke model. Gunakan akun database baca saja untuk analisis.", "Credentials stay on this machine, not with the AI. AIT replaces SQL result values with tokens before sending them to the model. Use a read-only database account for analysis.")
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>@Lang.T("Nama", "Name")</th><th>@Lang.T("Koneksi", "Connection")</th><th>@Lang.T("Lingkungan", "Environment")</th><th>@Lang.T("Akses", "Access")</th><th><span class="visually-hidden">@Lang.T("Aksi", "Actions")</span></th></tr></thead>
+            <tbody id="databaseRows"><tr><td colspan="5" class="text-secondary">@Lang.T("Memuat…", "Loading…")</td></tr></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="databaseModal" tabindex="-1" aria-labelledby="databaseModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <form class="modal-content" id="databaseForm" autocomplete="off">
+            <div class="modal-header win-bar">
+                <win-controls for="modal" />
+                <h5 class="modal-title" id="databaseModalTitle">Database</h5>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="databaseName">@Lang.T("Nama", "Name")</label>
+                        <input type="text" class="form-control mono" id="databaseName" maxlength="100" required pattern="[A-Za-z0-9][A-Za-z0-9_.~\-]*" placeholder="orders-dev" />
+                        <div class="form-text">@Lang.T("Nama yang dipakai model.", "The name the model uses.")</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="databaseProvider">@Lang.T("Jenis", "Type")</label>
+                        <select class="form-select" id="databaseProvider">
+                            <option value="SqlServer">SQL Server</option>
+                            <option value="PostgreSql">PostgreSQL</option>
+                            <option value="MySql">MySQL</option>
+                            <option value="Oracle">Oracle</option>
+                            <option value="Sqlite">SQLite</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="databaseEnvironment">Environment</label>
+                        <select class="form-select" id="databaseEnvironment">
+                            <option value="Dev">Dev</option>
+                            <option value="Staging">Staging</option>
+                            <option value="Prod">Prod</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 database-server">
+                        <label class="form-label" for="databaseHost">Host</label>
+                        <input type="text" class="form-control mono" id="databaseHost" maxlength="300" placeholder="localhost" />
+                    </div>
+                    <div class="col-md-2 database-server">
+                        <label class="form-label" for="databasePort">Port</label>
+                        <input type="number" class="form-control mono" id="databasePort" min="1" max="65535" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="databaseDatabase" id="databaseDatabaseLabel">Database</label>
+                        <input type="text" class="form-control mono" id="databaseDatabase" maxlength="500" required />
+                    </div>
+                    <div class="col-md-6 database-server">
+                        <label class="form-label" for="databaseUsername">Username</label>
+                        <input type="text" class="form-control mono" id="databaseUsername" maxlength="200" />
+                        <div class="form-text" id="databaseUsernameHint"></div>
+                    </div>
+                    <div class="col-md-6 database-server">
+                        <label class="form-label" for="databasePassword">Password</label>
+                        <input type="password" class="form-control mono" id="databasePassword" maxlength="500" autocomplete="new-password" />
+                        <div class="form-text" id="databasePasswordHint"></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="databaseOptions">@Lang.T("Opsi koneksi (opsional)", "Connection options (optional)")</label>
+                        <input type="text" class="form-control mono" id="databaseOptions" maxlength="1000" placeholder="Encrypt=True;Timeout=30" />
+                        <div class="form-text">@Lang.T("Jangan masukkan kredensial di sini.", "Do not enter credentials here.")</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="databaseMaxRows">@Lang.T("Maks baris per query", "Max rows per query")</label>
+                        <input type="number" class="form-control" id="databaseMaxRows" min="1" max="500" value="50" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="databaseDescription">@Lang.T("Keterangan untuk model (opsional)", "Description for the model (optional)")</label>
+                        <input type="text" class="form-control" id="databaseDescription" maxlength="1000" placeholder="@Lang.T("mis. database order & pembayaran aplikasi toko", "e.g. orders & payments database of the shop app")" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="databaseAllowWrites" />
+                            <label class="form-check-label" for="databaseAllowWrites">@Lang.T("Boleh diubah lewat change_database (selalu dengan backup, dry test, test restore, dan izin)", "May be changed through change_database (always with backup, dry test, restore test and permission)")</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="small mt-3" id="databaseTestResult"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary me-auto" id="btnDatabaseTest">@Lang.T("Test koneksi", "Test connection")</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@Lang.T("Batal", "Cancel")</button>
+                <button type="submit" class="btn btn-primary" id="btnDatabaseSave">@Lang.T("Simpan", "Save")</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/database.js" asp-append-version="true"></script>
+}

@@ -1,8 +1,10 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using AIThread.Common.DTOs;
+using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,9 +53,16 @@ public partial class DatabaseOrchestrationTests : IDisposable
         return (string)command.ExecuteScalar()!;
     }
 
-    private async Task AddDatabaseAsync(OrchestrationHarness harness, DatabaseEnvironment environment) =>
-        await harness.Service<IProjectDatabaseService>().CreateAsync(harness.ProjectId,
-            new SaveProjectDatabaseRequest("shop", MemoryStoreProvider.Sqlite, null, null, _file, null, null, null, environment, null, 50, true, "orders of the shop"));
+    private SaveProjectDatabaseRequest Connection(DatabaseEnvironment environment = DatabaseEnvironment.Dev, bool allowWrites = true, int maxRows = 50) =>
+        new("shop", MemoryStoreProvider.Sqlite, null, null, _file, null, null, null, environment, maxRows, allowWrites, "orders of the shop");
+
+    private async Task<ProjectDatabaseDto> AddDatabaseAsync(OrchestrationHarness harness, DatabaseEnvironment environment)
+    {
+        var service = harness.Service<IProjectDatabaseService>();
+        var connection = await service.CreateAsync(Connection(environment));
+        await service.SetSelectedAsync(harness.ProjectId, connection.Id, true);
+        return connection;
+    }
 
     private static string LastToolResult(ScriptedRouter router, int call) =>
         router.CallsTo(ScriptedAgent.Planner)[call].Messages.OfType<JsonObject>().Last(m => m["role"]?.GetValue<string>() == "tool")["content"]!.GetValue<string>();
@@ -62,7 +71,10 @@ public partial class DatabaseOrchestrationTests : IDisposable
     public async Task A_dev_change_is_backed_up_dry_tested_and_runs_after_permission()
     {
         await using var harness = await CreateAsync();
-        await AddDatabaseAsync(harness, DatabaseEnvironment.Dev);
+        var connection = await AddDatabaseAsync(harness, DatabaseEnvironment.Dev);
+        var otherProject = await AddProjectAsync(harness);
+        var service = harness.Service<IProjectDatabaseService>();
+        await service.SetSelectedAsync(otherProject, connection.Id, true);
         var router = harness.Router;
         router
             .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ChangeDatabase, new { database = "shop", sql = "UPDATE Orders SET Status = 'cancelled' WHERE Id = 1", reason = "batalkan order 1" }))
@@ -89,7 +101,9 @@ public partial class DatabaseOrchestrationTests : IDisposable
         Assert.Equal(1, backup.AffectedRows);
         Assert.True(backup.FileExists);
 
-        var restored = await harness.Service<IProjectDatabaseService>().RestoreBackupAsync(harness.ProjectId, backup.Id);
+        Assert.Empty(await service.GetBackupsAsync(otherProject));
+        await Assert.ThrowsAsync<AppValidationException>(() => service.RestoreBackupAsync(otherProject, backup.Id));
+        var restored = await service.RestoreBackupAsync(harness.ProjectId, backup.Id);
         Assert.True(restored.Success);
         Assert.Equal("1:new,2:new", Statuses());
     }
@@ -202,38 +216,81 @@ public partial class DatabaseOrchestrationTests : IDisposable
     }
 
     [Fact]
-    public async Task Sensitive_values_reach_the_model_as_placeholders_and_come_back_in_a_change()
+    public async Task Planner_gets_tokenized_results_schema_and_derived_counts_but_no_raw_values()
+    {
+        Exec("""
+            CREATE TABLE Samples (Category TEXT, Amount INTEGER);
+            INSERT INTO Samples VALUES ('PrivateCategory', 873640019), ('PrivateCategory', 873640019), ('PrivateCategory', 873640019),
+                ('PrivateCategory', 873640019), ('PrivateCategory', 873640019), ('HiddenSingleton', 9), (NULL, 0);
+            """);
+        await using var harness = await CreateAsync();
+        var service = harness.Service<IProjectDatabaseService>();
+        var connection = await service.CreateAsync(Connection(allowWrites: false, maxRows: 2));
+        await service.SetSelectedAsync(harness.ProjectId, connection.Id, true);
+        var router = harness.Router;
+        router
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ListDatabaseTables, new { database = "shop" }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.QueryDatabase, new { database = "shop", sql = "SELECT Category AS Label, Amount + 1, Amount, NULL, X'4142', '' FROM Samples ORDER BY Amount DESC", max_rows = 500 }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ProfileDatabaseColumn, new { database = "shop", table = "Samples", column = "Category" }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.QueryDatabase, new { database = "shop", sql = "SELECT missing FROM Samples" }))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Dianalisis.", Answer = "Profil data selesai." }));
+
+        var (result, _) = await harness.RunAsync("Analisis data sampel", ThreadSource.ClaudeCode, "session-db-analysis");
+        Assert.Equal(ThreadStatus.Completed, result.Status);
+        Assert.Contains("\"Samples\"", LastToolResult(router, 1));
+        var rows = LastToolResult(router, 2);
+        var tokens = TokenPattern().Matches(rows).Select(match => match.Value).ToArray();
+        Assert.Equal(10, tokens.Length);
+        Assert.Equal(tokens[..5], tokens[5..]);
+        Assert.Equal(5, tokens[..5].Distinct().Count());
+        Assert.Contains("2 rows (more rows exist", rows);
+        Assert.Contains("NULL", rows);
+        Assert.DoesNotContain("873640019", rows);
+        Assert.DoesNotContain("873640020", rows);
+        Assert.DoesNotContain("Label", rows);
+        var profile = LastToolResult(router, 3);
+        Assert.Contains($"| {tokens[0]} | 5 |", profile);
+        Assert.Single(TokenPattern().Matches(profile));
+        Assert.DoesNotContain("PrivateCategory", string.Join('\n', rows, profile));
+        Assert.DoesNotContain("HiddenSingleton", profile);
+        Assert.Contains("details were withheld", LastToolResult(router, 4));
+        Assert.DoesNotContain("missing", LastToolResult(router, 4));
+    }
+
+    [Fact]
+    public async Task A_catalog_connection_can_be_selected_by_multiple_projects_without_sharing_access_or_tokens()
     {
         await using var harness = await CreateAsync();
-        await AddDatabaseAsync(harness, DatabaseEnvironment.Dev);
-        var router = harness.Router;
-        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.QueryDatabase, new { database = "shop", sql = "SELECT Id, Email FROM Orders WHERE Id = 2" }));
-        Assert.Equal(ThreadStatus.Completed, await RunUntilQueryAsync(harness));
-        var rows = LastToolResult(router, 1);
-        Assert.DoesNotContain("budi@example.com", rows);
-        var placeholder = PlaceholderPattern().Match(rows).Value;
-        Assert.StartsWith("{{AIT_SECRET:pii-Email:", placeholder);
-
-        router
-            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ChangeDatabase, new { database = "shop", sql = $"UPDATE Orders SET Status = 'vip' WHERE Email = '{placeholder}'", reason = "tandai vip" }))
-            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Diubah.", Answer = "Order budi jadi vip." }));
-        var (paused, observer) = await harness.RunAsync("lanjut", ThreadSource.ClaudeCode, "session-pii");
-        Assert.Equal(ThreadStatus.AwaitingInput, paused.Status);
-        Assert.DoesNotContain("budi@example.com", observer.Final);
-        Assert.Contains(placeholder, observer.Final);
-
-        await harness.RunAsync("1", ThreadSource.ClaudeCode, "session-pii");
-        Assert.Equal("1:new,2:vip", Statuses());
+        var service = harness.Service<IProjectDatabaseService>();
+        var connection = await AddDatabaseAsync(harness, DatabaseEnvironment.Dev);
+        var otherProject = await AddProjectAsync(harness);
+        Assert.Empty(await service.GetTargetsAsync(otherProject));
+        Assert.Equal(connection.Id, Assert.Single((await service.GetChoicesAsync(otherProject)).Catalog).Id);
+        await Assert.ThrowsAsync<AppValidationException>(() => service.SetSelectedAsync(otherProject, Guid.NewGuid(), true));
+        await service.SetSelectedAsync(otherProject, connection.Id, true);
+        await service.SetSelectedAsync(otherProject, connection.Id, true);
+        var primary = Assert.Single(await service.GetTargetsAsync(harness.ProjectId));
+        var secondary = Assert.Single(await service.GetTargetsAsync(otherProject));
+        var targets = harness.Service<IDatabaseQueryService>();
+        var rows = await targets.QueryAsync(primary, "SELECT Email FROM Orders WHERE Id = 1", 1);
+        var first = AIThread.Service.Databases.DatabaseToolText.Rows(rows, primary);
+        var second = AIThread.Service.Databases.DatabaseToolText.Rows(rows, secondary);
+        Assert.NotEqual(TokenPattern().Match(first).Value, TokenPattern().Match(second).Value);
+        await Assert.ThrowsAsync<AppValidationException>(() => service.DeleteAsync(connection.Id));
+        await service.SetSelectedAsync(harness.ProjectId, connection.Id, false);
+        Assert.Empty(await service.GetTargetsAsync(harness.ProjectId));
+        Assert.Equal(connection.Id, Assert.Single(await service.GetTargetsAsync(otherProject)).Id);
     }
 
-    // The query call, then a plan that answers, so the thread ends and the next prompt starts a new one.
-    private static async Task<ThreadStatus> RunUntilQueryAsync(OrchestrationHarness harness)
+    private static async Task<Guid> AddProjectAsync(OrchestrationHarness harness)
     {
-        harness.Router.On(ScriptedAgent.Planner, harness.Router.SubmitPlan(new ThreadPlan { Summary = "Dibaca.", Answer = "Email order 2 sudah dibaca." }));
-        var (result, _) = await harness.RunAsync("Baca email order 2", ThreadSource.ClaudeCode, "session-pii");
-        return result.Status;
+        await using var db = await harness.CreateDbAsync();
+        var project = new Project { Name = "Other", RootPath = harness.Project.Root + "-other" };
+        db.Projects.Add(project);
+        await db.SaveChangesAsync();
+        return project.Id;
     }
 
-    [GeneratedRegex(@"\{\{AIT_SECRET:pii-Email:[0-9a-f]{10}\}\}")]
-    private static partial Regex PlaceholderPattern();
+    [GeneratedRegex(@"\bdb_[a-f0-9]{32}\b")]
+    private static partial Regex TokenPattern();
 }

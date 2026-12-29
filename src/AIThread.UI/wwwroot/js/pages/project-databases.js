@@ -1,44 +1,54 @@
-// Project > Detail → Database: the project's databases (kept on this machine, password encrypted), a connection test,
-// and the backups AIT made before each change_database, each of which can restore its table.
 (() => {
   'use strict';
   const { isEn, t, api, toast, escapeHtml, fmt } = window.AIThread;
-  const projectId = window.projectId;
   const el = id => document.getElementById(id);
-  const base = `/api/projects/${projectId}/databases`;
-  const modal = bootstrap.Modal.getOrCreateInstance(el('databaseModal'));
+  const base = `/api/projects/${window.projectId}/databases`;
   const providers = { SqlServer: 'SQL Server', PostgreSql: 'PostgreSQL', MySql: 'MySQL', Oracle: 'Oracle', Sqlite: 'SQLite' };
-  const ports = { SqlServer: 1433, PostgreSql: 5432, MySql: 3306, Oracle: 1521 };
   const envColors = { Dev: 'secondary', Staging: 'info', Prod: 'danger' };
-  let databases = [];
+  const choice = el('projectDatabaseChoice');
+  const rows = el('databaseRows');
   let backups = [];
-  let editing = null;
+  let writableIds = new Set();
+  let busy = true;
 
-  async function load() {
-    try {
-      [databases, backups] = await Promise.all([api.get(base), api.get(`${base}/backups`)]);
-      render();
-    } catch (error) {
-      el('databaseRows').innerHTML = `<tr><td colspan="6" class="text-danger">${escapeHtml(error.message)}</td></tr>`;
-    }
+  function updateButtons() {
+    choice.disabled = busy || choice.options.length < 2;
+    el('btnProjectDatabaseSelect').disabled = choice.disabled || !choice.value;
+    rows.querySelectorAll('[data-unselect]').forEach(button => { button.disabled = busy; });
+    el('databaseBackupRows').querySelectorAll('[data-restore]').forEach(button => {
+      button.disabled = !writableIds.has(button.dataset.connection) || !button.dataset.available;
+    });
   }
 
-  function render() {
-    el('databaseCount').textContent = databases.length ? `· ${databases.length}` : '';
-    el('databaseRows').innerHTML = databases.length
-      ? databases.map(d => `<tr>
-          <td class="mono">${escapeHtml(d.name)}${d.description ? `<div class="small text-secondary">${escapeHtml(d.description)}</div>` : ''}</td>
-          <td class="small mono">${escapeHtml(d.display)}</td>
-          <td><span class="badge text-bg-${envColors[d.environment] || 'secondary'}">${escapeHtml(d.environment)}</span></td>
-          <td class="small">${d.allowWrites ? (d.environment === 'Prod' ? t('baca + ubah (selalu ditanya, latihan disarankan)', 'read + change (always asked, rehearsal suggested)') : t('baca + ubah dengan izin', 'read + change with permission')) : t('baca saja', 'read only')}</td>
-          <td class="small mono">${escapeHtml(d.maskedColumns || t('otomatis', 'automatic'))}</td>
-          <td class="text-end text-nowrap">
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-edit="${d.id}">${t('Ubah', 'Edit')}</button>
-            <button type="button" class="btn btn-sm btn-outline-danger" data-delete="${d.id}">${t('Hapus', 'Delete')}</button>
-          </td>
-        </tr>`).join('')
-      : `<tr><td colspan="6" class="text-secondary">${t('Belum ada database. Tambahkan database dev/staging/prod project ini supaya planner dan Tester bisa membaca datanya.', 'No database yet. Add the dev/staging/prod databases of this project so the planner and the Tester can read their data.')}</td></tr>`;
+  async function loadChoices() {
+    const { catalog, selected } = await api.get(base);
+    const selectedIds = new Set(selected);
+    writableIds = new Set();
+    choice.replaceChildren(new Option(t('Pilih koneksi…', 'Choose a connection…'), ''));
+    const selectedRows = [];
+    for (const db of catalog) {
+      const type = providers[db.provider] || db.provider;
+      if (!selectedIds.has(db.id)) {
+        choice.add(new Option(`${db.name} · ${type} · ${db.environment}`, db.id));
+        continue;
+      }
+      if (db.allowWrites) writableIds.add(db.id);
+      selectedRows.push(`<tr>
+        <td class="mono text-break">${escapeHtml(db.name)}</td>
+        <td>${escapeHtml(type)}</td>
+        <td><span class="badge text-bg-${envColors[db.environment] || 'secondary'}">${escapeHtml(db.environment)}</span></td>
+        <td>${db.allowWrites ? t('Baca + ubah dengan izin', 'Read + change with approval') : t('Baca saja', 'Read only')}</td>
+        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-unselect="${db.id}">${t('Lepas', 'Unlink')}</button></td>
+      </tr>`);
+    }
+    rows.innerHTML = selectedRows.join('') || `<tr><td colspan="5" class="text-secondary">${t('Belum ada koneksi yang dipilih.', 'No connections selected.')}</td></tr>`;
+    el('projectDatabaseHint').textContent = catalog.length === 0
+      ? t('Tambahkan koneksi di menu Database terlebih dahulu.', 'Add a connection in the Database menu first.')
+      : choice.options.length === 1 ? t('Semua koneksi sudah dipilih.', 'All connections are selected.') : '';
+  }
 
+  async function loadBackups() {
+    backups = await api.get(`${base}/backups`);
     el('databaseBackupCount').textContent = backups.length ? `· ${backups.length}` : '';
     el('databaseBackupRows').innerHTML = backups.length
       ? backups.map(b => {
@@ -54,117 +64,41 @@
             <td class="small mono">${escapeHtml(b.table)}<div class="text-secondary">${isEn ? `${b.rows} rows · ${Math.ceil(b.bytes / 1024)} KB` : `${b.rows} baris · ${Math.ceil(b.bytes / 1024)} KB`}</div></td>
             <td class="small mono text-break" style="max-width: 28rem">${escapeHtml(b.statement)}</td>
             <td class="small">${status}${b.fileExists ? '' : `<div class="text-danger">${t('file backup hilang', 'backup file missing')}</div>`}</td>
-            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-warning" data-restore="${b.id}" ${canRestore ? '' : 'disabled'}>${t('Pulihkan', 'Restore')}</button></td>
+            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-warning" data-restore="${b.id}" data-connection="${b.projectDatabaseId}" data-available="${canRestore ? 'yes' : ''}" disabled>${t('Pulihkan', 'Restore')}</button></td>
           </tr>`;
         }).join('')
       : `<tr><td colspan="6" class="text-secondary">${t('Belum ada backup. AIT membuatnya otomatis sebelum setiap change_database.', 'No backup yet. AIT makes one before every change_database.')}</td></tr>`;
+    updateButtons();
   }
-
-  function providerChanged() {
-    const provider = el('databaseProvider').value;
-    const sqlite = provider === 'Sqlite';
-    document.querySelectorAll('#databaseModal .database-server').forEach(e => e.classList.toggle('d-none', sqlite));
-    el('databaseDatabaseLabel').textContent = sqlite ? t('Path file SQLite', 'SQLite file path') : 'Database';
-    el('databaseDatabase').placeholder = sqlite ? 'C:\\data\\app.db' : (provider === 'Oracle' ? 'ORCLPDB1' : 'app_dev');
-    el('databasePort').placeholder = ports[provider] || '';
-    el('databaseUsernameHint').textContent = provider === 'SqlServer' ? t('Kosong = Windows authentication.', 'Empty = Windows authentication.') : '';
-  }
-
-  function open(database) {
-    editing = database;
-    el('databaseModalTitle').textContent = database ? (isEn ? `Database ${database.name}` : `Database ${database.name}`) : t('Tambah database', 'Add database');
-    el('databaseName').value = database?.name || '';
-    el('databaseProvider').value = database?.provider || 'SqlServer';
-    el('databaseEnvironment').value = database?.environment || 'Dev';
-    el('databaseHost').value = database?.host || '';
-    el('databasePort').value = database?.port || '';
-    el('databaseDatabase').value = database?.database || '';
-    el('databaseUsername').value = database?.username || '';
-    el('databasePassword').value = '';
-    el('databasePasswordHint').textContent = database?.hasPassword ? t('Tersimpan. Kosongkan untuk tetap memakai password lama.', 'Stored. Leave empty to keep the stored password.') : '';
-    el('databaseOptions').value = database?.options || '';
-    el('databaseMasked').value = database?.maskedColumns || '';
-    el('databaseMaxRows').value = database?.maxRows || 50;
-    el('databaseDescription').value = database?.description || '';
-    el('databaseAllowWrites').checked = database ? database.allowWrites : true;
-    el('databaseTestResult').innerHTML = '';
-    providerChanged();
-    modal.show();
-  }
-
-  function body() {
-    const password = el('databasePassword').value;
-    return {
-      name: el('databaseName').value.trim(),
-      provider: el('databaseProvider').value,
-      host: el('databaseHost').value.trim() || null,
-      port: el('databasePort').value ? Number(el('databasePort').value) : null,
-      database: el('databaseDatabase').value.trim(),
-      username: el('databaseUsername').value.trim() || null,
-      // Empty keeps the stored password of a saved database.
-      password: password.length ? password : (editing ? null : ''),
-      options: el('databaseOptions').value.trim() || null,
-      environment: el('databaseEnvironment').value,
-      maskedColumns: el('databaseMasked').value.trim() || null,
-      maxRows: Number(el('databaseMaxRows').value) || 50,
-      allowWrites: el('databaseAllowWrites').checked,
-      description: el('databaseDescription').value.trim() || null
-    };
-  }
-
-  el('databaseProvider').addEventListener('change', providerChanged);
-  el('btnDatabaseAdd').addEventListener('click', () => open(null));
-
-  el('btnDatabaseTest').addEventListener('click', async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    el('databaseTestResult').innerHTML = `<span class="text-secondary">${t('Menguji…', 'Testing…')}</span>`;
+  async function select(id, selected) {
+    busy = true;
+    updateButtons();
     try {
-      const result = await api.post(`${base}/test`, { id: editing?.id || null, database: body() });
-      el('databaseTestResult').innerHTML = `<span class="text-${result.success ? 'success' : 'danger'}">${result.success ? '✅' : '⛔'} ${escapeHtml(result.message)}</span>`
-        + (result.serverVersion ? ` <span class="text-secondary">· ${escapeHtml(result.serverVersion)}</span>` : '');
+      const url = `${base}/${id}`;
+      if (selected) await api.put(url, {});
+      else await api.del(url);
+      await loadChoices();
     } catch (error) {
-      el('databaseTestResult').innerHTML = `<span class="text-danger">${escapeHtml(error.message)}</span>`;
+      toast(error.message, 'error');
     } finally {
-      button.disabled = false;
+      busy = false;
+      updateButtons();
     }
-  });
+  }
 
-  el('databaseForm').addEventListener('submit', async event => {
+  choice.addEventListener('change', updateButtons);
+  el('projectDatabaseForm').addEventListener('submit', event => {
     event.preventDefault();
-    el('btnDatabaseSave').disabled = true;
-    try {
-      if (editing) await api.put(`${base}/${editing.id}`, body());
-      else await api.post(base, body());
-      modal.hide();
-      toast(t('Database disimpan.', 'Database saved.'), 'success');
-      await load();
-    } catch (error) {
-      toast(error.message, 'error');
-    } finally {
-      el('btnDatabaseSave').disabled = false;
-    }
+    if (choice.value && !choice.disabled) void select(choice.value, true);
   });
-
-  el('databaseRows').addEventListener('click', async event => {
-    const edit = event.target.closest('[data-edit]');
-    if (edit) return open(databases.find(d => d.id === edit.dataset.edit));
-    const remove = event.target.closest('[data-delete]');
-    if (!remove) return;
-    const database = databases.find(d => d.id === remove.dataset.delete);
-    if (!await window.AIThread.ui.confirmAction(isEn ? `Delete database ${database.name}? Its backups on this machine are deleted too; the database itself is not touched.` : `Hapus database ${database.name}? Backup-nya di mesin ini ikut dihapus; database-nya sendiri tidak disentuh.`, t('Hapus', 'Delete'), true)) return;
-    try {
-      await api.del(`${base}/${database.id}`);
-      toast(t('Database dihapus.', 'Database deleted.'), 'success');
-      await load();
-    } catch (error) {
-      toast(error.message, 'error');
-    }
+  rows.addEventListener('click', event => {
+    const button = event.target.closest('[data-unselect]');
+    if (button && !busy) void select(button.dataset.unselect, false);
   });
 
   el('databaseBackupRows').addEventListener('click', async event => {
     const button = event.target.closest('[data-restore]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     const backup = backups.find(b => b.id === button.dataset.restore);
     const warning = isEn
       ? `Restore table ${backup.table} on ${backup.databaseName} (${backup.environment}) to the backup of ${fmt.dateTime(backup.createdAt)}?\n\nRows changed, added or deleted since then — by AIT or by anyone else — go back to how they were. It commits only when the table then matches the backup exactly.`
@@ -175,12 +109,16 @@
     try {
       const result = await api.post(`${base}/backups/${backup.id}/restore`);
       toast(result.message, 'success');
-      await load();
+      await loadBackups();
     } catch (error) {
       toast(error.message, 'error');
       button.disabled = false;
     }
   });
-
-  load();
+  loadChoices().catch(error => {
+    rows.innerHTML = `<tr><td colspan="5" class="text-danger">${escapeHtml(error.message)}</td></tr>`;
+  }).finally(() => { busy = false; updateButtons(); });
+  loadBackups().catch(error => {
+    el('databaseBackupRows').innerHTML = `<tr><td colspan="6" class="text-danger">${escapeHtml(error.message)}</td></tr>`;
+  });
 })();

@@ -694,6 +694,9 @@ namespace AIThread.Data.Migrations
                     b.Property<Guid>("ProjectDatabaseId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("RestoredAt")
                         .HasColumnType("datetime2");
 
@@ -720,6 +723,8 @@ namespace AIThread.Data.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
 
                     b.HasIndex("ProjectDatabaseId", "CreatedAt");
 
@@ -1254,10 +1259,6 @@ namespace AIThread.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
-                    b.Property<string>("MaskedColumns")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
-
                     b.Property<int>("MaxRows")
                         .HasColumnType("int");
 
@@ -1276,9 +1277,6 @@ namespace AIThread.Data.Migrations
                     b.Property<int?>("Port")
                         .HasColumnType("int");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1293,10 +1291,25 @@ namespace AIThread.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "Name")
+                    b.HasIndex("Name")
                         .IsUnique();
 
                     b.ToTable("ProjectDatabases", (string)null);
+                });
+
+            modelBuilder.Entity("AIThread.Common.Entities.ProjectDatabaseLink", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DatabaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProjectId", "DatabaseId");
+
+                    b.HasIndex("DatabaseId");
+
+                    b.ToTable("ProjectDatabaseLinks", (string)null);
                 });
 
             modelBuilder.Entity("AIThread.Common.Entities.ProjectEnvironment", b =>
@@ -2835,6 +2848,14 @@ namespace AIThread.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AIThread.Common.Entities.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+
                     b.Navigation("ProjectDatabase");
                 });
 
@@ -2938,13 +2959,21 @@ namespace AIThread.Data.Migrations
                     b.Navigation("ToolsNode");
                 });
 
-            modelBuilder.Entity("AIThread.Common.Entities.ProjectDatabase", b =>
+            modelBuilder.Entity("AIThread.Common.Entities.ProjectDatabaseLink", b =>
                 {
+                    b.HasOne("AIThread.Common.Entities.ProjectDatabase", "Database")
+                        .WithMany()
+                        .HasForeignKey("DatabaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("AIThread.Common.Entities.Project", "Project")
                         .WithMany()
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Database");
 
                     b.Navigation("Project");
                 });

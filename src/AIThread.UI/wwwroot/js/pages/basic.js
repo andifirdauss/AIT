@@ -8,13 +8,12 @@
     profile: [t('Kenalkan diri', 'Your profile'), t('Nama untuk catatan proyek dan izin akses.', 'Set a name for project notes and review privacy.')],
     project: [t('Pilih proyek', 'Choose a project'), t('Pilih folder tempat Anda bekerja.', 'Choose the folder you work in.')],
     memory: [t('Memori proyek', 'Project memory'), t('Simpan pengetahuan di komputer ini.', 'Keep project knowledge on this computer.')],
-    desktop: [t('Hubungkan aplikasi', 'Connect your app'), t('Beri AI akses ke konteks proyek ini.', 'Give your AI context for this project.')],
+    desktop: [t('Hubungkan aplikasi', 'Connect your app'), t('Atur akses aplikasi di CLI / Desktop AI.', 'Manage app access in CLI / Desktop AI.')],
     router: [t('Masuk ke 9router', 'Sign in to 9router'), t('Hubungkan akun AI Anda.', 'Connect your AI account.')],
     model: [t('Pilih model AI', 'Choose an AI model'), t('Satu model untuk semua tahap tugas.', 'Use one model for every stage of a task.')],
     cli: [t('Hubungkan CLI', 'Connect your CLI'), t('Pilih alat yang Anda pakai di terminal.', 'Choose the tool you use in your terminal.')]
   };
   const icon = name => `<svg class="b-icon" aria-hidden="true"><use href="#b-${name}"/></svg>`;
-  const appLabels = { claude: 'Claude Desktop', codex: 'Codex', cursor: 'Cursor', files: t('File proyek', 'Project files') };
   let state;
   try { state = JSON.parse(localStorage.getItem(key)); } catch { /* use in-memory navigation */ }
   if (!state || typeof state !== 'object') state = {};
@@ -128,16 +127,20 @@
       api.get(memoryUrl), path === 'cli' ? basicCli.status(state) : null
     ]);
     const project = projects.find(p => p.id === projectId && p.exists);
-    const hub = path === 'desktop' && project ? await api.get(`/api/hub/${project.id}`) : null;
-    const links = hub?.enabled ? Object.keys(appLabels).filter(k => hub[k === 'files' ? 'filesReady' : k + 'Linked']) : [];
+    const [hub, clients] = path === 'desktop' && project
+      ? await Promise.all([api.get(`/api/hub/${project.id}`), api.get('/api/hub/clients')]) : [null, []];
+    const linked = new Set(hub?.knowledgeClientsLinked || []);
+    const chosen = clients.filter(client => client.knowledge);
+    const apps = clients.filter(client => linked.has(client.id)).map(client => client.name);
+    if (hub?.filesReady) apps.push(t('File proyek', 'Project files'));
     const memory = storageInfo(storage);
     const name = profile.developerName || profile.gitUserName;
     const ready = {
       profile: !!name && !!security.noticeAcknowledgedAt,
       project: !!project, memory: memory.available, ...cli
     };
-    if (!cli) ready.desktop = !!links.length && Object.keys(appLabels).every(k => !hub[k] || links.includes(k));
-    return { path, project, projects, name, profile, security, memory, hub, ready, apps: links.map(k => appLabels[k]).join(', ') };
+    if (!cli) ready.desktop = !!apps.length && chosen.every(client => linked.has(client.id)) && (!hub.files || hub.filesReady);
+    return { path, project, projects, name, profile, security, memory, hub, ready, chosen, apps: apps.join(', ') };
   }
 
   function grid() {
@@ -288,29 +291,10 @@
 
   function desktop(form) {
     const { hub, project } = data;
-    const tips = {
-      claude: t('Tambahkan proyek ke pengaturan Claude Desktop.', 'Add the project to Claude Desktop settings.'),
-      codex: t('Tambahkan koneksi di .codex/config.toml untuk proyek tepercaya ini. Klien Codex lain juga dapat menggunakannya.', 'Add a connection in .codex/config.toml for this trusted project. Other Codex clients may use it too.'),
-      cursor: t('Pasang koneksi, aturan proyek, dan notifikasi awal prompt.', 'Set up the connection, project rules and prompt notifications.'),
-      files: t('Tanpa konektor: AIT menyimpan konteks tanpa enkripsi di .aithread/context dan membaca laporan di .aithread/inbox. Jangan masukkan ke Git.', 'Without a connector: AIT writes unencrypted context in .aithread/context and reads reports in .aithread/inbox. Keep these files out of Git.')
-    };
-    form.innerHTML = `<p>${t('Pilih aplikasi yang boleh membaca memori dan mengusulkan catatan untuk', 'Choose apps that may read memory and propose notes for')} <strong>${esc(project.name)}</strong>. ${t('Login Anda tidak berubah.', 'Your sign-in stays as it is.')}</p>
-      ${Object.entries(appLabels).map(([id, label]) => `<label class="choice-check"><input class="form-check-input" type="checkbox" name="${id}" ${hub.enabled && hub[id] ? 'checked' : ''}><span>${label}<small>${tips[id]}</small></span></label>`).join('')}
-      <p class="form-text">${t('AIT memantau perubahan file proyek. Laporan perlu persetujuan Anda sebelum masuk ke memori. Setelah menyimpan, buka kembali aplikasi Anda.', 'AIT watches project files. Reports need your approval before they enter memory. Reopen your app after saving.')}</p>
+    form.innerHTML = `<p>${t('Aktifkan sakelar Knowledge Hub pada kartu aplikasi. Pengaturan berlaku untuk semua proyek terdaftar di komputer ini.', 'Turn on Knowledge Hub on the app card. It applies to every registered project on this computer.')}</p>
       ${hub.warnings.map(w => `<p class="hint caution">${esc(w)}</p>`).join('')}
-      ${submit(t('Setuju dan hubungkan', 'Agree and connect'))}`;
-    return async () => {
-      const selected = Object.fromEntries(Object.keys(appLabels).map(id => [id, form.elements[id].checked]));
-      if (!Object.values(selected).some(Boolean)) throw new Error(t('Pilih aplikasi atau file proyek.', 'Choose an app or project files.'));
-      const result = await api.put(`/api/hub/${project.id}`, {
-        ...selected, notifications: !hub.enabled || hub.notifications,
-        desktopBudgetTokens: hub.desktopBudgetTokens, fileBudgetChars: hub.fileBudgetChars, autoRefresh: hub.autoRefresh
-      });
-      if (!Object.keys(selected).every(k => !selected[k] || result[k === 'files' ? 'filesReady' : k + 'Linked'])) {
-        throw new Error(result.warnings.join(' ') || t('Satu atau beberapa koneksi belum siap.', 'One or more connections are not ready.'));
-      }
-      for (const notice of result.warnings) toast(notice, 'info');
-    };
+      <div class="action-row"><a class="btn btn-primary" href="/Cli">CLI / Desktop AI</a>
+      <a class="btn btn-outline-secondary" href="/Hub?projectId=${encodeURIComponent(project.id)}">Knowledge Hub</a></div>`;
   }
   go(pages.includes(state.page) ? state.page : 'language');
 })();

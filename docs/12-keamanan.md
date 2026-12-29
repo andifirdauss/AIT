@@ -210,13 +210,14 @@ Setelah AIT di-restart, nilai yang belum ditandai baru muncul lagi di daftar saa
 
 ## Database project
 
-Database di Project → Detail → *Database* ([detail](05-menu.md#database)):
+Koneksi dari menu **Database** dipilih per proyek ([detail](05-menu.md#database)).
 
-- **Kredensial:** password dienkripsi Data Protection di mesin ini, dan tidak pernah dikirim ke model, log, atau
-  export. Model hanya melihat nama koneksi.
-- **Data pribadi:** penyamaran secret biasa hanya menutup password/token. Untuk hasil query, kolom sensitif juga
-  disamarkan (daftar per koneksi + deteksi nama: email, telepon, NIK, NPWP, alamat, tanggal lahir, nomor
-  kartu/rekening, …) menjadi `{{AIT_SECRET:pii-<kolom>:<id>}}`. Jumlah baris per query dibatasi.
+- **Kredensial:** password dienkripsi di mesin AIT, bukan dikirim ke model. Jangan cantumkan kredensial pada alias,
+  deskripsi atau prompt.
+- **Nilai hasil:** semua sel non-NULL, termasuk nilai dari alias, ekspresi, dan agregat SQL, diganti dengan token
+  satu arah. Token hanya konsisten untuk pasangan proyek dan koneksi yang sama selama proses AIT berjalan.
+  Nama tabel/kolom skema, NULL, ukuran hasil, dan statistik turunan tertentu tetap terlihat. Tokenisasi bukan
+  anonimisasi: pola berulang, hasil filter, dan statistik dapat mengungkap informasi. Batasi akses dengan akun atau view khusus.
 - **Perubahan data:** tidak ada perubahan tanpa backup yang sudah diverifikasi, dry test dan test restore yang
   di-rollback, serta izin developer. Database Prod tidak pernah *diizinkan selalu*.
 - **Salinan lokal:** latihan Prod menyalin tabel ke file SQLite sementara, lalu menghapusnya setelah selesai. File

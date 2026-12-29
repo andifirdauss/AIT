@@ -60,7 +60,7 @@ public sealed partial class KnowledgeHub
                 "File exchange blocked. Check access, links, Git exclusions and manual edits under .aithread/context.");
         }
         // A blocked file bridge need not prevent a linked desktop client from getting context.
-        if (prepare && safeRoot && !attempted && (state.CursorLinked || state.ClaudeLinked || state.CodexLinked))
+        if (prepare && safeRoot && !attempted && (state.CursorLinked || state.ClaudeLinked || state.CodexLinked || state.AntigravityLinked || state.CliLinked.Length > 0))
             await WarmAsync(session, ct);
         if (warning != state.BridgeWarning && state.BridgeWarning is not null)
             Notify(session, "warning", state.BridgeWarning);

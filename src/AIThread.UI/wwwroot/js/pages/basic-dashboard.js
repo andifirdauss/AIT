@@ -22,7 +22,13 @@
     <span class="health-label">${esc(label)}</span><strong>${esc(value)}</strong>
     ${action ? `<a class="text-action" href="${action.url}">${esc(action.label)}</a>` : ''}</div>`;
 
-  function healthView(snapshot, desktop, result) {
+  function hubReady(result, chosen) {
+    const linked = new Set(result?.knowledgeClientsLinked || []);
+    return result?.enabled && (linked.size > 0 || result.filesReady) &&
+      chosen.every(client => linked.has(client.id)) && (!result.files || result.filesReady);
+  }
+
+  function healthView(snapshot, desktop, result, chosen) {
     const rows = [];
     const router = snapshot.router?.isOnline === true;
     if (!desktop) rows.push(healthItem(t('Penyedia AI', 'AI provider'), router ? t('Terhubung', 'Connected') : t('Belum terhubung', 'Not connected'), router, { url: '/Setup', label: t('Periksa', 'Check') }));
@@ -30,9 +36,9 @@
     const storageOk = storage && ['shortMemoryStatus', 'longMemoryStatus', 'businessMemoryStatus'].every(k => storage[k]?.connected || storage[k]?.localReplica);
     rows.push(healthItem(t('Memori', 'Memory'), storageOk ? t('Tersedia', 'Available') : t('Perlu diperiksa', 'Needs attention'), !!storageOk, { url: '/Setting#memory', label: t('Detail', 'Details') }));
     if (desktop) {
-      const clients = ['cursor', 'claude', 'codex'].filter(key => result?.[key]);
-      const linked = result?.enabled && (clients.length || result.files) && clients.every(key => result[key + 'Linked']) && (!result.files || result.filesReady);
-      const details = { url: '/Setup#knowledgeHub', label: t('Detail', 'Details') };
+      const clients = result?.knowledgeClientsLinked || [];
+      const linked = hubReady(result, chosen);
+      const details = { url: `/Hub?projectId=${encodeURIComponent(result?.projectId || '')}`, label: t('Detail', 'Details') };
       rows.push(healthItem(t('Integrasi desktop', 'Desktop integration'), linked ? t('Dikonfigurasi', 'Configured') : t('Perlu diperiksa', 'Needs attention'), !!linked, details));
       if (linked && clients.length && snapshot.diagnostics) {
         const last = snapshot.diagnostics.requests.filter(r => clients.includes(r.client) && r.operation === 'ait_get_context')
@@ -82,7 +88,7 @@
     }
     rows.sort((a, b) => b.date.localeCompare(a.date));
     let title = ready;
-    let text = hub.filesReady && !hub.cursorLinked && !hub.claudeLinked && !hub.codexLinked
+    let text = hub.filesReady && !hub.knowledgeClientsLinked.length
       ? t('Buka .aithread/context/CONTEXT.md di aplikasi AI Anda. Simpan laporan JSON di .aithread/inbox.', 'Open .aithread/context/CONTEXT.md in your AI app. Save JSON reports in .aithread/inbox.')
       : t('Setelah menghubungkan aplikasi AI, mulai ulang aplikasi itu dan buka proyek Anda. AIT memantau perubahan file, bukan isi percakapan.', 'After connecting your AI app, restart it and open your project. AIT watches file changes, not your conversations.');
     if (pending.length) {
@@ -101,7 +107,7 @@
   let subscribed = false;
   let update;
   function open(host, data, setup) {
-    const { project, memory, apps, path } = data;
+    const { project, memory, apps, path, chosen } = data;
     const desktop = path === 'desktop';
     const hubUrl = `/api/hub/${project.id}`;
     const url = desktop ? hubUrl : `/api/threads?projectId=${project.id}&take=25`;
@@ -173,7 +179,7 @@
     }
     function render(result) {
       const view = desktop ? hubView(result) : threadView(result);
-      const disconnected = desktop && (!result.enabled || result.cursor && !result.cursorLinked || result.claude && !result.claudeLinked || result.codex && !result.codexLinked || result.files && !result.filesReady);
+      const disconnected = desktop && !hubReady(result, chosen);
       if (!Object.values(data.ready).every(Boolean) || disconnected) {
         view.title = attention;
         view.tone = 'warning';
@@ -197,7 +203,7 @@
       }
       const items = view.rows.join('') || `<p class="muted mt-3 mb-0">${t('Belum ada aktivitas untuk proyek ini.', 'No activity for this project yet.')}</p>`;
       if (list.innerHTML !== items) list.innerHTML = items;
-      if (healthSnapshot) healthHost.innerHTML = healthView(healthSnapshot, desktop, result);
+      if (healthSnapshot) healthHost.innerHTML = healthView(healthSnapshot, desktop, result, chosen);
       healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
     }
     async function refresh() {
@@ -235,12 +241,12 @@
     host.querySelector('#basicSettings').onclick = setup;
     host.querySelector('#reloadActivity').onclick = () => location.reload();
     if (desktop) {
-      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub);
+      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub, chosen);
       healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
       render(data.hub);
       refresh();
     } else {
-      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub);
+      healthHost.innerHTML = healthView(healthSnapshot || {}, desktop, data.hub, chosen);
       healthHost.querySelector('#refreshHealth')?.addEventListener('click', () => refresh());
       status.textContent = t('Memuat aktivitas…', 'Loading activity…');
       refresh();

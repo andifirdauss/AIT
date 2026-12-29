@@ -1,4 +1,6 @@
 using System.Data.Common;
+using AIThread.Common.Enums;
+using Microsoft.Data.Sqlite;
 
 namespace AIThread.Service.Databases;
 
@@ -9,7 +11,9 @@ public sealed partial class DatabaseQueryService
         DbConnection connection;
         try
         {
-            connection = SqlDialect.Create(database.Connection);
+            connection = database.Provider == MemoryStoreProvider.Sqlite && !database.AllowWrites
+                ? new SqliteConnection(new SqliteConnectionStringBuilder(database.Connection.BuildConnectionString()) { Mode = SqliteOpenMode.ReadOnly }.ConnectionString)
+                : SqlDialect.Create(database.Connection);
         }
         catch (ArgumentException ex)
         {

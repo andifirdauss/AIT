@@ -1,14 +1,21 @@
-// Shared by Setup (project picker) and Project detail (fixed project).
+// Machine-wide Hub settings and selected-project activity.
 (() => {
   'use strict';
   const { api, toast, recoveryError, escapeHtml: esc, fmt, t, debounce } = window.AIThread;
   const el = id => document.getElementById(id);
   const picker = el('hubProject');
   const controls = el('hubControls');
+  const settings = el('hubSettings');
+  const settingsPath = '/api/hub/settings';
+  const initialUrl = new URL(location.href);
+  let initialProject = initialUrl.searchParams.get('projectId')?.toLowerCase();
+  let settingsState = null;
+  let settingsRevision = 0;
+  let projectsRevision = 0;
   const context = el('hubContext');
   const report = el('hubReport');
-  const options = { cursor: el('hubCursor'), claude: el('hubClaude'), codex: el('hubCodex'), files: el('hubFiles'), notifications: el('hubNotifications'), autoRefresh: el('hubAutoRefresh') };
-  const clients = { cursor: 'Cursor', claude: 'Claude Desktop', codex: 'Codex Desktop' };
+  const options = { files: el('hubFiles'), notifications: el('hubNotifications'), autoRefresh: el('hubAutoRefresh') };
+  let clients = [];
   const inbox = el('hubInboxItems');
   const budgets = { desktopBudgetTokens: el('hubDesktopBudget'), fileBudgetChars: el('hubFileBudget') };
   for (const input of [...Object.values(options), ...Object.values(budgets)]) input.addEventListener('input', clearResults);
@@ -42,7 +49,7 @@
   }
 
   function selectProject(id) {
-    if (id && id === projectId) return;
+    if (id === projectId) return;
     ++revision;
     projectId = id;
     state = null;
@@ -51,24 +58,70 @@
     clearManual();
     message('hubError', '');
     message('hubWarnings', '');
-    badge(id ? t('Memuat…', 'Loading…') : t('Pilih project', 'Choose project'));
+    el('hubProjectLoading').hidden = !id;
     if (id) refresh();
   }
 
-  function setProjects(projects) {
-    const label = projects.length ? t('Pilih project…', 'Choose project…') : t('Daftarkan folder untuk memulai', 'Register a folder to start');
-    picker.replaceChildren(new Option(label, ''), ...projects.map(p => new Option(`${p.name} · ${p.rootPath}`, p.id)));
-    // Never move consent to another project automatically when the selected one disappears.
-    picker.value = projects.some(p => p.id === projectId) ? projectId : !projectId && projects.length === 1 ? projects[0].id : '';
-    picker.disabled = busy || !projects.length;
-    selectProject(picker.value);
+  function updateControls() {
+    settings.disabled = busy || !settingsState;
+    controls.disabled = busy || !state;
+    el('hubTest').disabled = el('hubPreview').disabled = !settingsState;
+    el('hubRefresh').disabled = el('hubBrowse').disabled = inbox.disabled = busy;
+    picker.disabled = busy || picker.options.length < 2;
   }
 
-  function projectsFailed(error) {
-    selectProject('');
-    picker.replaceChildren();
-    picker.disabled = true;
-    message('hubError', recoveryError(error, t('Daftar Knowledge Hub tidak dapat dimuat.', 'Knowledge Hub projects could not be loaded.'), t('Periksa koneksi, lalu coba lagi.', 'Check the connection, then try again.')));
+  async function loadProjects() {
+    const request = ++projectsRevision;
+    try {
+      const projects = await api.get('/api/projects');
+      if (request !== projectsRevision) return;
+      const label = projects.length ? t('Pilih proyek…', 'Choose project…') : t('Daftarkan folder untuk memulai', 'Register a folder to start');
+      const requested = projectId || initialProject;
+      const selected = projects.find(p => p.id.toLowerCase() === requested?.toLowerCase())?.id;
+      picker.replaceChildren(new Option(label, ''), ...projects.map(p => new Option(`${p.name} · ${p.rootPath}`, p.id)));
+      picker.value = selected || (!requested && projects.length === 1 ? projects[0].id : '');
+      initialProject = null;
+      if (!selected && requested) initialChange = '';
+      updateControls();
+      if (picker.value && picker.value === projectId) refresh();
+      else selectProject(picker.value);
+      message('hubProjectListError', !selected && requested ? t('Proyek yang diminta tidak ada dalam daftar proyek terdaftar.', 'The requested project is not in the registered project list.') : '');
+    } catch (error) {
+      if (request !== projectsRevision) return;
+      message('hubProjectListError', recoveryError(error, t('Daftar Knowledge Hub tidak dapat dimuat.', 'Knowledge Hub projects could not be loaded.'), t('Periksa koneksi, lalu tekan Muat ulang.', 'Check the connection, then press Refresh.')));
+    }
+  }
+
+  function renderSettings(next, reset = false) {
+    for (const [key, box] of Object.entries(options)) {
+      if (reset || !settingsState || box.checked === settingsState.options[key]) box.checked = next.options[key];
+    }
+    for (const [key, input] of Object.entries(budgets)) {
+      if (reset || !settingsState || input.valueAsNumber === settingsState.options[key]) input.value = next.options[key];
+    }
+    settingsState = next;
+    badge(next.enabled ? t('Aktif', 'Enabled') : next.legacyEnabled ? t('Koneksi lama aktif', 'Legacy connections active') : t('Nonaktif', 'Disabled'), next.enabled);
+    el('hubLegacy').hidden = !next.legacyEnabled;
+    el('hubDisable').hidden = !(next.enabled || next.legacyEnabled);
+    el('hubSave').disabled = next.legacyEnabled;
+    el('hubSave').textContent = next.enabled ? t('Simpan pengaturan Hub', 'Save Hub settings') : t('Aktifkan mode manual', 'Enable manual mode');
+    updateControls();
+  }
+
+  async function loadSettings() {
+    const request = ++settingsRevision;
+    try {
+      const [next, choices] = await Promise.all([api.get(settingsPath), api.get('/api/hub/clients')]);
+      if (request !== settingsRevision) return;
+      clients = choices;
+      renderSettings(next);
+      if (state) render(state);
+      message('hubSettingsError', '');
+    } catch (error) {
+      if (request !== settingsRevision) return;
+      if (!settingsState) badge(t('Gagal memuat', 'Load failed'));
+      message('hubSettingsError', recoveryError(error, t('Pengaturan Hub tidak dapat dimuat.', 'Hub settings could not be loaded.'), t('Tekan Muat ulang.', 'Press Refresh.')));
+    }
   }
 
   function filesHtml(files) {
@@ -92,7 +145,7 @@
     const commitProof = item.committed ? t('Commit terverifikasi', 'Commit verified') : t('Tanpa bukti commit', 'No commit evidence');
     const tests = item.testVerified ? t('Test terverifikasi', 'Verified tests') : t('Test dilaporkan, belum terverifikasi', 'Self-reported tests, unverified');
     return `<article class="hub-item" data-hub-project="${esc(project.projectId)}">
-      ${project === state ? '' : `<a class="d-block mb-1" href="/Project/Detail/${encodeURIComponent(project.projectId)}#knowledgeHub">${esc(project.projectName)}</a>`}
+      ${project === state ? '' : `<a class="d-block mb-1" href="/Hub?projectId=${encodeURIComponent(project.projectId)}#hubProject">${esc(project.projectName)}</a>`}
       <div class="d-flex flex-wrap align-items-baseline gap-2">
         <strong>${esc(item.module)}</strong><span class="badge text-bg-primary">${destination(item)}</span>
         <span class="text-secondary">${t('Sumber', 'Source')}: ${esc(item.source)} · ${fmt.dateTime(item.createdAt)}</span>
@@ -114,14 +167,14 @@
   function diagnosticsHtml({ requests }) {
     const seen = new Set();
     const rows = requests.map(row => {
-      const key = row.client.toLowerCase().replace(/ desktop$/, '');
+      const key = row.client;
       seen.add(key);
-      return `<article class="hub-item"><strong>${esc(clients[key] || row.client)}</strong> · <code>${esc(row.operation)}</code>
+      return `<article class="hub-item"><strong>${esc(clients.find(client => client.id === key)?.name || row.client)}</strong> · <code>${esc(row.operation)}</code>
         <div>${t('Permintaan', 'Requests')}: ${fmt.number(row.count)} · ${t('Durasi total', 'Total duration')}: ${fmt.number(row.totalMilliseconds)} ms</div>
         ${t('Pertama', 'First')}: ${stamp(row.firstAt)} · ${t('Terakhir', 'Last')}: ${stamp(row.lastAt)}</article>`;
     });
-    for (const [key, name] of Object.entries(clients)) {
-      if (!seen.has(key)) rows.push(`<div class="hub-item">${name} · ${t('Belum ada permintaan teramati', 'No requests observed')}</div>`);
+    for (const { id, name } of clients.filter(client => client.knowledge)) {
+      if (!seen.has(id)) rows.push(`<div class="hub-item">${esc(name)} · ${t('Belum ada permintaan teramati', 'No requests observed')}</div>`);
     }
     return rows.join('');
   }
@@ -199,28 +252,21 @@
   }
 
   let initialChange = location.hash.startsWith('#hub-change-') ? location.hash.slice(1) : '';
-  function render(next, resetOptions = false) {
-    // Preserve unsaved permissions and limits when new activity arrives.
-    for (const [key, box] of Object.entries(options)) {
-      if (resetOptions || !state || box.checked === state[key]) box.checked = next[key];
-    }
-    for (const [key, input] of Object.entries(budgets)) {
-      if (resetOptions || !state || input.valueAsNumber === state[key]) input.value = next[key];
-    }
+  function render(next) {
     state = next;
+    el('hubProjectLoading').hidden = true;
     for (const load of panels) load();
     controls.hidden = false;
-    controls.disabled = busy;
-    badge(next.enabled ? t('Aktif', 'Enabled') : t('Nonaktif', 'Disabled'), next.enabled);
+    updateControls();
     message('hubWarnings', next.warnings.join('\n'));
-    el('hubActivity').textContent = next.lastActivity ? `${fmt.dateTime(next.lastActivityAt)} · ${next.lastActivity}` : '';
-    el('hubSave').textContent = next.enabled ? t('Simpan pilihan', 'Save options') : t('Setuju & aktifkan Hub', 'Agree & enable Hub');
-    el('hubWorkspace').hidden = el('hubDisable').hidden = !next.enabled;
+    el('hubActivity').textContent = next.lastActivity ? `${fmt.dateTime(next.lastActivityAt)} · ${next.lastActivity}` : next.enabled ? '' : t('Hub belum aktif untuk proyek ini.', 'Hub is not active for this project.');
+    el('hubWorkspace').hidden = !next.enabled;
     const mode = next.autoRefresh ? t('Otomatis aktif', 'Automatic preparation on') : t('Otomatis nonaktif', 'Automatic preparation off');
     const prepared = next.lastPreparedAt ? `${t('Terakhir disiapkan', 'Last prepared')}: ${fmt.dateTime(next.lastPreparedAt)}` : t('Belum disiapkan', 'Not prepared yet');
     message('hubPreparation', `${mode} · ${prepared} · ${t('Batas tersimpan', 'Saved limits')}: ${fmt.number(next.desktopBudgetTokens)} ${t('token', 'tokens')} / ${fmt.number(next.fileBudgetChars)} ${t('karakter', 'characters')}`);
-    const links = Object.entries(clients).filter(([key]) => next[key]).map(([key, name]) =>
-      `${name}: ${next[`${key}Linked`] ? t('MCP terkonfigurasi', 'MCP configured') : t('Belum terhubung', 'Not linked')}`);
+    const linked = new Set(next.knowledgeClientsLinked);
+    const links = clients.filter(client => client.knowledge || linked.has(client.id)).map(({ id, name }) =>
+      `${name}: ${linked.has(id) ? t('MCP terkonfigurasi', 'MCP configured') : t('Belum terhubung', 'Not linked')}`);
     if (next.files) links.push(next.filesReady ? t('Pertukaran file siap', 'File exchange ready') : t('Pertukaran file tertahan', 'File exchange blocked'));
     message('hubLinks', links.join(' · '));
     el('hubFileHelp').hidden = !next.filesReady;
@@ -232,8 +278,8 @@
     el('hubChanges').innerHTML = next.changes.length ? next.changes.map(changeHtml).join('') : t('Tidak ada perubahan menunggu.', 'No changes pending.');
     message('hubReminder', next.changes.length ? t('Perubahan ini belum dilaporkan. Pilih Tulis laporan, lalu isi module dan summary.', 'These changes are unreported. Choose Draft report, then fill in module and summary.') : '');
     if (initialChange) {
-      const target = el(initialChange);
-      (target || el('knowledgeHub')).scrollIntoView({ block: 'center' });
+      const target = next.enabled ? el(initialChange) : null;
+      (target || picker).scrollIntoView({ block: 'center' });
       target?.querySelector('button').focus();
       initialChange = '';
     }
@@ -253,7 +299,7 @@
       render(next);
     } catch (error) {
       if (request !== revision) return;
-      if (!state) badge(t('Gagal memuat', 'Load failed'));
+      el('hubProjectLoading').hidden = true;
       message('hubError', recoveryError(error, t('Knowledge Hub tidak dapat dimuat.', 'Knowledge Hub could not be loaded.'), t('Periksa koneksi, lalu tekan Muat ulang.', 'Check the connection, then press Refresh.')));
     }
   }
@@ -263,15 +309,15 @@
     if (busy || !targetId) return;
     // Inbox actions can target another project, even before a project is selected.
     const request = targetId === projectId && state ? ++revision : revision;
-    busy = controls.disabled = inbox.disabled = el('hubRefresh').disabled = true;
-    if (picker) picker.disabled = el('hubBrowse').disabled = true;
+    busy = true;
+    updateControls();
     message('hubError', '');
     try {
       const result = await action(path(targetId));
       if (result) {
         if (request === revision && targetId === projectId) {
           ++revision;
-          render(result.state, result.resetOptions);
+          render(result.state);
         } else if (targetId === projectId) refreshPending = true;
         loadInbox();
       }
@@ -282,12 +328,8 @@
         toast(detail, 'error');
       }
     } finally {
-      busy = inbox.disabled = el('hubRefresh').disabled = false;
-      controls.disabled = !state;
-      if (picker) {
-        el('hubBrowse').disabled = false;
-        picker.disabled = picker.options.length < 2;
-      }
+      busy = false;
+      updateControls();
       if (refreshPending) {
         refreshPending = false;
         refresh();
@@ -300,24 +342,48 @@
     message('hubCheckResult', '');
   }
 
-  function withSettings(action) {
-    if (!Object.values(budgets).every(input => input.reportValidity())) return;
-    const values = Object.fromEntries(Object.entries(options).map(([key, box]) => [key, box.checked]));
+  function readOptions() {
+    if (!Object.values(budgets).every(input => input.reportValidity())) return null;
+    const values = { ...settingsState.options, ...Object.fromEntries(Object.entries(options).map(([key, box]) => [key, box.checked])) };
     for (const [key, input] of Object.entries(budgets)) values[key] = input.valueAsNumber;
-    run(url => action(url, values));
+    return values;
   }
 
-  async function configure(disable) {
-    if (disable && !await window.AIThread.ui.confirmAction(`${t('Nonaktifkan Hub dan lepas koneksi klien untuk', 'Disable the Hub and disconnect clients for')} ${state.projectName}?`, t('Nonaktifkan', 'Disable'), true)) return;
-    const submit = disable ? run : withSettings;
-    submit(async (url, values) => {
-      const next = disable ? await api.del(`${url}?confirmed=true`) : await api.put(url, values);
+  function withSettings(action) {
+    const values = readOptions();
+    if (values) run(url => action(url, values));
+  }
+
+  async function configure(enabled) {
+    if (!enabled && !await window.AIThread.ui.confirmAction(t('Cabut akses Knowledge Hub untuk semua proyek? Database Hub dan AIT penuh tidak berubah.', 'Revoke Knowledge Hub access for all projects? Database Hub and Full AIT stay unchanged.'), t('Nonaktifkan', 'Disable'), true)) return;
+    if (busy || !settingsState) return;
+    const values = enabled ? readOptions() : settingsState.options;
+    if (!values) return;
+    ++settingsRevision;
+    ++revision;
+    busy = true;
+    updateControls();
+    message('hubSettingsError', '');
+    try {
+      const next = await api.put(settingsPath, { enabled, options: values, preserveClients: true });
+      clients = await api.get('/api/hub/clients');
+      renderSettings(next, true);
       clearResults();
       clearContext();
-      document.dispatchEvent(new Event('aithread:hub-changed'));
-      toast(t('Pengaturan Hub tersimpan. Mulai ulang klien yang terpengaruh.', 'Hub settings saved. Restart affected clients.'), next.warnings.length ? 'warning' : 'success');
-      return { state: next, resetOptions: true };
-    });
+      refreshPending = true;
+      loadInbox();
+      toast(t('Pengaturan Hub tersimpan. Mulai ulang klien yang terpengaruh.', 'Hub settings saved. Restart affected clients.'));
+    } catch (error) {
+      message('hubSettingsError', recoveryError(error, t('Pengaturan Hub belum dapat diterapkan.', 'Hub settings could not be applied.'), t('Muat ulang untuk memeriksa status, lalu coba lagi.', 'Refresh to check the status, then try again.')));
+      refreshPending = true;
+    } finally {
+      busy = false;
+      updateControls();
+      if (refreshPending) {
+        refreshPending = false;
+        refresh();
+      }
+    }
   }
 
   el('hubTest').addEventListener('click', () => withSettings(async (url, values) => {
@@ -335,12 +401,16 @@
     if (warnings.length) target.innerHTML += `<br>${warnings.join('<br>')}`;
     target.hidden = false;
   }));
-  el('hubSave').addEventListener('click', () => configure(false));
-  el('hubDisable').addEventListener('click', () => configure(true));
+  el('hubSave').addEventListener('click', () => configure(true));
+  el('hubDisable').addEventListener('click', () => configure(false));
   el('hubRefresh').addEventListener('click', () => {
+    loadSettings();
     loadInbox();
-    if (picker && !projectId) document.dispatchEvent(new Event('aithread:hub-reload-projects'));
-    else refresh();
+    loadProjects();
+  });
+  el('hubBrowse').addEventListener('click', () => {
+    document.querySelector('#knowledgeHub.win-maximized .win-max')?.click();
+    window.AIThread.projectBrowser.open({ onRegistered: loadProjects });
   });
   el('hubPrepare').addEventListener('click', () => run(async url => {
     const next = await api.post(`${url}/prepare`);
@@ -382,8 +452,10 @@
   el('hubChanges').addEventListener('click', async event => {
     const button = event.target.closest('[data-hub-draft]');
     if (!button || busy) return;
+    const selectedProject = projectId;
     const change = state.changes.find(item => item.id === button.dataset.hubDraft);
     if (report.value.trim() && !await window.AIThread.ui.confirmAction(t('Ganti draf laporan saat ini?', 'Replace the current report draft?'), t('Ganti draf', 'Replace draft'), true)) return;
+    if (selectedProject !== projectId || !state?.enabled || busy) return;
     report.value = JSON.stringify({ changeId: change.id, module: '', summary: '', files: change.files,
       commit: change.commit || undefined, tests: '', business: false }, null, 2);
     el('hubManual').open = true;
@@ -435,6 +507,8 @@
 
   const reload = debounce(refresh, 300);
   const reloadInbox = debounce(loadInbox, 300);
+  loadSettings();
+  loadProjects();
   loadInbox();
   document.addEventListener('aithread:hub-notice', event => {
     reloadInbox();
@@ -444,8 +518,14 @@
     if (!document.hidden) reloadInbox();
     if (!document.hidden && projectId) reload();
   });
-  if (picker) {
-    window.AIThread.knowledgeHub = { setProjects, projectsFailed };
-    picker.addEventListener('change', () => selectProject(picker.value));
-  } else selectProject(window.projectId);
+  picker.addEventListener('change', () => {
+    initialChange = '';
+    message('hubProjectListError', '');
+    const url = new URL(location.href);
+    if (picker.value) url.searchParams.set('projectId', picker.value);
+    else url.searchParams.delete('projectId');
+    if (url.hash.startsWith('#hub-change-')) url.hash = '';
+    history.replaceState(null, '', url);
+    selectProject(picker.value);
+  });
 })();

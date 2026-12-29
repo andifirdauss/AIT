@@ -62,7 +62,7 @@ public static class DesktopCommand
                 case "--project" when project == default && Guid.TryParse(value, out project) && project != default: break;
                 case "--port" when port == 0 && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out port)
                     && port is >= 1 and <= 65535: break;
-                case "--source" when source == "" && value is "cursor" or "claude" or "codex": source = value; break;
+                case "--source" when source == "" && HubClients.IsKnown(value): source = value; break;
                 default: return false;
             }
         }
@@ -73,11 +73,11 @@ public static class DesktopCommand
 internal sealed class DesktopHub(HttpClient http, string source, Action spawnTray)
 {
     private bool _starting;
-    private string? _name;
+    private HubIdentityDto? _identity;
 
-    public async Task<string?> IdentifyAsync(CancellationToken ct)
+    public async Task<HubIdentityDto?> IdentifyAsync(CancellationToken ct)
     {
-        if (_name is not null) return _name;
+        if (_identity is not null) return _identity;
         // Only poll a read. A report may have been accepted even if the response was lost.
         while (true)
         {
@@ -86,10 +86,10 @@ internal sealed class DesktopHub(HttpClient http, string source, Action spawnTra
                 using var response = await http.GetAsync($"identity?source={source}", ct);
                 _starting = false;
                 if (!response.IsSuccessStatusCode) return null;
-                var identity = await response.Content.ReadFromJsonAsync<ApiResponse<string>>(ct);
-                if (identity is { Success: true, Data: { Length: <= 256 } name } && !string.IsNullOrWhiteSpace(name)
-                    && !name.Any(char.IsControl)) _name = name;
-                return _name;
+                var identity = await response.Content.ReadFromJsonAsync<ApiResponse<HubIdentityDto>>(ct);
+                if (identity is { Success: true, Data: { ProjectName: { Length: <= 256 } name } details } && !string.IsNullOrWhiteSpace(name)
+                    && !name.Any(char.IsControl) && (details.Knowledge || details.Database)) _identity = details;
+                return _identity;
             }
             catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConnectionError) { }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { } // Loopback connect timeout.
@@ -120,7 +120,7 @@ internal sealed class DesktopHub(HttpClient http, string source, Action spawnTra
         }
         catch (Exception ex) when (IsTransportFailure(ex))
         {
-            _name = null;
+            _identity = null;
             return null;
         }
     }

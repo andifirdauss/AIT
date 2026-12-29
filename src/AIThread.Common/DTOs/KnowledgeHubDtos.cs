@@ -12,13 +12,15 @@ public sealed record HubChangeDto(Guid Id, string[] Files, string? Commit, DateT
 public sealed record HubProjectDto(Guid ProjectId, string ProjectName, bool Enabled, bool Cursor, bool Claude, bool Files,
     bool Notifications, string[] Warnings, HubChangeDto[] Changes, HubReportDto[] Reports, DateTime? LastActivityAt, string? LastActivity,
     bool Codex, bool CursorLinked, bool ClaudeLinked, bool CodexLinked, bool FilesReady,
-    int DesktopBudgetTokens, int FileBudgetChars, bool AutoRefresh, DateTime? LastPreparedAt);
+    int DesktopBudgetTokens, int FileBudgetChars, bool AutoRefresh, DateTime? LastPreparedAt, bool Antigravity, bool AntigravityLinked,
+    string[] KnowledgeClientsLinked);
 
-public sealed record HubEnableRequest(bool Cursor = true, bool Claude = true, bool Files = true, bool Notifications = true, bool Codex = false,
-    int DesktopBudgetTokens = 12000, int FileBudgetChars = 120000, bool AutoRefresh = true);
+public sealed record HubEnableRequest(bool Cursor = false, bool Claude = false, bool Files = false, bool Notifications = true, bool Codex = false,
+    int DesktopBudgetTokens = 12000, int FileBudgetChars = 120000, bool AutoRefresh = true, bool Antigravity = false, string[]? CliKnowledge = null);
 public sealed record HubPreviewDto(string[] Files, string[] Settings, bool BackupAvailable, bool CanTest, string[] Warnings);
 public sealed record HubConnectionTestDto(bool Success, string[] Warnings);
-public sealed record HubDisableRequest(bool Confirmed = false);
+public sealed record HubSettingsRequest(bool Enabled, HubEnableRequest Options, bool PreserveClients = false);
+public sealed record HubSettingsDto(bool Enabled, HubEnableRequest Options, bool LegacyEnabled);
 public sealed record HubNoticeDto(Guid ProjectId, string ProjectName, string Kind, string Text);
 
 public enum HubActivityKind { File, Commit, Report, Refresh, Reminder, Request }

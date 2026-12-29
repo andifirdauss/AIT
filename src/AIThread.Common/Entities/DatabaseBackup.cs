@@ -6,6 +6,8 @@ public class DatabaseBackup : BaseEntity
 {
     public Guid ProjectDatabaseId { get; set; }
     public ProjectDatabase? ProjectDatabase { get; set; }
+    public Guid ProjectId { get; set; }
+    public Project? Project { get; set; }
 
     public Guid? ThreadRunId { get; set; }
 

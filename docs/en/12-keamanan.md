@@ -214,13 +214,14 @@ After AIT restarts, values that were not marked only show up in the list again o
 
 ## Project databases
 
-Databases under Project → Detail → *Database* ([details](05-menu.md#database)):
+Connections saved in the **Database** menu are selected per project ([details](05-menu.md#database)).
 
-- **Credentials:** the password is encrypted with Data Protection on this machine, and never goes to a model, a log or
-  an export. The model only sees the connection name.
-- **Personal data:** plain secret masking only covers passwords/tokens. For query results, sensitive columns are masked
-  too (the connection's list + name detection: email, phone, national id, tax id, address, birth date, card/account
-  numbers, …) as `{{AIT_SECRET:pii-<column>:<id>}}`. Rows per query are limited.
+- **Credentials:** passwords are encrypted on the AIT machine, not sent to the model. Keep credentials out of aliases,
+  descriptions and prompts.
+- **Result values:** all non-NULL cells, including aliases, expressions and SQL aggregates, become one-way tokens.
+  Tokens are stable only for the same project and connection during the current AIT process. Schema names, NULLs,
+  result sizes, and some derived statistics remain visible. Tokenization is not anonymization: repeats, filters and
+  statistics can reveal information. Limit access using a dedicated account or database views.
 - **Changing data:** nothing changes without a verified backup, a rolled-back dry test and restore test, and the
   developer's permission. A Prod database is never *always allowed*.
 - **Local copies:** a Prod rehearsal copies tables to a temporary SQLite file, then deletes it once it is done. The

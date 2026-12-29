@@ -108,13 +108,16 @@ at the top. A level filter (*Info+* default, *All (debug)*, *Warning+*, *Error*)
 
 ## AIT Knowledge Hub
 
-Use a company desktop AI without routing prompts through AIT. In **Setup → AIT Knowledge Hub**, register or select a trusted project folder, review permissions and choose **Agree & enable Hub**. Manage it in **Project → Detail**. Once enabled, only the main database, short memory and a project are required for Hub setup. Orchestration still has separate requirements for nodes, 9router and CLI access.
+Turn on **Knowledge Hub** on the app’s card in **CLI / Desktop AI** (`/Cli`). The local connector is bound to its project and is set up for current and future registered local projects. Context settings, diagnostics, and report review remain in **Knowledge Hub** (`/Hub`). You do not need to route prompts or switch your model to AIT.
+
+Existing per-project grants do not expand automatically. Use the Knowledge Hub menu to end the legacy setup before selecting clients on the integration cards.
 
 - **Cursor**: AIT adds a local MCP server, project rule and `beforeSubmitPrompt` hook. Reload the window and accept only permissions your company allows. The hook signals submission without forwarding the prompt and lets submission continue if AIT cannot be reached.
 - **Claude Desktop**: AIT registers a per-project local MCP server in the user configuration. Fully quit and reopen the app. Check the project name before granting access. AIT learns of activity on context requests, not on every message. Client and organization policies decide whether tools can run. Save options again after an installation, port or permission change.
 - **Codex**: AIT adds an MCP server to the project’s `.codex/config.toml` without changing your account or AI provider. Restart Codex Desktop, open the trusted local project and check `/mcp`. Other Codex clients in the same project may also use this configuration. AIT leaves Git-tracked files and unsafe configurations untouched.
+- **Antigravity Desktop**: AIT adds a connector to `.agents/mcp_config.json` for each eligible project, not to your user profile. Reopen the project and check MCP in the app. [Restricted Mode](https://antigravity.google/docs/workspace-trust) blocks project MCP until the relevant folders are trusted. Antigravity IDE and CLI can also read this workspace configuration. AIT will not install the connector in Git-tracked files or through links.
 - **Web and Windows notifications**: while running, AIT watches source file names and local HEAD changes, resuming Git checks across restarts. The first file change notifies you when there was no earlier activity signal. Bursts are grouped for two minutes. Manual edits, checkouts and other tools can trigger file events too; they do not identify the author. Windows notifications need the AIT tray and Windows permission.
-- **Without MCP**: `.aithread/context/CONTEXT.md` contains excerpts of project memory, the wiki, code map and pending changes. Where permitted, have the AI read it and write a new `.aithread/inbox/<unique-name>.json` following `.aithread/context/report.schema.json`. AIT processes writes and checks again about every three minutes. Accepted JSON moves into the local review queue and the original file is removed; invalid files remain. If folder access is also blocked, preview and copy context, then paste JSON reports in the Hub card.
+- **Without MCP (optional)**: turn on the file bridge only where permitted. `.aithread/context/CONTEXT.md` contains excerpts of project memory, the wiki, code map and pending changes. Have the AI read it and write a new `.aithread/inbox/<unique-name>.json` following `.aithread/context/report.schema.json`. AIT processes writes and checks again about every three minutes. Accepted JSON moves into the local review queue and the original file is removed; invalid files remain. If folder access is also blocked, preview and copy context, then paste JSON reports on the Hub page.
 
 Example: `{"module":"Orders","summary":"Restrict cancellation after approval","files":["Order.cs"],"tests":"UT-0042"}`. A report becomes project memory only after **Approve**. `business: true` proposes a new wiki page instead of overwriting an existing one. Use `changeId` for a matching set of pending files. Git evidence verifies file names in local changes or a commit reachable from HEAD, not the meaning of a business rule. Only comma-separated `UT-…` IDs with passing catalog results and matching input hashes can be verified. Other test text is self-reported. **Reject** does not update memory.
 
@@ -122,7 +125,7 @@ Only authorize company-approved AI: the model provider may receive context. AIT 
 
 ### Hub activity and reports
 
-Control automatic context preparation and limits per project. The desktop budget is an estimate (four characters per token, 256–12,000 tokens). Files have a separate limit of 1,024–120,000 characters. On the Basic dashboard, **Configured** describes installed settings. The last context request shows when an app retrieved context, not merely checked its identity.
+Set automatic context preparation and budgets globally. The desktop budget is an estimate (four characters per token, 256–12,000 tokens). Files have a separate limit of 1,024–120,000 characters. The project selector changes which context, activity, and reports you see or review; it does not grant access. Context and reports remain isolated by project. **Configured** describes installed settings. The last context request shows when an app retrieved context, not merely checked its identity.
 
 Match reports to files and commits in the session summary and timeline. When a change has gone unreported for two minutes, AIT can remind you once at the next periodic check. File changes do not prove who made them. Check the project and evidence before approving a report in the cross-project inbox.
 
@@ -134,7 +137,7 @@ again* checks everything, and the page checks again by itself when you come back
 dashboard). The first unfinished required step opens automatically; once it is done, that step folds and the next step
 opens.
 
-The table below covers full orchestration. For desktop AI without a CLI, see [AIT Knowledge Hub](#ait-knowledge-hub).
+The table below covers full orchestration. For desktop AI without a CLI, open [AIT Knowledge Hub](/Hub).
 
 | # | Step | Required | Done when | What can be done in place |
 |---|---|---|---|---|
@@ -297,32 +300,20 @@ with long memory.
 
 ### Database
 
-The **Database** card under **Database & permissions** holds the project databases the planner and the Tester may read, and the planner
-may change. Connections are kept **on this machine only** (table `ProjectDatabases`), and the password is encrypted with
-Data Protection. The model only sees the connection name, engine, environment and description; the connection string
-is never sent.
+Register or test a connection from the **Database** menu. Connections stay on the AIT machine, with encrypted passwords.
+Under **Project > Detail > Database & permissions**, select a connection from the catalog without re-entering credentials.
+More than one project can use the same connection. Unlinking removes project access without deleting the connection or its backups.
+Existing connections stay selected. If names collide, one gets a unique suffix.
 
-- **Add database / Edit:**
-  - engine: SQL Server, PostgreSQL, MySQL, Oracle or SQLite;
-  - environment **Dev / Staging / Prod**;
-  - host, port, database (the file path for SQLite), user name (SQL Server empty = Windows authentication), password
-    (empty = keep the stored one), connection options;
-  - masked columns, max rows per query (default 50, at most 500), a description for the model;
-  - *May be changed through change_database*.
-
-  **Test connection** uses the form as it is.
-- **Tools for the model:**
-  - `list_databases` and `describe_table` (columns, types, primary key, identity, computed).
-  - `query_database`: one `SELECT`/`WITH … SELECT`, in a read-only transaction where the engine has one, always rolled
-    back, with a row limit and a 30-second timeout. Any other statement is refused.
-  - `change_database`: planner only. One `INSERT`/`UPDATE`/`DELETE`/`MERGE` on one table with a primary key. DDL,
-    procedures, `SELECT … INTO`, more than one statement, and writes inside a subquery/CTE are refused.
-  - The Tester gets the three reading tools too, to check that a request really stored its data.
-- **Sensitive columns** reach the model as placeholders `{{AIT_SECRET:pii-<column>:<id>}}`:
-  - What is masked: the columns listed on the connection (a trailing `*` = name prefix), plus names AIT detects: email,
-    phone, national id, tax id, passport, password/hash/token/secret, address, birth date, card/account numbers, salary.
-  - The same value always gets the same placeholder, so the model can still match rows.
-  - A placeholder the model uses in `change_database` is put back to the real value before the statement runs.
+- **Add a connection:** choose SQL Server, PostgreSQL, MySQL, Oracle or SQLite, and the Dev/Staging/Prod environment.
+  Enter host, port, database name (path for SQLite), credentials, and row limit (default 50, maximum 500).
+  **Test connection** tests the form. New connections default to read only in AIT; also use a read-only DB account.
+- **Analysis:** start a thread for that project, e.g. “Profile order statuses and find the most frequent categories.”
+  The planner and Tester can discover tables/views and columns, compare SELECT result tokens, and request frequency
+  profiles. Profiles send derived counts only for groups of at least 5 rows. General SQL sends no raw result values,
+  including numbers, text, expressions and aggregates. Schema metadata, positions, NULLs and result sizes remain visible.
+- **Changes:** only the planner can request `change_database` when write access is enabled. Tokens are one-way and
+  cannot be substituted for original values in SQL. Backups remain owned by the project that created them.
 
 #### The change_database flow
 
@@ -590,7 +581,17 @@ status, *Sync* / *Delete*. The **Skill store** card: the skill list with a searc
 content preview (**View**). The field details are in [Configuration](02-konfigurasi.md#skill-menu); how it works is in
 [Skills on a node](07-cara-kerja.md#skills-on-a-node).
 
-## CLI
+## CLI / Desktop AI
+
+Each app has three independent switches:
+
+- **Full AIT**: the existing proxy/model settings, only for supported clients and sessions. For Codex, use the `aithread` CLI profile. Hub switches apply only to MCP connectors. Tools in orchestrated threads still follow the AIT and project settings.
+- **Knowledge Hub**: read memory and the wiki and submit proposals for review. Turning this on does not change the model provider. Manage context and reports in `/Hub`.
+- **Database Hub**: read schema, frequency profiles and tokenized samples from databases selected for the project. No arbitrary SQL or writes. Choose connections in **Project → Detail → Access**.
+
+The Hub switches set up local MCP for current and future registered projects. Open a new session after changing a switch. AIT does not install a connector into Git-tracked or unsafe project configurations. The OpenCode connector uses OpenCode 2 `mcp.servers`, not `opencode.jsonc` or the v1 schema. Some apps discover other clients’ MCP configurations; permissions apply to the connector and project, not the application process identity. Use only trusted projects and clients. Disabling Knowledge Hub does not affect Database Hub or the AIT proxy.
+
+### Full AIT settings
 
 Points coding CLIs to the AIT proxy with one switch, without editing the CLI's own configuration files. The available
 cards: **Claude Code**, **oh-my-pi (omp) — provider AIT** (`models.yml`), **Codex CLI — profile AIT** (`config.toml`,

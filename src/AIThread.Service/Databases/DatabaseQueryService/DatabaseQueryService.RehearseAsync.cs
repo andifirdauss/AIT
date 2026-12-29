@@ -22,7 +22,7 @@ public sealed partial class DatabaseQueryService
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         if (File.Exists(file)) File.Delete(file);
         var local = new DatabaseTarget(Guid.Empty, Guid.Empty, "rehearsal", new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: file), DatabaseEnvironment.Dev,
-            [], 50, true, null);
+            50, true, null);
         try
         {
             await using (var copy = await OpenAsync(local, cancellationToken))

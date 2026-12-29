@@ -19,6 +19,9 @@ public sealed partial class PlannerAgent
         ClientProgress progress,
         CancellationToken cancellationToken)
     {
+        if (approval.DatabaseChange is { } pending && decision is ApprovalDecision.Always &&
+            input.Databases?.Any(d => d.Id == pending.DatabaseId && d.AllowWrites && !d.IsProd) != true)
+            decision = ApprovalDecision.Deny;
         var allowed = decision is ApprovalDecision.Once or ApprovalDecision.Always or ApprovalDecision.AlwaysPattern or ApprovalDecision.AlwaysAll;
         // "Always allow the pattern" keeps the pattern of a command item ("npm install *"), "allow all commands" the grant
         // "*" for a command item; the other items get a plain grant.

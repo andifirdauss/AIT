@@ -21,12 +21,11 @@ internal static class HubFiles
         """;
 
     private static readonly string[] LocalFiles = [Context, Schema, Inbox + "/"];
-    private static readonly string[] CursorFiles = [".cursor/mcp.json", ".cursor/hooks.json", ".cursor/rules/ait-knowledge.mdc"];
+    internal static readonly string[] CursorFiles = [".cursor/mcp.json", ".cursor/hooks.json", ".cursor/rules/ait-knowledge.mdc"];
     private static string Unsafe => Lang.T("Berkas Knowledge Hub harus lokal, tidak dilacak Git, dan bukan tautan. Periksa aturan Git dan izin folder.",
         "Knowledge Hub files must be local, untracked and not links. Check Git rules and folder permissions.");
 
-    internal static Task<string?> IgnoreAsync(string root, bool cursor, bool files, CancellationToken ct) =>
-        IgnoreAsync(root, cursor && files ? [.. LocalFiles, .. CursorFiles] : cursor ? CursorFiles : files ? LocalFiles : [], ct);
+    internal static Task<string?> IgnoreBridgeAsync(string root, CancellationToken ct) => IgnoreAsync(root, LocalFiles, ct);
 
     internal static async Task<string?> IgnoreAsync(string root, string[] paths, CancellationToken ct)
     {

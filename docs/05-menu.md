@@ -107,13 +107,16 @@ tombol *Jeda*. Log debug berisi panggilan tool planner dan request passthrough.
 
 ## AIT Knowledge Hub
 
-Gunakan AI desktop kantor tanpa mengarahkan prompt ke AIT. Buka **Penyiapan → AIT Knowledge Hub**, daftarkan atau pilih folder proyek tepercaya, periksa izin, lalu klik **Setuju & aktifkan Hub**. Kelola lagi di **Proyek → Detail**. Saat ada proyek aktif, database utama, short memory dan proyek cukup untuk penyiapan Hub; 9router, node dan CLI tetap diperlukan sesuai mode orkestrasi, bukan untuk Hub.
+Aktifkan **Knowledge Hub** pada kartu aplikasi di **CLI / Desktop AI** (`/Cli`). Konektor lokal memakai identitas proyek dan disiapkan untuk proyek lokal yang sekarang atau nanti terdaftar. Pengaturan konteks, diagnostik, serta tinjauan laporan tetap di **Knowledge Hub** (`/Hub`). Tidak perlu mengalihkan model atau prompt ke AIT.
+
+Koneksi lama per proyek tidak diperluas otomatis. Gunakan menu Knowledge Hub untuk mengakhiri cakupan lama, lalu pilih klien dari kartu integrasi. Menonaktifkan Knowledge Hub tidak mematikan Database Hub atau proxy AIT.
 
 - **Cursor**: AIT menambahkan konektor MCP lokal, aturan proyek dan hook `beforeSubmitPrompt`. Muat ulang jendela dan setujui izin yang diperbolehkan kantor. Hook memberi tahu AIT ketika prompt akan dikirim, tanpa meneruskan teks, dan tidak memblokir pengiriman jika AIT gagal dihubungi.
 - **Claude Desktop**: AIT menambahkan konektor MCP lokal per proyek pada konfigurasi pengguna. Keluar sepenuhnya dan buka lagi aplikasinya. Periksa nama proyek sebelum memberi izin. AIT baru mengetahui aktivitas saat klien meminta konteks, bukan setiap kali Anda mengetik. Klien dan kebijakan organisasi menentukan apakah alat boleh dipanggil. Jika instalasi, port atau izin berubah, simpan pilihan lagi.
 - **Codex**: AIT menambahkan konektor MCP di `.codex/config.toml` milik proyek, tanpa mengganti akun atau penyedia AI. Mulai ulang Codex Desktop, buka proyek lokal tepercaya dan periksa `/mcp`. Konfigurasi juga dapat digunakan klien Codex lain di proyek itu. Jika file sudah dilacak Git atau tidak aman diubah, AIT tidak menimpanya.
+- **Antigravity Desktop**: AIT menambahkan konektor MCP ke `.agents/mcp_config.json` setiap proyek yang memenuhi syarat, bukan ke profil pengguna. Buka kembali proyek dan periksa MCP di aplikasi. [Restricted Mode](https://antigravity.google/docs/workspace-trust) memblokir MCP proyek yang belum dipercaya. Antigravity IDE dan CLI juga dapat membaca konfigurasi proyek ini. AIT tidak memasang konektor pada file yang dilacak Git atau lewat tautan.
 - **Notifikasi web dan Windows**: AIT yang sedang berjalan memantau nama file sumber dan perubahan HEAD lokal, termasuk setelah restart. Perubahan file pertama memicu pemberitahuan bila belum ada sinyal aktivitas; notifikasi beruntun digabung selama dua menit. Edit manual, checkout dan tool lain juga dapat memicu deteksi; ini bukan bukti siapa yang mengedit. Notifikasi Windows memerlukan AIT di tray dan izin notifikasi Windows.
-- **Tanpa MCP**: file konteks lokal `.aithread/context/CONTEXT.md` berisi cuplikan memori, wiki, peta kode dan perubahan tertunda. Bila diizinkan, arahkan AI untuk membaca file ini dan menulis laporan baru `.aithread/inbox/<nama-unik>.json` sesuai `.aithread/context/report.schema.json`. AIT memproses inbox saat ada perubahan dan berkala sekitar tiga menit. JSON yang diterima masuk antrean lokal dan file asal dihapus; file bermasalah dipertahankan. Jika akses folder juga dilarang, gunakan pratinjau dan salin konteks lalu tempel laporan JSON di kartu Hub.
+- **Tanpa MCP (opsional)**: aktifkan jembatan file hanya jika diizinkan. File konteks lokal `.aithread/context/CONTEXT.md` berisi cuplikan memori, wiki, peta kode dan perubahan tertunda. Arahkan AI untuk membaca file ini dan menulis laporan baru `.aithread/inbox/<nama-unik>.json` sesuai `.aithread/context/report.schema.json`. AIT memproses inbox saat ada perubahan dan berkala sekitar tiga menit. JSON yang diterima masuk antrean lokal dan file asal dihapus; file bermasalah dipertahankan. Jika akses folder juga dilarang, gunakan pratinjau dan salin konteks lalu tempel laporan JSON di halaman Hub.
 
 Contoh laporan: `{"module":"Orders","summary":"Batasi pembatalan setelah persetujuan","files":["Order.cs"],"tests":"UT-0042"}`. Laporan hanya menjadi memori proyek setelah Anda memilih **Setujui**. `business: true` mengusulkan halaman wiki baru, bukan menimpa halaman lama. `changeId` menautkan daftar file yang sama dari antrean. Bukti Git memeriksa nama file pada perubahan lokal atau commit yang terjangkau dari HEAD, bukan kebenaran aturan bisnis. Hanya daftar nomor `UT-…` dipisahkan koma dengan hasil lulus dan hash input cocok di katalog yang dapat diverifikasi. Teks tes lainnya hanya laporan. **Tolak** tidak mengubah memori.
 
@@ -121,7 +124,7 @@ Hanya izinkan AI yang disetujui organisasi: konteks dapat diteruskan ke penyedia
 
 ### Aktivitas dan laporan Hub
 
-Atur persiapan konteks otomatis dan batas per proyek. Anggaran aplikasi desktop adalah perkiraan (empat karakter per token, 256–12.000 token). File dibatasi terpisah, 1.024–120.000 karakter. Di Dasbor Basic, **Dikonfigurasi** berarti pengaturan terpasang. Waktu permintaan konteks menunjukkan kapan aplikasi mengambil konteks, bukan sekadar memeriksa identitas.
+Atur persiapan konteks otomatis dan anggaran secara global. Anggaran aplikasi desktop adalah perkiraan (empat karakter per token, 256–12.000 token). File dibatasi terpisah, 1.024–120.000 karakter. Pemilih proyek hanya menentukan konteks, aktivitas, dan laporan yang ditampilkan atau ditinjau; bukan pemberian izin. Konteks dan laporan tetap terisolasi per proyek. Status **Dikonfigurasi** berarti pengaturan terpasang. Waktu permintaan konteks menunjukkan kapan aplikasi mengambil konteks, bukan sekadar memeriksa identitas.
 
 Cocokkan laporan, file, dan commit di ringkasan sesi dan lini masa. Bila setelah dua menit perubahan belum dilaporkan, AIT bisa mengingatkan sekali pada pemeriksaan berkala berikutnya. Perubahan file tidak membuktikan siapa yang mengeditnya. Periksa proyek dan bukti sebelum menyetujui laporan di kotak masuk lintas proyek.
 
@@ -132,7 +135,7 @@ tiap langkah dihitung dari kondisi AIT saat itu (bukan disimpan), sehingga halam
 *Cek ulang* memeriksa semuanya, dan halaman memeriksa lagi sendiri saat Anda kembali dari tab lain (mis. dashboard 9router).
 Langkah wajib pertama yang belum selesai terbuka otomatis; begitu selesai, langkah itu dilipat dan langkah berikutnya dibuka.
 
-Tabel berikut untuk orkestrasi penuh. Untuk AI desktop tanpa CLI, gunakan [AIT Knowledge Hub](#ait-knowledge-hub).
+Tabel berikut untuk orkestrasi penuh. Untuk AI desktop tanpa CLI, buka [AIT Knowledge Hub](/Hub).
 
 | # | Langkah | Wajib | Selesai bila | Yang bisa dikerjakan di tempat |
 |---|---|---|---|---|
@@ -289,31 +292,20 @@ dan pengaturannya dipakai bersama semua developer project (lewat project key) da
 
 ### Database
 
-Kartu **Database** di **Database & izin** berisi database project yang boleh dibaca planner dan Tester, dan boleh diubah
-planner. Koneksi disimpan **di mesin ini saja** (tabel `ProjectDatabases`), dan password dienkripsi Data Protection.
-Model hanya melihat nama koneksi, jenis database, environment, dan keterangan; connection string tidak pernah dikirim.
+Daftarkan atau uji koneksi di menu **Database**. Koneksi disimpan di mesin AIT, dengan password terenkripsi.
+Di **Proyek > Detail > Database & izin**, pilih koneksi dari katalog tanpa mengisi ulang kredensial. Koneksi yang sama
+bisa dipilih oleh beberapa proyek. Melepas koneksi mencabut akses proyek tanpa menghapus koneksi atau backup.
+Koneksi lama otomatis tetap terpilih; jika ada nama ganda, salah satunya mendapat akhiran unik.
 
-- **Tambah database / Ubah:**
-  - jenis: SQL Server, PostgreSQL, MySQL, Oracle, atau SQLite;
-  - environment **Dev / Staging / Prod**;
-  - host, port, database (path file untuk SQLite), username (SQL Server kosong = Windows authentication), password (kosong
-    = tetap memakai yang tersimpan), opsi koneksi;
-  - kolom yang disamarkan, maks baris per query (bawaan 50, maks 500), keterangan untuk model;
-  - *Boleh diubah lewat change_database*.
-
-  **Test koneksi** memakai isi form apa adanya.
-- **Tool untuk model:**
-  - `list_databases` dan `describe_table` (kolom, tipe, primary key, identity, computed).
-  - `query_database`: satu `SELECT`/`WITH … SELECT`, di transaksi baca-saja bila engine mendukung, lalu selalu
-    di-rollback, dengan batas baris dan timeout 30 detik. Statement lain ditolak.
-  - `change_database`: hanya planner. Satu `INSERT`/`UPDATE`/`DELETE`/`MERGE` pada satu tabel yang punya primary key.
-    DDL, prosedur, `SELECT … INTO`, lebih dari satu statement, dan penulisan di dalam subquery/CTE ditolak.
-  - Tester juga mendapat ketiga tool baca, untuk memastikan data benar-benar tersimpan setelah memanggil API.
-- **Kolom sensitif** sampai ke model sebagai placeholder `{{AIT_SECRET:pii-<kolom>:<id>}}`:
-  - Yang disamarkan: daftar kolom pada koneksi (akhiran `*` = awalan nama), ditambah deteksi dari nama kolom: email,
-    telepon/hp, NIK/KTP, NPWP, paspor, password/hash/token/secret, alamat, tanggal lahir, nomor kartu/rekening, gaji.
-  - Nilai yang sama selalu mendapat placeholder yang sama, jadi model tetap bisa mencocokkan baris.
-  - Placeholder yang dipakai model di `change_database` dipulihkan ke nilai asli sebelum statement dijalankan.
+- **Tambah koneksi:** pilih SQL Server, PostgreSQL, MySQL, Oracle, atau SQLite, dan lingkungan Dev/Staging/Prod.
+  Isi host, port, nama database (path untuk SQLite), kredensial, dan batas hasil (bawaan 50 baris, maks. 500).
+  **Test koneksi** menguji isi form. Koneksi baru hanya-baca di AIT secara bawaan; gunakan akun DB hanya-baca juga.
+- **Analisis:** mulai thread untuk proyek itu, misalnya “Profilkan status order dan cari kategori yang paling sering muncul.”
+  Planner dan Tester bisa menemukan tabel/view serta kolom, membandingkan token hasil SELECT, dan meminta profil
+  frekuensi. Profil hanya mengirim jumlah turunan untuk kelompok berisi minimal 5 baris. SQL umum tidak mengirim nilai
+  asli, termasuk angka, teks, hasil ekspresi, dan hasil agregat. Metadata skema, posisi, NULL dan ukuran hasil tetap terlihat.
+- **Perubahan:** hanya planner yang boleh meminta `change_database` bila akses tulis diaktifkan. Token data bersifat
+  satu arah; tidak dapat dipakai sebagai nilai asli dalam SQL. Backup tetap milik proyek yang membuatnya.
 
 #### Alur change_database
 
@@ -575,7 +567,17 @@ juga bisa dipilih di menu [Node](#node)). Kartu **Sumber skill**: tempel link �
 (**Lihat**). Detail field ada di [Konfigurasi](02-konfigurasi.md#menu-skill); cara kerjanya di
 [Skill pada node](07-cara-kerja.md#skill-pada-node).
 
-## CLI
+## CLI / Desktop AI
+
+Tiga sakelar per aplikasi, dapat dipakai terpisah atau bersama:
+
+- **AIT penuh**: pengaturan proxy/model seperti sebelumnya; berlaku hanya pada klien dan sesi yang mendukungnya. Untuk Codex, gunakan profil CLI `aithread`. Sakelar Hub hanya mengatur konektor MCP; izin tool dalam thread orkestrasi tetap mengikuti konfigurasi AIT dan proyek.
+- **Knowledge Hub**: baca memori/wiki dan ajukan laporan untuk ditinjau. Mengaktifkannya tidak mengubah penyedia model.
+- **Database Hub**: baca skema, profil frekuensi dan sampel bertoken, hanya untuk koneksi yang dipilih di proyek. Tidak menerima SQL bebas atau operasi perubahan data. Pilih koneksi di **Proyek → Detail → Akses**.
+
+Mode Hub memakai MCP lokal. Buka sesi baru setelah mengubah sakelar. AIT tidak memasang konektor pada konfigurasi proyek yang dilacak Git atau tidak aman. Konektor OpenCode memakai format `mcp.servers` OpenCode 2, bukan `opencode.jsonc` atau skema versi 1. Sebagian klien juga membaca konfigurasi MCP milik klien lain; izin berlaku pada konektor dan proyek, bukan identitas proses aplikasi. Gunakan hanya proyek dan klien yang Anda percayai.
+
+### Pengaturan AIT penuh
 
 Mengarahkan CLI coding ke proxy AIT dengan satu switch, tanpa menyunting file konfigurasi CLI itu sendiri. Kartu yang
 tersedia: **Claude Code**, **oh-my-pi (omp) — provider AIT** (`models.yml`), **Codex CLI — profile AIT**

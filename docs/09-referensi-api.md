@@ -104,19 +104,31 @@ Aktifkan status otomatis per tugas dengan `PATCH /{id}/metadata` berisi `{ "auto
 
 ### AIT Knowledge Hub
 
-Hanya loopback. Awalan `/api/hub/{projectId}`. Mutasi web memerlukan `X-AIT-Hub-UI: 1`. Lihat [izin dan laporan](05-menu.md#ait-knowledge-hub).
+Hanya loopback. Mutasi web memerlukan `X-AIT-Hub-UI: 1`. Lihat [izin dan laporan](05-menu.md#ait-knowledge-hub).
+
+| Method | Path absolut | Hasil / body |
+|---|---|---|
+| GET | `/api/hub/settings` | `{enabled, options, legacyEnabled}`. `legacyEnabled` menandai izin lama yang tetap berlaku ketika pengaturan global belum disimpan. |
+| PUT | `/api/hub/settings` | `{enabled, options, preserveClients?}`. Pengaturan Knowledge Hub; gunakan `preserveClients: true` saat menyimpan batas konteks tanpa mengubah pilihan klien. Menonaktifkannya tidak mencabut akses Database Hub. |
+| GET | `/api/hub/clients` | Kartu klien `{id, name, fullCliId, knowledge, database}`. `fullCliId: null` berarti proxy penuh tidak tersedia. |
+| PUT | `/api/hub/clients/{client}` | `{mode: "knowledge" atau "database", enabled}`. Mengubah satu mode tanpa mengubah mode lain atau proxy. |
+
+`options`: `cursor`, `claude`, `codex`, `antigravity`, `files`, `notifications`, `autoRefresh` (boolean); `cliKnowledge` (ID CLI dengan akses Knowledge Hub); `desktopBudgetTokens` (256–12.000) dan `fileBudgetChars` (1.024–120.000) (bilangan bulat). Jembatan file bersifat opsional.
+
+Path relatif di bawah berawalan `/api/hub/{projectId}`. `PUT` dan `DELETE` per proyek tidak lagi didukung.
 
 | Method | Path relatif | Hasil / body |
 |---|---|---|
-| GET, PUT, DELETE | `/` | Status, aktifkan atau ubah `{cursor, claude, files, notifications}` (boolean), nonaktifkan. Status berisi `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| GET | `/` | Status proyek, termasuk `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| POST | `/preview`, `/test` | Body `options` langsung. Pratinjau perubahan atau uji koneksi untuk proyek ini tanpa menyimpan izin. |
 | GET | `/context?query=` | Teks konteks proyek untuk disalin. |
-| POST | `/prepare` | Siapkan ulang konteks. `PUT /` menerima `desktopBudgetTokens`, `fileBudgetChars`, `autoRefresh`. |
+| POST | `/prepare` | Siapkan ulang konteks proyek. |
 | GET | `/summary`, `/timeline?take=100` | Ringkasan sesi dan aktivitas proyek, terbaru dahulu. |
 | GET | `/diagnostics?client=cursor` | Statistik dari 500 permintaan desktop berhasil terakhir; filter klien opsional. |
 | GET | `/api/hub/inbox` (absolut) | Antrean lintas proyek aktif. Gunakan ID proyek masing-masing saat meninjau. |
 | POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Status awal `Pending`. |
 | POST | `/reports/{id}/approve` atau `/reports/{id}/reject` | Tinjauan manusia. Hasil `Approved` atau `Rejected`. |
-| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Khusus konektor lokal `cursor` atau `claude` dengan `X-AIT-Desktop: 1`, tanpa Origin. Tidak menyediakan persetujuan. |
+| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | `source` adalah ID konektor dari `/api/hub/clients`. Memerlukan `X-AIT-Desktop: 1` tanpa Origin. Identitas mengembalikan `{projectName, knowledge, database}`. Setiap pemanggilan diperiksa ulang. Tidak menyediakan persetujuan, SQL bebas, atau perubahan data. |
 
 SSE `hub.notice`: `projectId`, `projectName`, `kind` (`prompt`, `context`, `files`, `commit`, `report`, `warning`), `text`. Tidak membawa isi prompt.
 
@@ -227,11 +239,14 @@ punya key). Respons **tidak pernah** memuat snapshot isi file test; hanya `hasSn
 | `POST` | `/api/projects/{id}/test-accounts` | `{ "username": "atasan01", "role": "Atasan", "attributes": { "Unit": "Sales" }, "notes": null }` → akun. Username unik per project (tidak peka huruf besar/kecil), tanpa spasi; maks 30 atribut, 200 akun |
 | `PUT` | `/api/projects/{id}/test-accounts/{accountId}` | sama dengan `POST` → akun |
 | `DELETE` | `/api/projects/{id}/test-accounts/{accountId}` | — → `true` |
-| `GET` | `/api/projects/{id}/databases` | — → database project (`id`, `name`, `provider`, `host`, `port`, `database`, `username`, `hasPassword`, `options`, `environment` `Dev`/`Staging`/`Prod`, `maskedColumns`, `maxRows`, `allowWrites`, `description`, `display`); password tidak pernah dikembalikan |
-| `POST` | `/api/projects/{id}/databases` | `{ "name": "orders-dev", "provider": "SqlServer", "host": "localhost", "port": 1433, "database": "Orders", "username": "app", "password": "…", "options": null, "environment": "Dev", "maskedColumns": "full_name", "maxRows": 50, "allowWrites": true, "description": null }` → database. Nama unik per project |
-| `PUT` | `/api/projects/{id}/databases/{databaseId}` | sama dengan `POST`; `password` `null` = tetap, `""` = hapus → database |
-| `DELETE` | `/api/projects/{id}/databases/{databaseId}` | — → `true` (backup-nya ikut dihapus) |
-| `POST` | `/api/projects/{id}/databases/test` | `{ "id": null, "database": { …seperti POST… } }` → `success`, `latencyMs`, `message`, `serverVersion`; dengan `id`, password tersimpan dipakai bila `password` `null` |
+| `GET` | `/api/databases` | — → katalog koneksi lokal. Password tidak dikembalikan; `hasPassword` menunjukkan apakah tersimpan |
+| `POST` | `/api/databases` | `{ "name": "orders-dev", "provider": "SqlServer", "host": "localhost", "port": 1433, "database": "Orders", "username": "reader", "password": "…", "options": null, "environment": "Dev", "maxRows": 50, "allowWrites": false, "description": null }` → koneksi. Nama unik di katalog |
+| `PUT` | `/api/databases/{databaseId}` | sama dengan POST; password `null` = tetap, `""` = hapus → koneksi |
+| `DELETE` | `/api/databases/{databaseId}` | — → `true`; koneksi tidak boleh sedang dipilih proyek. Backup ikut dihapus |
+| `POST` | `/api/databases/test` | `{ "id": null, "database": { … } }` → hasil tes; bila `id` diberikan dan password `null`, gunakan yang tersimpan |
+| `GET` | `/api/projects/{id}/databases` | — → `catalog` (id, nama, jenis, lingkungan, akses tulis), `selected` (ID terpilih) |
+| `PUT` | `/api/projects/{id}/databases/{databaseId}` | — → pilih koneksi untuk proyek |
+| `DELETE` | `/api/projects/{id}/databases/{databaseId}` | — → lepas koneksi dari proyek, backup tetap tersimpan |
 | `GET` | `/api/projects/{id}/databases/backups` | — → backup (`id`, `databaseName`, `environment`, `table`, `statement`, `rows`, `bytes`, `threadId`, `createdAt`, `executedAt`, `affectedRows`, `restoredAt`, `restoredBy`, `fileExists`) |
 | `POST` | `/api/projects/{id}/databases/backups/{backupId}/restore` | — → `success`, `updated`, `inserted`, `deleted`, `message`; 409 bila restore gagal (tidak ada yang di-commit) |
 | `PUT` | `/api/projects/{id}/testing-settings` | `{ "devPassword": "123" }` — kosong/`null` = kembali ke bawaan `Test@1234` → `settings` |

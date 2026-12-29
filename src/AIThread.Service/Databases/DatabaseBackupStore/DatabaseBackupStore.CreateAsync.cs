@@ -40,6 +40,7 @@ public sealed partial class DatabaseBackupStore
         {
             Id = id,
             ProjectDatabaseId = database.Id,
+            ProjectId = database.ProjectId,
             ThreadRunId = threadId,
             Table = table.Display,
             Statement = statement,

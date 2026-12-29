@@ -1,27 +1,36 @@
 @{
-    ViewData["Title"] = "CLI";
+    ViewData["Title"] = Lang.T("CLI / Desktop AI", "CLI / Desktop AI");
 }
 
 <div class="page-header">
     <div>
-        <h1>CLI</h1>
-        <p class="page-subtitle">@Lang.T("Arahkan CLI coding ke proxy AIT. Tiap CLI bisa diaktifkan secara global atau per project, dan dimatikan kapan saja.", "Point coding CLIs to the AIT proxy. Each CLI can be turned on globally or per project, and turned off at any time.")</p>
+        <h1 id="cliTitle">@(ViewData["Title"])</h1>
+        <p class="page-subtitle">@Lang.T("Pilih akses untuk tiap klien di perangkat ini. Full AIT menggunakan proxy; Knowledge Hub dan Database Hub bekerja secara terpisah tanpa mengganti penyedia model klien.", "Choose access for each client on this device. Full AIT uses the proxy; Knowledge Hub and Database Hub work independently without changing the client's model provider.")</p>
     </div>
 </div>
 
-<div class="card mb-3">
-    <div class="card-body">
-        <label class="form-label small" for="proxyUrl">@Lang.T("URL proxy AIT", "AIT proxy URL")</label>
-        <input type="url" class="form-control mono" id="proxyUrl" />
-        <div class="form-text">
-            @Html.Raw(Lang.T("Alamat yang ditulis ke konfigurasi CLI. Gunakan HTTP — CLI berbasis Node/Bun tidak mempercayai sertifikat development ASP.NET. Bila <em>Proxy API key</em> di Pengaturan diubah, matikan lalu aktifkan lagi agar key baru ikut tertulis.", "The address written to the CLI configuration. Use HTTP — Node/Bun based CLIs do not trust the ASP.NET development certificate. When the <em>Proxy API key</em> in Setting changes, turn it off and on again so the new key is written too."))
+<div id="cliSaveStatus" class="visually-hidden" role="status"></div>
+<fieldset id="cliSettings" aria-labelledby="cliTitle" disabled>
+    <div class="card mb-3">
+        <div class="card-body">
+            <label class="form-label small" for="proxyUrl">@Lang.T("URL proxy AIT", "AIT proxy URL")</label>
+            <input type="url" class="form-control mono" id="proxyUrl" aria-describedby="proxyUrlHelp" />
+            <div class="form-text" id="proxyUrlHelp">
+                @Html.Raw(Lang.T("Alamat untuk Full AIT dan hook Claude Code. Gunakan HTTP — CLI berbasis Node/Bun tidak mempercayai sertifikat development ASP.NET. Bila <em>Proxy API key</em> di Pengaturan diubah, matikan lalu aktifkan lagi Full AIT agar key baru ikut tertulis.", "The address for Full AIT and Claude Code hooks. Use HTTP — Node/Bun based CLIs do not trust the ASP.NET development certificate. If the <em>Proxy API key</em> changes in Settings, turn Full AIT off and on again to write the new key."))
+            </div>
         </div>
     </div>
-</div>
 
-<div id="cliCards" class="row g-3">
-    <div class="col-12 text-secondary small">@Lang.T("Memuat…", "Loading…")</div>
-</div>
+    <p id="cliLegacyHub" class="alert alert-warning small" hidden>
+        @Lang.T("Akses Hub lama masih aktif. Kelola konfigurasi lama di", "Legacy Hub access is still active. Manage the old configuration in")
+        <a asp-controller="Hub" asp-action="Index">Knowledge Hub</a>
+        @Lang.T("sebelum mengaktifkan akses Hub untuk klien di sini.", "before enabling Hub access for clients here.")
+    </p>
+    <div id="cliLoadErrors" aria-live="polite"></div>
+    <div id="cliCards" class="row g-3">
+        <div class="col-12 text-secondary small" role="status">@Lang.T("Memuat…", "Loading…")</div>
+    </div>
+</fieldset>
 
 @section Scripts {
     <script src="~/js/pages/cli.js" asp-append-version="true"></script>

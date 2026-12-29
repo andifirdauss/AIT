@@ -39,6 +39,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
     public DbSet<TelegramChat> TelegramChats => Set<TelegramChat>();
     public DbSet<ApprovalGrant> ApprovalGrants => Set<ApprovalGrant>();
     public DbSet<ProjectDatabase> ProjectDatabases => Set<ProjectDatabase>();
+    public DbSet<ProjectDatabaseLink> ProjectDatabaseLinks => Set<ProjectDatabaseLink>();
     public DbSet<DatabaseBackup> DatabaseBackups => Set<DatabaseBackup>();
     public DbSet<SkillSource> SkillSources => Set<SkillSource>();
     public DbSet<Skill> Skills => Set<Skill>();
@@ -262,10 +263,16 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.Property(x => x.Database).HasMaxLength(500);
             e.Property(x => x.Username).HasMaxLength(200);
             e.Property(x => x.Options).HasMaxLength(1000);
-            e.Property(x => x.MaskedColumns).HasMaxLength(2000);
             e.Property(x => x.Description).HasMaxLength(1000);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<ProjectDatabaseLink>(e =>
+        {
+            e.ToTable("ProjectDatabaseLinks");
+            e.HasKey(x => new { x.ProjectId, x.DatabaseId });
             e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(x => new { x.ProjectId, x.Name }).IsUnique();
+            e.HasOne(x => x.Database).WithMany().HasForeignKey(x => x.DatabaseId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<DatabaseBackup>(e =>
@@ -277,6 +284,7 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.Property(x => x.FilePath).HasMaxLength(1000).IsRequired();
             e.Property(x => x.RestoredBy).HasMaxLength(200);
             e.HasOne(x => x.ProjectDatabase).WithMany().HasForeignKey(x => x.ProjectDatabaseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.ProjectDatabaseId, x.CreatedAt });
         });
 

@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AIThread.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AIThread.Data\AIThread.Data.csproj" />
     <ProjectReference Include="..\AIThread.Common\AIThread.Common.csproj" />

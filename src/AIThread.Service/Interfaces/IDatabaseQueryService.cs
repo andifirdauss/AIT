@@ -13,6 +13,10 @@ public interface IDatabaseQueryService
 
     Task<TableDescription> DescribeTableAsync(DatabaseTarget database, TableName table, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<SnapshotColumn>> ReadTableColumnsAsync(DatabaseTarget database, TableName table, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TableName>> ListTablesAsync(DatabaseTarget database, CancellationToken cancellationToken = default);
+
     // Writes what scope covers (the whole table, the rows a WHERE matches, or nothing for an INSERT) to a new backup file
     // at path. Refused without a primary key, or when the disk would keep less than the reserve free.
     Task<BackupSnapshot> SnapshotAsync(DatabaseTarget database, TableName table, BackupScope scope, string path, IDataProtector protector,

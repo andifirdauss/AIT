@@ -14,7 +14,6 @@ public sealed partial class ProjectService
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (project is null) return false;
-        await hub.DisableAsync(id, cancellationToken);
 
         // Another clone of the same repository is still registered here: the memory stays with it.
         var key = project.ProjectKey;
@@ -35,6 +34,7 @@ public sealed partial class ProjectService
 
         db.Projects.Remove(project);
         await db.SaveChangesAsync(cancellationToken);
+        await hub.DisconnectProjectAsync(project, cancellationToken);
         Memory.TechnicalMemory.Remove(id);
         learning?.Reset(id);
 

@@ -3,10 +3,26 @@
   const { isEn, t, api, toast, escapeHtml, winFrame } = window.AIThread;
   const el = id => document.getElementById(id);
 
-  let clis = [];
-  let projects = [];
-  const openSections = new Set();
+  const settings = el('cliSettings');
+  const cardsBox = el('cliCards');
+  const proxy = el('proxyUrl');
+  const saveStatus = el('cliSaveStatus');
+  const hubPath = '/api/hub/clients';
   const CLAUDE = 'claude-code';
+  const hubModes = {
+    knowledge: {
+      name: 'Knowledge Hub',
+      description: t('Baca pengetahuan proyek dan kirim laporan untuk ditinjau.', 'Read project knowledge and submit reports for review.')
+    },
+    database: {
+      name: 'Database Hub',
+      description: t('Baca skema, profil, dan sampel dari database yang diizinkan. Tidak dapat menulis.', 'Read schemas, profiles, and samples from allowed databases. No write access.')
+    }
+  };
+  const cards = new Map();
+  let projects = [];
+  let projectsError;
+  let legacyHub = false;
 
   // Card header logos keyed by integration id: product marks from LobeHub icons (MIT, @lobehub/icons-static-svg@1.95.1)
   // and oh-my-pi's own assets/icon.svg (MIT). Gradient ids are prefixed cli-logo- so they stay unique on the page; an
@@ -19,189 +35,275 @@
     opencode: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M16 6H8v12h8V6zm4 16H4V2h16v20z"/></svg>',
     'qwen-code': '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="cli-logo-qwen" x1="0%" x2="100%" y1="0%" y2="0%"><stop offset="0%" stop-color="#6336E7"/><stop offset="100%" stop-color="#6F69F7"/></linearGradient></defs><path fill="url(#cli-logo-qwen)" d="M12.604 1.34c.393.69.784 1.382 1.174 2.075a.18.18 0 00.157.091h5.552c.174 0 .322.11.446.327l1.454 2.57c.19.337.24.478.024.837-.26.43-.513.864-.76 1.3l-.367.658c-.106.196-.223.28-.04.512l2.652 4.637c.172.301.111.494-.043.77-.437.785-.882 1.564-1.335 2.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099 0 00-.081.05 575.097 575.097 0 01-2.705 4.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537 0 01-.465-.271l-1.335-2.323a.09.09 0 00-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543 0 01-.002-.54l1.207-2.12a.198.198 0 000-.197 550.951 550.951 0 01-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625 1.387-2.436.132-.234.304-.334.584-.335a338.3 338.3 0 012.589-.001.124.124 0 00.107-.063l2.806-4.895a.488.488 0 01.422-.246c.524-.001 1.053 0 1.583-.006L11.704 1c.341-.003.724.032.9.34zm-3.432.403a.06.06 0 00-.052.03L6.254 6.788a.157.157 0 01-.135.078H3.253c-.056 0-.07.025-.041.074l5.81 10.156c.025.042.013.062-.034.063l-2.795.015a.218.218 0 00-.2.116l-1.32 2.31c-.044.078-.021.118.068.118l5.716.008c.046 0 .08.02.104.061l1.403 2.454c.046.081.092.082.139 0l5.006-8.76.783-1.382a.055.055 0 01.096 0l1.424 2.53a.122.122 0 00.107.062l2.763-.02a.04.04 0 00.035-.02.041.041 0 000-.04l-2.9-5.086a.108.108 0 010-.113l.293-.507 1.12-1.977c.024-.041.012-.062-.035-.062H9.2c-.059 0-.073-.026-.043-.077l1.434-2.505a.107.107 0 000-.114L9.225 1.774a.06.06 0 00-.053-.031zm6.29 8.02c.046 0 .058.02.034.06l-.832 1.465-2.613 4.585a.056.056 0 01-.05.029.058.058 0 01-.05-.029L8.498 9.841c-.02-.034-.01-.052.028-.054l.216-.012 6.722-.012z"/></svg>'
   };
-  const logoHtml = cli => `<span class="cli-logo">${LOGOS[cli.id] || `<span class="cli-logo-text">${escapeHtml(cli.name.charAt(0))}</span>`}</span>`;
-
-  const proxyUrl = () => el('proxyUrl').value.trim();
+  const logoHtml = (name, brand) => `<span class="cli-logo" aria-hidden="true">${LOGOS[brand] || `<span class="cli-logo-text">${escapeHtml(name.charAt(0))}</span>`}</span>`;
+  const proxyUrl = () => proxy.value.trim();
   const query = params => new URLSearchParams(params).toString();
+  const loading = t('Memuat status…', 'Loading status…');
+  const warning = message => `<div class="alert alert-warning small mt-2 mb-2" role="status">${escapeHtml(message)}</div>`;
+  const fullPath = card => `/api/cli/${encodeURIComponent(card.cli.id)}`;
 
   async function load() {
-    try {
-      const [list, projectList] = await Promise.all([api.get('/api/cli'), api.get('/api/projects').catch(() => [])]);
-      clis = list.clis;
-      projects = projectList;
-      if (!el('proxyUrl').value) el('proxyUrl').value = list.proxyBaseUrl;
-      el('cliCards').innerHTML = clis.map(cardShell).join('');
-      await Promise.all(clis.map(refresh));
-    } catch (error) {
-      el('cliCards').innerHTML = `<div class="col-12 text-danger small">${escapeHtml(error.message)}</div>`;
+    const [cliList, projectList, hubList, hubSettings] = await Promise.allSettled([
+      api.get('/api/cli'), api.get('/api/projects'), api.get(hubPath), api.get('/api/hub/settings')
+    ]);
+    const clis = cliList.value?.clis ?? [];
+    const cliById = new Map(clis.map(cli => [cli.id, cli]));
+    const paired = new Set();
+    for (const { id, name, fullCliId } of hubList.value ?? []) {
+      cards.set(id, { id, name, fullCliId, cli: cliById.get(fullCliId) });
+      if (fullCliId) paired.add(fullCliId);
     }
+    for (const cli of clis) {
+      if (!paired.has(cli.id)) cards.set(cli.id, { id: cli.id, name: cli.name, fullCliId: cli.id, cli });
+    }
+    projects = projectList.value ?? [];
+    projectsError = projectList.reason;
+    legacyHub = !!hubSettings.value?.legacyEnabled;
+    el('cliLegacyHub').hidden = !legacyHub;
+    proxy.value = cliList.value?.proxyBaseUrl ?? '';
+    el('cliLoadErrors').innerHTML = [
+      [cliList, t('Full AIT belum dapat dimuat.', 'Could not load Full AIT.')],
+      [hubList, t('Akses Hub belum dapat dimuat.', 'Could not load Hub access.')]
+    ].filter(([result]) => result.status === 'rejected')
+      .map(([result, label]) => warning(`${label} ${result.reason.message}`)).join('');
+    cardsBox.innerHTML = cards.size
+      ? Array.from(cards.values(), cardShell).join('')
+      : `<div class="col-12 text-secondary small">${t('Tidak ada klien yang dapat ditampilkan.', 'No clients to display.')}</div>`;
+    renderHub(hubList.value ?? []);
+    settings.disabled = false;
+    refreshProxy();
   }
 
-  function cardShell(cli) {
-    return (isEn ? `<div class="col-md-6 col-xl-4">
-      <div class="card h-100 cli-card" id="card-${cli.id}" data-cli-brand="${escapeHtml(cli.id)}">
-        <div class="card-header d-flex align-items-center gap-2">
-          ${logoHtml(cli)}
-          <span>${escapeHtml(cli.name)}</span>
-          <span class="ms-auto small" id="summary-${cli.id}"></span>
-        </div>
-        <div class="card-body" id="body-${cli.id}"><span class="text-secondary small">Loading…</span></div>
-      </div>
-    </div>` : `<div class="col-md-6 col-xl-4">
-      <div class="card h-100 cli-card" id="card-${cli.id}" data-cli-brand="${escapeHtml(cli.id)}">
-        <div class="card-header d-flex align-items-center gap-2">
-          ${logoHtml(cli)}
-          <span>${escapeHtml(cli.name)}</span>
-          <span class="ms-auto small" id="summary-${cli.id}"></span>
-        </div>
-        <div class="card-body" id="body-${cli.id}"><span class="text-secondary small">Memuat…</span></div>
-      </div>
-    </div>`);
+  function switchHtml(id, attributes, checked = false, disabled = false) {
+    return `<div class="form-check form-switch mb-0 flex-shrink-0">
+      <input class="form-check-input" type="checkbox" role="switch" id="${id}" ${attributes}${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}>
+    </div>`;
   }
 
-  // Global status and per-project statuses of one CLI, then redraw its card.
-  async function refresh(cli) {
-    const box = el(`body-${cli.id}`);
-    try {
-      const params = query({ scope: 'Global', proxyBaseUrl: proxyUrl() });
-      const [global, statuses] = await Promise.all([
-        api.get(`/api/cli/${cli.id}/status?${params}`),
-        api.get(`/api/cli/${cli.id}/projects?${query({ proxyBaseUrl: proxyUrl() })}`).catch(() => [])
-      ]);
-      box.innerHTML = cardBody(cli, global, statuses);
-      const enabledProjects = statuses.filter(s => s.enabled).length;
-      el(`summary-${cli.id}`).innerHTML = global.enabled
-        ? t('<span class="badge text-bg-success">Global aktif</span>', '<span class="badge text-bg-success">Global on</span>')
-        : enabledProjects
-          ? (isEn ? `<span class="badge text-bg-primary">${enabledProjects} project(s) on</span>` : `<span class="badge text-bg-primary">${enabledProjects} project aktif</span>`)
-          : t('<span class="badge text-bg-secondary">Nonaktif</span>', '<span class="badge text-bg-secondary">Off</span>');
-      if (cli.id === CLAUDE) await refreshHooks();
-    } catch (error) {
-      box.innerHTML = `<div class="alert alert-warning small mb-0">${escapeHtml(error.message)}</div>`;
-    }
+  function modeRow(card, mode, label, description, detail = '') {
+    const id = escapeHtml(card.id);
+    const control = `sw-${id}-${mode}`;
+    return `<div class="d-flex align-items-start justify-content-between gap-2 py-2 border-bottom">
+      <div>
+        <label class="fw-semibold" id="${control}-label" for="${control}">${label}</label>
+        <div class="small text-body-secondary" id="${control}-help">${description}</div>
+        ${detail}
+      </div>
+      ${switchHtml(control, `data-client="${id}" data-mode="${mode}" aria-labelledby="${control}-label cli-name-${id}" aria-describedby="${control}-help"`, false, true)}
+    </div>`;
+  }
+
+  function cardShell(card) {
+    const cli = card.cli;
+    const id = escapeHtml(card.id);
+    const fullHelp = !card.fullCliId
+      ? t('Proxy Full AIT tidak didukung untuk klien ini.', 'The Full AIT proxy is not supported for this client.')
+      : !cli
+        ? t('Konfigurasi proxy belum dapat dimuat.', 'Could not load the proxy configuration.')
+        : cli.id === 'codex'
+          ? t('Global: pasang profil proxy untuk Codex CLI saja, bukan Codex Desktop.', 'Global: add the proxy profile for Codex CLI only, not Codex Desktop.')
+          : cli.projectFile
+            ? t('Global: gunakan proxy AIT di perangkat ini. Untuk pengaturan per proyek, buka rincian.', 'Global: use the AIT proxy on this device. For per-project settings, open the details.')
+            : t('Global: tambahkan proxy AIT sebagai pilihan. Penyedia bawaan tetap tersedia.', 'Global: add the AIT proxy as an option. The original provider remains available.');
+    return `<div class="col-md-6 col-xl-4">
+      <section class="card h-100 cli-card" data-cli-brand="${id}" aria-labelledby="cli-name-${id}">
+        <div class="card-header d-flex align-items-center gap-2">
+          ${logoHtml(card.name, cli?.id || card.id)}
+          <h2 class="h6 mb-0" id="cli-name-${id}">${escapeHtml(card.name)}</h2>
+        </div>
+        <div class="card-body pt-2">
+          ${modeRow(card, 'full', 'Full AIT', fullHelp, cli ? `<div id="cli-state-${id}" class="cli-global-status small mt-1" role="status">${escapeHtml(loading)}</div>` : '')}
+          ${Object.entries(hubModes).map(([mode, { name, description }]) => modeRow(card, mode, name, description)).join('')}
+          ${cli ? `<div class="mt-2">${sectionHtml(`cli-full-${id}`, t('Rincian Full AIT', 'Full AIT details'),
+            `<fieldset id="cli-config-${id}" aria-labelledby="sw-${id}-full-label" disabled>${escapeHtml(loading)}</fieldset>`)}
+          ${cli.id === CLAUDE ? sectionHtml('cli-hooks', t('Hook: Context Keeper <span class="mono">/clear</span> &amp; pemulih secret', 'Hooks: Context Keeper <span class="mono">/clear</span> &amp; secret restorer'), hooksShell()) : ''}</div>` : ''}
+        </div>
+      </section>
+    </div>`;
   }
 
   function sectionHtml(id, title, body) {
-    return `<details class="cli-section border rounded mb-2" id="${id}"${openSections.has(id) ? ' open' : ''}>
+    return `<details class="cli-section border rounded mb-2" id="${id}">
       <summary class="small fw-semibold px-2 py-1">${title}</summary>
       <div class="px-2 pb-2">${body}</div>
     </details>`;
   }
 
-  function switchHtml(cli, scope, projectId, checked, disabled) {
-    const id = `sw-${cli.id}-${projectId || 'global'}`;
-    return `<div class="form-check form-switch mb-0">
-      <input class="form-check-input" type="checkbox" role="switch" id="${id}" data-cli="${cli.id}" data-scope="${scope}"
-        ${projectId ? `data-project="${projectId}"` : ''} ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} />
-    </div>`;
+  function renderHub(clients) {
+    const byId = new Map(clients.map(client => [client.id, client]));
+    for (const { id } of cards.values()) {
+      const client = byId.get(id);
+      for (const mode of Object.keys(hubModes)) {
+        const input = el(`sw-${id}-${mode}`);
+        input.checked = !!client?.[mode];
+        input.disabled = !client || legacyHub;
+        el(`sw-${id}-${mode}-help`).textContent = client ? hubModes[mode].description
+          : t('Akses Hub tidak tersedia untuk klien ini.', 'Hub access is unavailable for this client.');
+      }
+    }
   }
 
   function stateHtml(enabled, currentBaseUrl, error) {
     if (error) return `<span class="text-danger small">${escapeHtml(error)}</span>`;
-    if (enabled) return t('<span class="badge text-bg-success">Aktif</span>', '<span class="badge text-bg-success">On</span>');
-    if (currentBaseUrl) return (isEn ? `<span class="badge text-bg-warning" title="${escapeHtml(currentBaseUrl)}">Points to another address</span>` : `<span class="badge text-bg-warning" title="${escapeHtml(currentBaseUrl)}">Mengarah ke alamat lain</span>`);
-    return t('<span class="badge text-bg-secondary">Nonaktif</span>', '<span class="badge text-bg-secondary">Off</span>');
+    if (enabled) return `<span class="badge text-bg-success">${t('Aktif', 'On')}</span>`;
+    if (currentBaseUrl) return `<span class="badge text-bg-warning" title="${escapeHtml(currentBaseUrl)}">${t('Mengarah ke alamat lain', 'Points to another address')}</span>`;
+    return `<span class="badge text-bg-secondary">${t('Nonaktif', 'Off')}</span>`;
   }
 
-  function cardBody(cli, global, statuses) {
-    const byProject = new Map(statuses.map(s => [s.projectId, s]));
-    const activeCount = statuses.filter(s => s.enabled).length;
-    const rows = projects.length
-      ? projects.map(p => {
-          const s = byProject.get(p.id);
-          const usable = p.exists && !s?.error;
-          return `<tr>
-            <td style="width:3rem">${switchHtml(cli, 'Project', p.id, s?.enabled, !usable)}</td>
-            <td>${escapeHtml(p.name)}<div class="small text-secondary mono">${escapeHtml(s?.path || p.rootPath)}</div></td>
-            <td class="text-end text-nowrap">${p.exists ? stateHtml(s?.enabled, s?.currentBaseUrl, s?.error) : t('<span class="text-danger small">Folder tidak ada</span>', '<span class="text-danger small">Folder missing</span>')}</td>
-          </tr>`;
-        }).join('')
-      : t('<tr><td colspan="3" class="text-secondary small">Belum ada project terdaftar — daftarkan di menu Proyek.</td></tr>', '<tr><td colspan="3" class="text-secondary small">No project registered yet — register one in the Project menu.</td></tr>');
+  function projectRows(card, statuses) {
+    const byProject = new Map(statuses.map(status => [status.projectId, status]));
+    const id = escapeHtml(card.id);
+    const rows = projects.map(project => {
+      const { name, rootPath, exists } = project;
+      const status = byProject.get(project.id);
+      const projectId = escapeHtml(project.id);
+      const label = escapeHtml(isEn ? `Full AIT — ${card.name} in ${name}` : `Full AIT — ${card.name} di ${name}`);
+      const statusId = `cli-project-state-${id}-${projectId}`;
+      return `<tr>
+        <td>${switchHtml(`sw-${id}-project-${projectId}`, `data-client="${id}" data-mode="full" data-project="${projectId}" aria-label="${label}" aria-describedby="${statusId}"`, status?.enabled, !exists || !status || !!status.error)}</td>
+        <td class="text-break">${escapeHtml(name)}<div class="small text-secondary mono">${escapeHtml(status?.path || rootPath)}</div></td>
+        <td class="text-end" id="${statusId}">${!exists
+          ? stateHtml(false, null, t('Folder tidak ada', 'Folder missing'))
+          : !status ? stateHtml(false, null, t('Status tidak tersedia', 'Status unavailable'))
+            : stateHtml(status.enabled, status.currentBaseUrl, status.error)}</td>
+      </tr>`;
+    }).join('');
+    return projects.length ? `<div class="small fw-semibold mt-2">${t('Per proyek', 'Per project')}</div>
+      <div class="table-responsive mb-2"><table class="table table-sm align-middle mb-0"><tbody>${rows}</tbody></table></div>`
+      : `<p class="small text-secondary">${t('Belum ada proyek terdaftar. Daftarkan di menu Proyek.', 'No project registered yet. Register one in the Project menu.')}</p>`;
+  }
 
-    const globalPanel = `
-      <p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
-      <div class="cli-global-status border rounded p-2 mb-2">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          ${switchHtml(cli, 'Global', null, global.enabled, false)}
-          <label class="me-auto" for="sw-${cli.id}-global">Global</label>
-          ${stateHtml(global.enabled, global.currentBaseUrl)}
-        </div>
-        <div class="small text-secondary mt-1">${t('Berlaku untuk semua sesi di komputer ini.', 'Applies to all sessions on this computer.')}</div>
-        <div class="small text-secondary mono">${escapeHtml(global.path)}</div>
-      </div>`;
-    return (isEn ? `${globalPanel}
-
-      ${cli.projectFile
-        ? sectionHtml(`cli-projects-${cli.id}`, `Per project <span class="fw-normal text-secondary">· ${activeCount} of ${projects.length} on</span>`, `<div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>${rows}</tbody></table></div>`)
-        : '<p class="small text-secondary mb-2">Global only — this CLI has no per-project configuration file.</p>'}
-
+  function fullDetails(card, global, projectResult) {
+    const cli = card.cli;
+    const projectPanel = !cli.projectFile
+      ? `<p class="small text-secondary mb-2">${t('Full AIT hanya tersedia secara global untuk CLI ini.', 'Full AIT is global-only for this CLI.')}</p>`
+      : projectsError || projectResult.status === 'rejected'
+        ? warning(`${t('Status per proyek belum dapat dimuat.', 'Could not load per-project status.')} ${(projectsError || projectResult.reason).message}`)
+        : projectRows(card, projectResult.value);
+    return `<p class="small text-secondary mb-2">${escapeHtml(cli.description)}</p>
+      <div class="small text-secondary mono text-break mb-2">${escapeHtml(global.path)}</div>
+      ${projectPanel}
       ${winFrame({
-        id: `cli-preview-${cli.id}`,
-        title: `What will be written · ${global.path}`,
+        id: `cli-preview-${card.id}`,
+        title: isEn ? `What will be written · ${global.path}` : `Yang akan ditulis · ${global.path}`,
         minimized: true,
         className: 'mb-2',
         body: `<pre class="code-block">${escapeHtml(global.preview)}</pre>`
       })}
-      ${cli.note ? `<p class="small text-secondary mb-0">${escapeHtml(cli.note)}</p>` : ''}
-      ${cli.id === CLAUDE ? sectionHtml('cli-hooks', 'Hooks: Context Keeper <span class="mono">/clear</span> &amp; secret restorer', hooksShell()) : ''}` : `${globalPanel}
-
-      ${cli.projectFile
-        ? sectionHtml(`cli-projects-${cli.id}`, `Per project <span class="fw-normal text-secondary">· ${activeCount} aktif dari ${projects.length}</span>`, `<div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>${rows}</tbody></table></div>`)
-        : '<p class="small text-secondary mb-2">Hanya global — CLI ini tidak punya file konfigurasi per project.</p>'}
-
-      ${winFrame({
-        id: `cli-preview-${cli.id}`,
-        title: `Yang akan ditulis · ${global.path}`,
-        minimized: true,
-        className: 'mb-2',
-        body: `<pre class="code-block">${escapeHtml(global.preview)}</pre>`
-      })}
-      ${cli.note ? `<p class="small text-secondary mb-0">${escapeHtml(cli.note)}</p>` : ''}
-      ${cli.id === CLAUDE ? sectionHtml('cli-hooks', 'Hook: Context Keeper <span class="mono">/clear</span> &amp; pemulih secret', hooksShell()) : ''}`);
+      ${cli.note ? `<p class="small text-secondary mb-0">${escapeHtml(cli.note)}</p>` : ''}`;
   }
 
-  el('cliCards').addEventListener('toggle', event => {
-    const d = event.target;
-    if (!(d instanceof HTMLDetailsElement) || !d.classList.contains('cli-section')) return;
-    if (d.open) openSections.add(d.id); else openSections.delete(d.id);
-  }, true);
-
-  el('cliCards').addEventListener('change', async event => {
-    const input = event.target.closest('input[data-cli][data-scope]');
-    if (!input) return;
-    const cli = clis.find(c => c.id === input.dataset.cli);
-    const enabled = input.checked;
-
-    // A CLI without project files only gains an extra provider; nothing is redirected, so no confirmation.
-    if (input.dataset.scope === 'Global' && enabled && cli.projectFile
-        && !await window.AIThread.ui.confirmAction((isEn ? `Every ${cli.name} session on this computer will go through AIT. Continue?` : `Semua sesi ${cli.name} di komputer ini akan melewati AIT. Lanjutkan?`), t('Aktifkan', 'Enable'))) {
-      input.checked = false;
+  async function refreshFull(card) {
+    const revision = card.statusRevision = (card.statusRevision ?? 0) + 1;
+    const input = el(`sw-${card.id}-full`);
+    const box = el(`cli-config-${card.id}`);
+    const state = el(`cli-state-${card.id}`);
+    input.disabled = box.disabled = true;
+    state.textContent = loading;
+    const baseUrl = proxyUrl();
+    const url = fullPath(card);
+    const [global, statuses] = await Promise.allSettled([
+      api.get(`${url}/status?${query({ scope: 'Global', proxyBaseUrl: baseUrl })}`),
+      card.cli.projectFile && !projectsError ? api.get(`${url}/projects?${query({ proxyBaseUrl: baseUrl })}`) : null
+    ]);
+    if (revision !== card.statusRevision) return;
+    if (global.status === 'rejected') {
+      state.innerHTML = stateHtml(false, null, t('Status tidak tersedia', 'Status unavailable'));
+      box.innerHTML = warning(global.reason.message);
       return;
     }
+    input.checked = global.value.enabled;
+    const activeProjects = statuses.value?.filter(status => status.enabled).length ?? 0;
+    const projectState = activeProjects === 1 ? t('1 proyek aktif', '1 project on')
+      : (isEn ? `${activeProjects} projects on` : `${activeProjects} proyek aktif`);
+    state.innerHTML = `Global: ${stateHtml(global.value.enabled, global.value.currentBaseUrl)}${activeProjects ? ` · ${projectState}` : ''}`;
+    box.innerHTML = fullDetails(card, global.value, statuses);
+    input.disabled = box.disabled = false;
+  }
 
-    input.disabled = true;
+  function refreshProxy() {
+    for (const card of cards.values()) if (card.cli) refreshFull(card);
+    refreshHooks();
+  }
+
+  async function save(control, action) {
+    if (settings.disabled) return;
+    const restoreFocus = document.activeElement === control;
+    // Proxy, Hub, and hooks can write to the same client configuration. Hold the lock through confirmation and reload.
+    settings.disabled = true;
+    saveStatus.textContent = t('Menunggu perubahan pengaturan selesai.', 'Waiting for the settings change to finish.');
     try {
-      await api.put(`/api/cli/${cli.id}/toggle`, {
-        scope: input.dataset.scope,
-        projectId: input.dataset.project || null,
-        enabled,
-        proxyBaseUrl: proxyUrl()
-      });
-      toast(enabled ? (isEn ? `${cli.name} now points to AIT. ${cli.note || ''}` : `${cli.name} diarahkan ke AIT. ${cli.note || ''}`) : (isEn ? `${cli.name} no longer points to AIT.` : `${cli.name} tidak lagi diarahkan ke AIT.`), enabled ? 'success' : 'info');
+      await action();
     } catch (error) {
-      input.checked = !enabled;
       toast(error.message, 'error');
+    } finally {
+      settings.disabled = false;
+      saveStatus.textContent = '';
+      if (restoreFocus && document.activeElement === document.body) el(control.id)?.focus({ preventScroll: true });
     }
-    await refresh(cli);
+  }
+
+  async function saveFull(input, card, enabled) {
+    const { cli } = card;
+    const projectId = input.dataset.project || null;
+    if (enabled) {
+      const project = projectId && projects.find(item => item.id === projectId);
+      const prompt = project
+        ? (isEn ? `Use the AIT proxy for ${cli.name} in project “${project.name}”?` : `Gunakan proxy AIT untuk ${cli.name} di proyek “${project.name}”?`)
+        : cli.projectFile
+          ? (isEn ? `Enable Full AIT globally for ${cli.name}? Sessions using the global configuration will use the AIT proxy.` : `Aktifkan Full AIT secara global untuk ${cli.name}? Sesi yang memakai konfigurasi global akan menggunakan proxy AIT.`)
+          : (isEn ? `Enable Full AIT globally for ${cli.name}?` : `Aktifkan Full AIT secara global untuk ${cli.name}?`);
+      if (!await window.AIThread.ui.confirmAction(`${prompt}\n\n${cli.description}`, t('Aktifkan Full AIT', 'Enable Full AIT'))) return;
+    }
+    try {
+      await api.put(`${fullPath(card)}/toggle`, { scope: projectId ? 'Project' : 'Global', projectId, enabled, proxyBaseUrl: proxyUrl() });
+      toast(enabled ? `${t('Konfigurasi Full AIT disimpan.', 'Full AIT configuration saved.')} ${cli.note || ''}`.trim()
+        : t('Konfigurasi Full AIT untuk cakupan ini dilepas. Buka sesi baru agar berlaku.', 'Full AIT configuration removed for this scope. Open a new session for it to apply.'), enabled ? 'success' : 'info');
+    } finally {
+      await refreshFull(card);
+      if (cli.id === CLAUDE) await refreshHooks();
+    }
+  }
+
+  async function saveHub(card, mode, enabled) {
+    const { name, description } = hubModes[mode];
+    if (enabled) {
+      const prompt = isEn ? `Enable ${name} for ${card.name} on this device?` : `Aktifkan ${name} untuk ${card.name} di perangkat ini?`;
+      const config = t('AIT akan mengatur koneksi MCP untuk proyek terdaftar yang memenuhi syarat tanpa mengganti penyedia model klien.', 'AIT will configure MCP for eligible registered projects without changing the client’s model provider.');
+      if (!await window.AIThread.ui.confirmAction(`${prompt}\n\n${config}\n${description}`, t('Aktifkan', 'Enable'))) return;
+    }
+    try {
+      renderHub(await api.put(`${hubPath}/${encodeURIComponent(card.id)}`, { mode, enabled }));
+    } catch (error) {
+      const clients = await api.get(hubPath).catch(() => null);
+      if (clients) renderHub(clients);
+      throw error;
+    }
+    toast(enabled ? (isEn ? `${name} enabled for ${card.name}.` : `${name} diaktifkan untuk ${card.name}.`)
+      : (isEn ? `${name} disabled for ${card.name}.` : `${name} dinonaktifkan untuk ${card.name}.`), enabled ? 'success' : 'info');
+  }
+
+  cardsBox.addEventListener('change', event => {
+    const input = event.target.closest('input[data-client][data-mode]');
+    if (!input) return;
+    const { client, mode } = input.dataset;
+    const enabled = input.checked;
+    input.checked = !enabled;
+    const card = cards.get(client);
+    save(input, () => mode === 'full' ? saveFull(input, card, enabled) : saveHub(card, mode, enabled));
   });
 
-  el('proxyUrl').addEventListener('change', () => clis.forEach(refresh));
+  proxy.addEventListener('change', refreshProxy);
 
   // --- Claude Code: Context Keeper /clear hooks (independent of the proxy toggle) ---
 
   function hooksShell() {
     const options = ['<option value="">Global — ~/.claude/settings.json</option>']
-      .concat(projects.filter(p => p.exists).map(p => `<option value="${p.id}">${escapeHtml(p.name)} — .claude/settings.local.json</option>`));
+      .concat(projects.filter(p => p.exists).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — .claude/settings.local.json</option>`));
+    const target = `<label class="visually-hidden" for="hooksTarget">${t('Cakupan hook Claude Code', 'Claude Code hook scope')}</label>
+      <select class="form-select form-select-sm mb-2" id="hooksTarget">${options.join('')}</select>
+      ${projectsError ? warning(t('Daftar proyek belum dapat dimuat.', 'Could not load the project list.')) : ''}
+      <div class="alert small" id="hooksStatus" role="status">${escapeHtml(loading)}</div>`;
     return (isEn ? `<p class="small text-secondary">
         Official Claude Code HTTP hooks (<span class="mono">SessionEnd</span> + <span class="mono">SessionStart</span>). When you run
         <span class="mono">/clear</span>, AIT summarizes the old session and puts the summary into the new one. It also works for sessions
@@ -212,8 +314,7 @@
         and before Claude Code runs Edit/Write/Bash, AIT replaces that placeholder with the real value (you are still asked to confirm).
         Placeholders it does not know are refused, so they are never written to a file as they are.
       </p>
-      <select class="form-select form-select-sm mb-2" id="hooksTarget">${options.join('')}</select>
-      <div class="alert small" id="hooksStatus">Loading status…</div>
+      ${target}
       ${winFrame({
         id: 'cli-hooks-preview',
         title: 'Hook block that will be written',
@@ -238,8 +339,7 @@
         dan sebelum Claude Code menjalankan Edit/Write/Bash, AIT mengganti placeholder itu dengan nilai aslinya (Anda tetap diminta konfirmasi).
         Placeholder yang tidak dikenali akan ditolak, supaya tidak tertulis ke file apa adanya.
       </p>
-      <select class="form-select form-select-sm mb-2" id="hooksTarget">${options.join('')}</select>
-      <div class="alert small" id="hooksStatus">Memuat status…</div>
+      ${target}
       ${winFrame({
         id: 'cli-hooks-preview',
         title: 'Blok hook yang akan ditulis',
@@ -281,33 +381,45 @@
     el('hooksPreview').textContent = status.previewJson;
   }
 
+  let hooksRevision = 0;
   async function refreshHooks() {
-    if (!el('hooksStatus')) return;
+    const box = el('hooksStatus');
+    if (!box) return;
+    const revision = ++hooksRevision;
+    const apply = el('btnApplyHooks');
+    const revert = el('btnRevertHooks');
+    apply.disabled = revert.disabled = true;
+    box.className = 'alert alert-secondary small';
+    box.textContent = loading;
+    el('hooksPreview').textContent = '';
     const body = hooksBody();
     const params = { scope: body.scope, baseUrl: body.proxyBaseUrl };
     if (body.projectId) params.projectId = body.projectId;
     try {
-      renderHooks(await api.get(`/api/settings/claude/hooks?${query(params)}`));
+      const status = await api.get(`/api/settings/claude/hooks?${query(params)}`);
+      if (revision === hooksRevision) renderHooks(status);
     } catch (error) {
-      el('hooksStatus').className = 'alert alert-warning small';
-      el('hooksStatus').textContent = error.message;
+      if (revision === hooksRevision) {
+        box.className = 'alert alert-warning small';
+        box.textContent = error.message;
+      }
+    } finally {
+      if (revision === hooksRevision) apply.disabled = revert.disabled = false;
     }
   }
 
-  el('cliCards').addEventListener('change', event => {
+  cardsBox.addEventListener('change', event => {
     if (event.target.id === 'hooksTarget') refreshHooks();
   });
 
-  el('cliCards').addEventListener('click', async event => {
+  cardsBox.addEventListener('click', event => {
     const button = event.target.closest('#btnApplyHooks, #btnRevertHooks');
     if (!button) return;
     const apply = button.id === 'btnApplyHooks';
-    try {
+    save(button, async () => {
       renderHooks(await api.post(`/api/settings/claude/hooks/${apply ? 'apply' : 'revert'}`, hooksBody()));
-      toast(apply ? t('Hook /clear terpasang. Berlaku untuk sesi Claude Code berikutnya.', '/clear hook installed. It applies to the next Claude Code sessions.') : (isEn ? 'AIT /clear hook removed.' : 'Hook /clear AIT dilepas.'), apply ? 'success' : 'info');
-    } catch (error) {
-      toast(error.message, 'error');
-    }
+      toast(apply ? t('Hook /clear terpasang. Berlaku untuk sesi Claude Code berikutnya.', '/clear hook installed. It applies to the next Claude Code sessions.') : t('Hook /clear AIT dilepas.', 'AIT /clear hook removed.'), apply ? 'success' : 'info');
+    });
   });
 
   load();

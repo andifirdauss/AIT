@@ -14,11 +14,13 @@ public sealed partial class PlannerToolRunner
         await AnnounceAsync(PlannerTools.ChangeDatabase, new JsonObject { ["database"] = change.DatabaseName, ["sql"] = change.Shown }, "Planner", string.Empty, recorder, progress,
             cancellationToken);
         var database = (input.Databases ?? []).FirstOrDefault(d => d.Id == change.DatabaseId);
-        if (database is null) return $"Error: the database '{change.DatabaseName}' is no longer set up; nothing was run.";
+        if (database is not { AllowWrites: true }) return $"Error: writes are no longer enabled for '{change.DatabaseName}' in this project; nothing was run.";
 
         try
         {
-            var (_, backup) = await databaseBackups.LoadAsync(change.BackupId, cancellationToken);
+            var (record, backup) = await databaseBackups.LoadAsync(change.BackupId, cancellationToken);
+            if (record.ProjectId != database.ProjectId || record.ProjectDatabaseId != database.Id)
+                return "Error: the backup does not belong to this project and connection; nothing was run.";
             var affected = await databases.ExecuteAsync(database, change.Sql, change.ExpectedRows, backup, cancellationToken);
             await databaseBackups.MarkExecutedAsync(change.BackupId, affected, cancellationToken);
             var backupId = change.BackupId.ToString("N")[..8];
@@ -29,9 +31,8 @@ public sealed partial class PlannerToolRunner
         }
         catch (DatabaseToolException ex)
         {
-            recorder.Log(ActivityLevel.Error, Lang.T($"Perubahan {database.Name} gagal dan di-rollback: {ex.Message}", $"The change on {database.Name} failed and was rolled back: {ex.Message}"));
-            await progress.DetailAsync(Lang.T($"⛔ gagal, di-rollback: {secrets.Redact(ex.Message)}", $"⛔ failed, rolled back: {secrets.Redact(ex.Message)}"), cancellationToken, hang: Hang(string.Empty));
-            return $"Error: {ex.Message}. Nothing was committed.";
+            recorder.Log(ActivityLevel.Error, Lang.T($"Perubahan {database.Name} gagal dan dibatalkan.", $"The change on {database.Name} failed and was rolled back."));
+            return $"Error: {ex.ForModel}. Nothing was committed.";
         }
     }
 }

@@ -1,89 +1,104 @@
 using System.Text;
 using AIThread.Common.Enums;
 using AIThread.Data.Memory;
-using AIThread.Service.Interfaces;
 
 namespace AIThread.Service.Databases;
 
-// What the database tools hand the model (and the developer's approval card): Markdown tables in which sensitive
-// columns are placeholders (SecretGuard.Protect) and every other value went through secret masking.
+// Model-visible database text. Schema metadata is visible; database values are never rendered directly.
 public static class DatabaseToolText
 {
-    private const int MaxCellChars = 200;
-
     public static string Databases(IReadOnlyList<DatabaseTarget> databases)
     {
         if (databases.Count == 0) return "This project has no databases set up (Project > Detail → Database).";
-        var text = new StringBuilder("| name | engine | environment | changes | masked columns | about |\n|---|---|---|---|---|---|\n");
+        var text = new StringBuilder("| name | engine | environment | changes | about |\n|---|---|---|---|---|\n");
         foreach (var db in databases)
         {
             var changes = !db.AllowWrites ? "read only" : db.IsProd ? "with approval, rehearsal suggested" : "with approval";
             text.Append("| ").Append(db.Name).Append(" | ").Append(MemoryStoreConnection.ProviderName(db.Provider)).Append(" | ").Append(db.Environment)
-                .Append(" | ").Append(changes).Append(" | ").Append(db.MaskedColumns.Count == 0 ? "auto" : "auto + " + string.Join(", ", db.MaskedColumns))
+                .Append(" | ").Append(changes)
                 .Append(" | ").Append(Escape(db.Description ?? string.Empty)).Append(" |\n");
         }
         return text.ToString();
     }
 
-    public static string Rows(DbQueryResult result, DatabaseTarget database, ISecretGuard secrets)
+    public static string Rows(DbQueryResult result, DatabaseTarget database) => FormatRows(result, database, sample: false);
+
+    internal static string Sample(DbQueryResult result, DatabaseTarget database) => FormatRows(result, database, sample: true);
+
+    private static string FormatRows(DbQueryResult result, DatabaseTarget database, bool sample)
     {
         if (result.Columns.Count == 0) return "The statement returned no columns.";
-        var sensitive = result.Columns.Select(c => SensitiveColumns.IsSensitive(c, database.MaskedColumns)).ToArray();
-        var text = new StringBuilder();
-        text.Append("| ").Append(string.Join(" | ", result.Columns.Select(Escape))).Append(" |\n");
-        text.Append('|').Append(string.Concat(result.Columns.Select(_ => "---|"))).Append('\n');
+        var tokens = new DatabaseTokens(database);
+        var text = new StringBuilder("| ");
+        // Some engines and expressions can produce column labels from values. Use ordinals, not provider labels.
+        for (var i = 1; i <= result.Columns.Count; i++) text.Append('c').Append(i).Append(" |").Append(i == result.Columns.Count ? '\n' : ' ');
+        text.Append('|');
+        for (var i = 0; i < result.Columns.Count; i++) text.Append("---|");
+        text.Append('\n');
         foreach (var row in result.Rows)
         {
             text.Append("| ");
             for (var i = 0; i < row.Length; i++)
             {
                 if (i > 0) text.Append(" | ");
-                text.Append(Escape(Value(row[i], sensitive[i] ? result.Columns[i] : null, secrets)));
+                text.Append(tokens.Of(row[i]));
             }
             text.Append(" |\n");
         }
         text.Append('\n').Append(result.Rows.Count).Append(result.Rows.Count == 1 ? " row" : " rows");
-        if (result.Truncated) text.Append(" (more rows exist: narrow the WHERE, aggregate, or raise max_rows)");
+        if (result.Truncated) text.Append(sample ? " (more eligible rows exist)" : " (more rows exist: narrow the WHERE, aggregate, or raise max_rows)");
         text.Append($", {result.Elapsed.TotalMilliseconds:0} ms.");
-        if (sensitive.Any(s => s))
-            text.Append("\nColumns ").Append(string.Join(", ", result.Columns.Where((_, i) => sensitive[i])))
-                .Append(" are masked: the same value always has the same placeholder, and a placeholder written in a change_database statement is replaced by the real value before it runs.");
+        text.Append(sample
+            ? "\nColumn positions follow the requested order. Non-NULL values are opaque tokens. Rows with binary or oversized values in the selected columns are omitted."
+            : "\nColumn positions follow the SELECT list. Non-NULL values are opaque tokens: compare identical tokens, count occurrences, or use SQL GROUP BY and ORDER BY for comparisons. Tokens are not SQL literals and exact cell values are unavailable.");
         return text.ToString();
     }
 
     public static string Describe(TableDescription table, DatabaseTarget database)
     {
         var text = new StringBuilder($"Table {table.Table.Display} on {database.Name} ({MemoryStoreConnection.ProviderName(database.Provider)}), {table.RowCount} rows.\n\n");
-        text.Append("| column | type | null | key | notes |\n|---|---|---|---|---|\n");
-        foreach (var column in table.Columns)
-        {
-            var notes = new List<string>();
-            if (column.IsIdentity) notes.Add("identity");
-            if (!column.Writable) notes.Add("computed");
-            if (SensitiveColumns.IsSensitive(column.Name, database.MaskedColumns)) notes.Add("masked");
-            text.Append("| ").Append(column.Name).Append(" | ").Append(column.Type).Append(" | ").Append(column.AllowNull ? "yes" : "no")
-                .Append(" | ").Append(column.IsKey ? "PK" : string.Empty).Append(" | ").Append(string.Join(", ", notes)).Append(" |\n");
-        }
+        AppendColumns(text, table.Columns);
         if (table.PrimaryKey.Count == 0) text.Append("\nNo primary key: change_database cannot back this table up row by row, so it cannot change it.");
         return text.ToString();
     }
 
-    // The dry test as the developer and the model read it: rows affected, a sample of what changes, the restore test.
-    public static string DryRun(DryRunResult dry, DatabaseTarget database, ISecretGuard secrets)
+    internal static string DescribeReadOnly(IReadOnlyList<SnapshotColumn> columns, DatabaseTarget database, string tableName)
     {
+        var text = new StringBuilder($"Table {tableName} on {database.Name} ({MemoryStoreConnection.ProviderName(database.Provider)}).\n\n");
+        AppendColumns(text, columns);
+        return text.ToString();
+    }
+
+    private static void AppendColumns(StringBuilder text, IReadOnlyList<SnapshotColumn> columns)
+    {
+        text.Append("| column | type | null | key | notes |\n|---|---|---|---|---|\n");
+        foreach (var column in columns)
+        {
+            var notes = new List<string>();
+            if (column.IsIdentity) notes.Add("identity");
+            if (!column.Writable) notes.Add("computed");
+            text.Append("| ").Append(Escape(column.Name)).Append(" | ").Append(Escape(column.Type)).Append(" | ").Append(column.AllowNull ? "yes" : "no")
+                .Append(" | ").Append(column.IsKey ? "PK" : string.Empty).Append(" | ").Append(string.Join(", ", notes)).Append(" |\n");
+        }
+    }
+
+    // The dry test as the developer and the model read it: rows affected, a sample of what changes, the restore test.
+    public static string DryRun(DryRunResult dry, DatabaseTarget database)
+    {
+        var tokens = new DatabaseTokens(database);
         var text = new StringBuilder();
         text.Append($"Dry test (rolled back): {dry.Affected} row(s) affected, {dry.ChangedRows} row(s) differ.\n");
         foreach (var change in dry.Sample)
         {
-            var key = string.Join("/", change.Key.Select(k => k.Text ?? "NULL"));
+            var key = string.Join("/", change.Key.Select(tokens.Of));
             var values = string.Join(", ", change.Values.Select(v =>
-                $"{v.Column}: {Show(v.Before, v.Column, database, secrets)} → {Show(v.After, v.Column, database, secrets)}"));
-            text.Append($"- {change.Kind} key {secrets.Redact(key)}: {values}\n");
+                $"{Escape(v.Column)}: {tokens.Of(v.Before)} → {tokens.Of(v.After)}"));
+            text.Append($"- {change.Kind} key {key}: {values}\n");
         }
         if (dry.ChangedRows > dry.Sample.Count) text.Append($"- … and {dry.ChangedRows - dry.Sample.Count} more\n");
         text.Append(dry.RestoreVerified
             ? $"Restore test: passed ({dry.Restore.Updated} changed back, {dry.Restore.Inserted} inserted again, {dry.Restore.Deleted} deleted; the rows matched the backup).\n"
-            : $"Restore test: FAILED — {dry.Problem}\n");
+            : "Restore test: FAILED.\n");
         return text.ToString();
     }
 
@@ -102,20 +117,6 @@ public static class DatabaseToolText
         var held = dry.Hold.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         return $"Backup: {stored.Snapshot.Rows} row(s) ({scope}), {DiskSpace.Format(stored.Snapshot.Bytes)}, made in {made} s; the dry test took {tested} s " +
                $"(the real change holds its transaction about {held} s).\n";
-    }
-
-    private static string Show(Cell? cell, string column, DatabaseTarget database, ISecretGuard secrets) =>
-        cell is null ? "—" : Value(cell, SensitiveColumns.IsSensitive(column, database.MaskedColumns) ? column : null, secrets);
-
-    // sensitiveColumn: the value becomes that column's placeholder.
-    private static string Value(Cell cell, string? sensitiveColumn, ISecretGuard secrets)
-    {
-        if (cell.Tag == "null") return "NULL";
-        if (cell.Tag == "x") return $"<binary {Convert.FromBase64String(cell.Text!).Length} bytes>";
-        var text = cell.Tag == "b" ? (cell.Text == "1" ? "true" : "false") : cell.Text ?? string.Empty;
-        if (sensitiveColumn is not null) return secrets.Protect(SensitiveColumns.Label(sensitiveColumn), text);
-        text = secrets.Redact(text);
-        return text.Length > MaxCellChars ? text[..MaxCellChars] + "…" : text;
     }
 
     private static string Escape(string text) => text.Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");

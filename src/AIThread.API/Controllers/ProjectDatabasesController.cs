@@ -6,39 +6,28 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AIThread.API.Controllers;
 
-// The databases of a project and their backups (Project > Detail → Database). The password is write-only: never returned.
+// Connections selected by a project, and backups owned by that project.
 [ApiController]
 [Route("api/projects/{projectId:guid}")]
 public class ProjectDatabasesController(IProjectDatabaseService databases) : ControllerBase
 {
     [HttpGet("databases")]
-    public async Task<ActionResult<ApiResponse<IReadOnlyList<ProjectDatabaseDto>>>> List(Guid projectId, CancellationToken cancellationToken) =>
-        ApiResponse<IReadOnlyList<ProjectDatabaseDto>>.Ok(await databases.GetAllAsync(projectId, cancellationToken));
-
-    [HttpPost("databases")]
-    public async Task<ActionResult<ApiResponse<ProjectDatabaseDto>>> Create(Guid projectId, SaveProjectDatabaseRequest request, CancellationToken cancellationToken)
-    {
-        var database = await databases.CreateAsync(projectId, request, cancellationToken);
-        return ApiResponse<ProjectDatabaseDto>.Ok(database, Lang.T($"Database {database.Name} ditambahkan.", $"Database {database.Name} added."));
-    }
+    public async Task<ActionResult<ApiResponse<ProjectDatabaseChoicesDto>>> List(Guid projectId, CancellationToken cancellationToken) =>
+        ApiResponse<ProjectDatabaseChoicesDto>.Ok(await databases.GetChoicesAsync(projectId, cancellationToken));
 
     [HttpPut("databases/{databaseId:guid}")]
-    public async Task<ActionResult<ApiResponse<ProjectDatabaseDto>>> Update(Guid projectId, Guid databaseId, SaveProjectDatabaseRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<bool>>> Select(Guid projectId, Guid databaseId, CancellationToken cancellationToken)
     {
-        var database = await databases.UpdateAsync(projectId, databaseId, request, cancellationToken);
-        return ApiResponse<ProjectDatabaseDto>.Ok(database, Lang.T($"Database {database.Name} disimpan.", $"Database {database.Name} saved."));
+        await databases.SetSelectedAsync(projectId, databaseId, true, cancellationToken);
+        return ApiResponse<bool>.Ok(true);
     }
 
     [HttpDelete("databases/{databaseId:guid}")]
-    public async Task<ActionResult<ApiResponse<bool>>> Delete(Guid projectId, Guid databaseId, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<bool>>> Unselect(Guid projectId, Guid databaseId, CancellationToken cancellationToken)
     {
-        await databases.DeleteAsync(projectId, databaseId, cancellationToken);
-        return ApiResponse<bool>.Ok(true, Lang.T("Database dihapus beserta backup-nya.", "Database deleted with its backups."));
+        await databases.SetSelectedAsync(projectId, databaseId, false, cancellationToken);
+        return ApiResponse<bool>.Ok(true);
     }
-
-    [HttpPost("databases/test")]
-    public async Task<ActionResult<ApiResponse<DatabaseTestResultDto>>> Test(Guid projectId, TestProjectDatabaseRequest request, CancellationToken cancellationToken) =>
-        ApiResponse<DatabaseTestResultDto>.Ok(await databases.TestAsync(projectId, request, cancellationToken));
 
     [HttpGet("databases/backups")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<DatabaseBackupDto>>>> Backups(Guid projectId, CancellationToken cancellationToken) =>

@@ -9,20 +9,18 @@ Developer juga sering perlu memperbaiki data (UPDATE/DELETE) dengan aman: ada ti
 prod dilatih dulu di salinan lokal.
 
 ## Keputusan
-- **Koneksi per project, per mesin.** Disimpan di database utama AIT (tabel `ProjectDatabases`), password dienkripsi
-  Data Protection seperti API key 9router. Model hanya melihat nama koneksi, provider, dan environment; connection
-  string tidak pernah dikirim ke model.
+- **Katalog lokal, pilihan per proyek.** Menu Database menyimpan koneksi dan password terenkripsi. Proyek menyimpan
+  pilihan koneksi; backup tetap dimiliki proyek yang membuatnya. Connection string tidak dikirim ke model.
 - **Provider:** sama dengan penyimpanan memory, yaitu SQL Server, PostgreSQL, MySQL, Oracle, dan SQLite. Pembentuk
   connection string dipakai bersama `MemoryStoreConnection`.
 - **Environment per koneksi:** `Dev`, `Staging`, `Prod`.
 - **Baca:** tool `query_database` hanya menerima satu statement baca (`SELECT` / `WITH … SELECT`):
   - dijalankan di transaksi baca-saja bila engine mendukung, lalu selalu di-rollback;
   - dibatasi jumlah baris (bawaan 50, maks 500) dan timeout 30 detik.
-- **Kolom sensitif disamarkan.** Ini berlaku untuk daftar kolom per koneksi ditambah deteksi dari nama kolom (email,
-  phone/telp, nik/ktp, npwp, password, hash, token, secret, alamat/address, tanggal lahir, nomor kartu/rekening).
-  - Nilainya menjadi placeholder `SecretGuard` (`{{AIT_SECRET:pii-<kolom>:<id>}}`). Nilai yang sama selalu mendapat
-    placeholder yang sama, jadi model tetap bisa mencocokkan baris.
-  - Saat placeholder dipakai di query tulis, AIT memulihkannya ke nilai asli sebelum query dijalankan.
+- **Tokenisasi hasil.** AIT mengganti semua sel non-NULL, dan memakai nomor posisi bukan alias hasil SQL. Nilai yang
+  sama dengan tipe yang sama tetap bisa dicocokkan dalam satu pasangan proyek dan koneksi selama AIT berjalan.
+  Token tidak bisa dipulihkan di SQL. Tool profil mengirim frekuensi turunan untuk kelompok minimal 5 baris;
+  metadata skema tetap terlihat.
 - **Tulis: DML saja** (`INSERT`, `UPDATE`, `DELETE`, `MERGE`), satu statement, satu tabel target yang punya primary
   key.
   - DDL (`CREATE`/`ALTER`/`DROP`/`TRUNCATE`), `EXEC`/`CALL`, `SELECT … INTO`, dan lebih dari satu statement ditolak.

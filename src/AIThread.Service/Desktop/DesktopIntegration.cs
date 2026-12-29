@@ -11,21 +11,40 @@ public static class DesktopIntegration
 {
     // Claude's config is shared by every project, even when links are requested concurrently.
     private static readonly Lock Gate = new();
+    internal const string AntigravityConfigFile = ".agents/mcp_config.json";
+    private static readonly (string Id, DesktopPart Part, string File)[] CliConfigs =
+    [
+        ("claude-code", DesktopPart.ClaudeCodeMcp, ".mcp.json"),
+        ("gemini-cli", DesktopPart.GeminiMcp, ".gemini/settings.json"),
+        ("opencode", DesktopPart.OpenCodeMcp, "opencode.json"),
+        ("qwen-code", DesktopPart.QwenMcp, ".qwen/settings.json"),
+        ("oh-my-pi-provider", DesktopPart.OhMyPiMcp, ".omp/mcp.json")
+    ];
 
-    // A null Codex choice means the Git safety check failed: neither install nor edit the file.
-    public static (bool Cursor, bool Claude, bool Codex, string[] Warnings) Configure(Guid projectId, string root, int port,
-        bool cursor, bool claude, bool files = true, DesktopPaths? paths = null, bool? codex = false)
+    internal static DesktopPart? CliPart(string id)
+    {
+        foreach (var client in CliConfigs)
+            if (client.Id == id) return client.Part;
+        return null;
+    }
+
+    internal static string CliConfigFile(string id) => CliConfigs.First(client => client.Id == id).File;
+
+    // A null repository client choice means the Git safety check failed: leave its files untouched.
+    public static (bool Cursor, bool Claude, bool Codex, bool Antigravity, string[] Warnings, string[] Cli) Configure(Guid projectId, string root, int port,
+        bool? cursor, bool claude, bool files = true, DesktopPaths? paths = null, bool? codex = false, bool? antigravity = false,
+        bool cursorKnowledge = true, IReadOnlyDictionary<string, bool?>? cliChoices = null)
     {
         paths ??= DesktopPaths.Detect();
-        if (paths == null) return (false, false, false, [Lang.T(
+        if (paths == null) return (false, false, false, false, [Lang.T(
             "Jalankan AIT dari instalasi lokal untuk mengatur aplikasi desktop.",
-            "Run AIT from a local installation to configure desktop clients.")]);
+            "Run AIT from a local installation to configure desktop clients.")], []);
         lock (Gate)
         {
             var warnings = new List<string>();
             var store = new DesktopStore(paths.StateDirectory, projectId);
             var canInstall = false;
-            if (cursor || claude || codex == true)
+            if (cursor == true || claude || codex == true || antigravity == true || cliChoices?.Values.Contains(true) == true)
             {
                 try
                 {
@@ -44,31 +63,49 @@ public static class DesktopIntegration
             var cursorReady = Cursor();
             var claudeReady = Claude();
             var codexReady = Codex();
-            return (cursorReady, claudeReady, codexReady, warnings.ToArray());
+            var antigravityReady = Antigravity();
+            var cliReady = new List<string>();
+            if (Path.IsPathFullyQualified(root) && Directory.Exists(root))
+                foreach (var client in CliConfigs)
+                {
+                    var choice = cliChoices is null ? false : cliChoices.GetValueOrDefault(client.Id, false);
+                    if (choice is not { } enable || enable && !canInstall) continue;
+                    var path = Path.GetFullPath(client.File, root);
+                    if (enable && client.Part == DesktopPart.OpenCodeMcp && File.Exists(Path.ChangeExtension(path, ".jsonc")))
+                    {
+                        warnings.Add(Lang.T("AIT tidak mengubah konfigurasi OpenCode bila opencode.jsonc tersedia.",
+                            "AIT does not change the OpenCode configuration when opencode.jsonc exists."));
+                        continue;
+                    }
+                    var changed = false;
+                    if (Apply(client.Part, path, enable, ref changed) && enable) cliReady.Add(client.Id);
+                }
+            return (cursorReady, claudeReady, codexReady, antigravityReady, warnings.ToArray(), cliReady.ToArray());
 
             bool Cursor()
             {
-                if (cursor && !paths.CursorInstalled)
+                if (cursor is not { } enable) return false;
+                if (enable && !paths.CursorInstalled)
                 {
                     warnings.Add(Lang.T("Cursor tidak ditemukan. Instal dan buka Cursor, lalu simpan lagi.",
                         "Cursor was not found. Install and open Cursor, then save again."));
                     return false;
                 }
-                if ((cursor && !canInstall) || !Path.IsPathFullyQualified(root) || (!cursor && !Directory.Exists(root)))
+                if ((enable && !canInstall) || !Path.IsPathFullyQualified(root) || (!enable && !Directory.Exists(root)))
                     return false;
                 var directory = Path.Combine(Path.GetFullPath(root), ".cursor");
                 var changed = false;
-                var mcp = Apply(DesktopPart.CursorMcp, Path.Combine(directory, "mcp.json"), cursor, ref changed);
+                var mcp = Apply(DesktopPart.CursorMcp, Path.Combine(directory, "mcp.json"), enable, ref changed);
                 // Don't install a rule directing the agent to an unowned server with the same name.
-                if (cursor && !mcp) return false;
-                Apply(DesktopPart.CursorHook, Path.Combine(directory, "hooks.json"), cursor, ref changed);
-                Apply(DesktopPart.CursorRule, Path.Combine(directory, "rules", "ait-knowledge.mdc"), cursor, ref changed);
-                if (changed) warnings.Add(cursor ? Lang.T(
+                if (enable && !mcp) return false;
+                Apply(DesktopPart.CursorHook, Path.Combine(directory, "hooks.json"), enable && cursorKnowledge, ref changed);
+                Apply(DesktopPart.CursorRule, Path.Combine(directory, "rules", "ait-knowledge.mdc"), enable && cursorKnowledge, ref changed);
+                if (changed) warnings.Add(enable ? Lang.T(
                     "Muat ulang jendela Cursor. Tinjau permintaan izin MCP dan hook sesuai kebijakan organisasi.",
                     "Reload the Cursor window. Review MCP and hook permissions under your organization’s policy.") :
                     Lang.T("Muat ulang jendela Cursor untuk melepas AIT.", "Reload the Cursor window to disconnect AIT."));
                 // A manually managed rule or hook must not block the working MCP endpoint.
-                return cursor && mcp;
+                return enable && mcp;
             }
 
             bool Claude()
@@ -110,6 +147,20 @@ public static class DesktopIntegration
                 return enable && ok;
             }
 
+            bool Antigravity()
+            {
+                if (antigravity is not { } enable || enable && !canInstall || !Path.IsPathFullyQualified(root) || !Directory.Exists(root))
+                    return false;
+                var path = Path.GetFullPath(AntigravityConfigFile, root);
+                var changed = false;
+                var ok = Apply(DesktopPart.AntigravityMcp, path, enable, ref changed);
+                if (changed) warnings.Add(enable ? Lang.T(
+                    "Buka kembali proyek di Antigravity Desktop. Dalam Restricted Mode, MCP proyek hanya tersedia untuk folder yang Anda percayai.",
+                    "Reopen the project in Antigravity Desktop. In Restricted Mode, project MCP is available only for folders you trust.") :
+                    Lang.T("Buka kembali proyek di Antigravity Desktop untuk memuat ulang konfigurasinya.", "Reopen the project in Antigravity Desktop to reload its configuration."));
+                return enable && ok;
+            }
+
             bool Apply(DesktopPart part, string path, bool enable, ref bool changed)
             {
                 try
@@ -137,7 +188,7 @@ public static class DesktopIntegration
     // A saved grant is necessary but does not prove the client still has the endpoint. Never repair files on a read.
     internal static bool IsLinked(DesktopPart part, Guid projectId, string root, int port, DesktopPaths? paths)
     {
-        if (paths is null || !Directory.Exists(root) || !File.Exists(paths.Exe) ||
+        if (paths is null || part == DesktopPart.ClaudeMcp && !paths.ClaudeMcpAllowed || !Directory.Exists(root) || !File.Exists(paths.Exe) ||
             paths.EntryAssembly is not null && !File.Exists(paths.EntryAssembly)) return false;
         try
         {
@@ -145,13 +196,15 @@ public static class DesktopIntegration
             {
                 DesktopPart.CursorMcp => Path.Combine(root, ".cursor", "mcp.json"),
                 DesktopPart.CodexMcp => Path.GetFullPath(CodexMcpConfig.FileName, root),
-                _ => paths.ClaudeConfig
+                DesktopPart.AntigravityMcp => Path.GetFullPath(AntigravityConfigFile, root),
+                DesktopPart.ClaudeMcp => paths.ClaudeConfig,
+                _ => Path.GetFullPath(CliConfigs.First(client => client.Part == part).File, root)
             };
             DesktopStore.CheckPath(path);
             var text = File.ReadAllText(path);
             var expected = Entry(part, projectId, port, paths, false);
             var name = $"ait-{projectId:N}";
-            if (part != DesktopPart.CodexMcp) return DesktopConfig.HasServer(text, name, expected);
+            if (part != DesktopPart.CodexMcp) return DesktopConfig.HasServer(text, name, expected, part);
             CodexMcpConfig.Validate(text, name, expected);
             return true;
         }
@@ -194,8 +247,22 @@ public static class DesktopIntegration
         args.Add("--port");
         args.Add(number);
         args.Add("--source");
-        args.Add(part switch { DesktopPart.CursorMcp => "cursor", DesktopPart.CodexMcp => "codex", _ => "claude" });
-        return new JsonObject { ["command"] = paths.Exe, ["args"] = args };
+        args.Add(part switch
+        {
+            DesktopPart.CursorMcp => "cursor",
+            DesktopPart.CodexMcp => "codex",
+            DesktopPart.AntigravityMcp => "antigravity",
+            DesktopPart.ClaudeMcp => "claude",
+            _ => CliConfigs.First(client => client.Part == part).Id
+        });
+        if (part == DesktopPart.OpenCodeMcp)
+        {
+            args.Insert(0, paths.Exe);
+            return new JsonObject { ["type"] = "local", ["command"] = args };
+        }
+        var entry = new JsonObject { ["command"] = paths.Exe, ["args"] = args };
+        if (part == DesktopPart.ClaudeCodeMcp) entry["type"] = "stdio";
+        return entry;
     }
 
     private static void CheckProgram(string path)

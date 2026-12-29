@@ -35,6 +35,13 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
         await next();
     }
 
+    [HttpGet("~/api/hub/clients")]
+    public ApiResponse<HubClientStatusDto[]> Clients() => ApiResponse<HubClientStatusDto[]>.Ok(hub.GetClients());
+
+    [HttpPut("~/api/hub/clients/{client}")]
+    public async Task<ApiResponse<HubClientStatusDto[]>> SetClient(string client, HubClientToggleRequest request, CancellationToken ct) =>
+        ApiResponse<HubClientStatusDto[]>.Ok(await hub.SetClientAsync(client, request, HttpContext.Connection.LocalPort, ct));
+
     [HttpGet("~/api/hub/inbox")]
     public async Task<ApiResponse<HubInboxDto>> Inbox(CancellationToken ct) =>
         ApiResponse<HubInboxDto>.Ok(await hub.InboxAsync(ct));
@@ -43,13 +50,13 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
     public async Task<ApiResponse<HubProjectDto>> Get(Guid projectId, CancellationToken ct) =>
         ApiResponse<HubProjectDto>.Ok(await hub.GetAsync(projectId, ct));
 
-    [HttpPut]
-    public async Task<ApiResponse<HubProjectDto>> Enable(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
-        ApiResponse<HubProjectDto>.Ok(await hub.EnableAsync(projectId, options, HttpContext.Connection.LocalPort, ct));
+    [HttpGet("~/api/hub/settings")]
+    public async Task<ApiResponse<HubSettingsDto>> Settings(CancellationToken ct) =>
+        ApiResponse<HubSettingsDto>.Ok(await hub.GetSettingsAsync(ct));
 
-    [HttpDelete]
-    public async Task<ApiResponse<HubProjectDto>> Disable(Guid projectId, [FromQuery] bool? confirmed, CancellationToken ct) =>
-        ApiResponse<HubProjectDto>.Ok(await hub.DisableAsync(projectId, ct, confirmed ?? true));
+    [HttpPut("~/api/hub/settings")]
+    public async Task<ApiResponse<HubSettingsDto>> Configure([FromBody] HubSettingsRequest request, CancellationToken ct) =>
+        ApiResponse<HubSettingsDto>.Ok(await hub.ConfigureAsync(request, HttpContext.Connection.LocalPort, ct));
 
     [HttpPost("preview")]
     public async Task<ApiResponse<HubPreviewDto>> Preview(Guid projectId, [FromBody] HubEnableRequest options, CancellationToken ct) =>
@@ -92,8 +99,8 @@ public sealed class KnowledgeHubController(IKnowledgeHub hub) : ControllerBase, 
         ApiResponse<HubProjectDto>.Ok(await hub.ReviewAsync(projectId, reportId, false, ct));
 
     [HttpGet("identity")]
-    public async Task<ApiResponse<string>> Identity(Guid projectId, [FromQuery] string source, CancellationToken ct) =>
-        ApiResponse<string>.Ok(await hub.IdentityAsync(projectId, source, ct));
+    public async Task<ApiResponse<HubIdentityDto>> Identity(Guid projectId, [FromQuery] string source, CancellationToken ct) =>
+        ApiResponse<HubIdentityDto>.Ok(await hub.IdentityAsync(projectId, source, ct));
 
     [HttpPost("tool/{name}")]
     public async Task<ApiResponse<string>> Tool(Guid projectId, string name, [FromQuery] string source, [FromBody] JsonElement arguments, CancellationToken ct) =>

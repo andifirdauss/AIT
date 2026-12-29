@@ -54,6 +54,8 @@ public static class TesterTools
             {
                 AskLogin => AskLoginDefinition(),
                 PlannerTools.ListDatabases => PlannerTools.ListDatabasesDefinition(),
+                PlannerTools.ListDatabaseTables => PlannerTools.ListDatabaseTablesDefinition(),
+                PlannerTools.ProfileDatabaseColumn => PlannerTools.ProfileDatabaseColumnDefinition(),
                 PlannerTools.DescribeTable => PlannerTools.DescribeTableDefinition(),
                 PlannerTools.QueryDatabase => PlannerTools.QueryDatabaseDefinition(),
                 _ => Definition(name)

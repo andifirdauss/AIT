@@ -13,7 +13,7 @@ public sealed partial class PlannerToolRunner
         CancellationToken cancellationToken)
     {
         var database = (input.Databases ?? []).FirstOrDefault(d => d.Id == change.DatabaseId);
-        if (database is null) return $"Error: the database '{change.DatabaseName}' is no longer set up; nothing was run.";
+        if (database is not { AllowWrites: true }) return $"Error: writes are no longer enabled for '{change.DatabaseName}' in this project; nothing was run.";
         if (change.SqliteSql is null) return "Error: there is no sqlite_sql to rehearse. Call change_database again with sqlite_sql.";
 
         await progress.StepAsync(Lang.T($"🧪 Latihan lokal: salin {change.Target.Display} dari {database.Name} ke SQLite", $"🧪 Local rehearsal: copying {change.Target.Display} from {database.Name} to SQLite"),
@@ -22,8 +22,8 @@ public sealed partial class PlannerToolRunner
         var result = await databases.RehearseAsync(database, tables, change.Target, change.SqliteSql, recorder.Thread.Id, cancellationToken);
         if (result.Problem is not null)
         {
-            recorder.Log(ActivityLevel.Warning, Lang.T($"Latihan lokal {database.Name} gagal: {result.Problem}", $"Local rehearsal on {database.Name} failed: {result.Problem}"));
-            return $"Error: the rehearsal could not run: {result.Problem}. Nothing was run on {database.Name}. Fix sqlite_sql and call change_database again.";
+            recorder.Log(ActivityLevel.Warning, Lang.T($"Latihan lokal {database.Name} gagal.", $"Local rehearsal on {database.Name} failed."));
+            return $"Error: the rehearsal could not run. Nothing was run on {database.Name}. Check sqlite_sql and call change_database again.";
         }
 
         var match = result.Affected == change.ExpectedRows;
@@ -33,7 +33,7 @@ public sealed partial class PlannerToolRunner
         recorder.Log(match ? ActivityLevel.Info : ActivityLevel.Warning, Lang.T($"Latihan lokal {database.Name}: {summary}", $"Local rehearsal on {database.Name}: {summary}"));
         await progress.DetailAsync(match ? $"✅ {summary}" : $"⚠️ {summary}", cancellationToken, hang: Hang(string.Empty));
 
-        var sample = DatabaseToolText.DryRun(new DryRunResult(result.Affected, result.Sample, result.ChangedRows, new RestoreCounts(0, 0, 0), true, null), database, secrets)
+        var sample = DatabaseToolText.DryRun(new DryRunResult(result.Affected, result.Sample, result.ChangedRows, new RestoreCounts(0, 0, 0), true, null), database)
             .Split('\n').Where(l => !l.StartsWith("Restore test", StringComparison.Ordinal)).ToArray();
         return $"Rehearsal on a local SQLite copy (deleted afterwards): {result.Affected} row(s) affected, the dry test on {database.Name} affected {change.ExpectedRows}.\n" +
                string.Join("\n", sample).Trim() + "\n" +

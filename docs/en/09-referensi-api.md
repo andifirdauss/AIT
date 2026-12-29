@@ -104,19 +104,31 @@ Enable automatic status per task with `PATCH /{id}/metadata` and `{ "autoStatus"
 
 ### AIT Knowledge Hub
 
-Loopback only. Prefix `/api/hub/{projectId}`. Web writes require `X-AIT-Hub-UI: 1`. See [permissions and reports](05-menu.md#ait-knowledge-hub).
+Loopback only. Web writes require `X-AIT-Hub-UI: 1`. See [permissions and reports](05-menu.md#ait-knowledge-hub).
+
+| Method | Absolute path | Result / body |
+|---|---|---|
+| GET | `/api/hub/settings` | `{enabled, options, legacyEnabled}`. `legacyEnabled` indicates existing permissions still in effect when global settings have not been saved. |
+| PUT | `/api/hub/settings` | `{enabled, options, preserveClients?}`. Knowledge Hub settings; use `preserveClients: true` to save context settings without changing the selected clients. Disabling Knowledge Hub does not revoke Database Hub access. |
+| GET | `/api/hub/clients` | App cards `{id, name, fullCliId, knowledge, database}`. `fullCliId: null` means Full AIT proxy is unavailable. |
+| PUT | `/api/hub/clients/{client}` | `{mode: "knowledge" or "database", enabled}`. Updates one grant without changing the other grant or the proxy. |
+
+`options`: `cursor`, `claude`, `codex`, `antigravity`, `files`, `notifications`, `autoRefresh` (booleans); `cliKnowledge` (CLI IDs with Knowledge Hub access); `desktopBudgetTokens` (256–12,000) and `fileBudgetChars` (1,024–120,000) (integers). The file bridge is opt-in.
+
+Relative paths below use the `/api/hub/{projectId}` prefix. Per-project `PUT` and `DELETE` are no longer supported.
 
 | Method | Relative path | Result / body |
 |---|---|---|
-| GET, PUT, DELETE | `/` | Status, enable or update `{cursor, claude, files, notifications}` (boolean), disable. Status includes `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| GET | `/` | Project status, including `warnings`, `changes`, `reports`, `lastActivityAt`, `lastActivity`. |
+| POST | `/preview`, `/test` | Pass `options` directly as the body. Preview changes or test connections for this project without saving permissions. |
 | GET | `/context?query=` | Project context text to copy. |
-| POST | `/prepare` | Prepare context again. `PUT /` accepts `desktopBudgetTokens`, `fileBudgetChars`, `autoRefresh`. |
+| POST | `/prepare` | Prepare project context again. |
 | GET | `/summary`, `/timeline?take=100` | Session summary and project activity, latest first. |
 | GET | `/diagnostics?client=cursor` | Statistics from the last 500 successful desktop requests; client filter optional. |
 | GET | `/api/hub/inbox` (absolute) | Queue across enabled projects. Use each report’s project ID for review. |
 | POST | `/reports` | `{module, summary, files?, keywords?, tests?, business?, commit?, changeId?}`. Initial status `Pending`. |
 | POST | `/reports/{id}/approve` or `/reports/{id}/reject` | Human review. Result `Approved` or `Rejected`. |
-| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | Local `cursor` or `claude` connector only, with `X-AIT-Desktop: 1`, no Origin. Cannot approve. |
+| GET, POST | `/identity?source=…`, `/tool/{name}?source=…` | `source` is a connector ID from `/api/hub/clients`. Requires `X-AIT-Desktop: 1` and no Origin. Identity returns `{projectName, knowledge, database}`. Each call rechecks access. No approvals, arbitrary SQL, or writes. |
 
 SSE `hub.notice`: `projectId`, `projectName`, `kind` (`prompt`, `context`, `files`, `commit`, `report`, `warning`), `text`. No prompt content.
 
@@ -227,11 +239,14 @@ no key yet). Responses **never** hold the snapshot of a test file's content; onl
 | `POST` | `/api/projects/{id}/test-accounts` | `{ "username": "atasan01", "role": "Manager", "attributes": { "Unit": "Sales" }, "notes": null }` → the account. A username is unique per project (case-insensitive), without spaces; at most 30 attributes, 200 accounts |
 | `PUT` | `/api/projects/{id}/test-accounts/{accountId}` | the same as `POST` → the account |
 | `DELETE` | `/api/projects/{id}/test-accounts/{accountId}` | — → `true` |
-| `GET` | `/api/projects/{id}/databases` | — → project databases (`id`, `name`, `provider`, `host`, `port`, `database`, `username`, `hasPassword`, `options`, `environment` `Dev`/`Staging`/`Prod`, `maskedColumns`, `maxRows`, `allowWrites`, `description`, `display`); the password is never returned |
-| `POST` | `/api/projects/{id}/databases` | `{ "name": "orders-dev", "provider": "SqlServer", "host": "localhost", "port": 1433, "database": "Orders", "username": "app", "password": "…", "options": null, "environment": "Dev", "maskedColumns": "full_name", "maxRows": 50, "allowWrites": true, "description": null }` → database. Name unique per project |
-| `PUT` | `/api/projects/{id}/databases/{databaseId}` | like `POST`; `password` `null` = keep, `""` = clear → database |
-| `DELETE` | `/api/projects/{id}/databases/{databaseId}` | — → `true` (its backups are deleted too) |
-| `POST` | `/api/projects/{id}/databases/test` | `{ "id": null, "database": { …as POST… } }` → `success`, `latencyMs`, `message`, `serverVersion`; with `id`, the stored password is used when `password` is `null` |
+| `GET` | `/api/databases` | — → local connection catalog. Passwords are not returned; `hasPassword` reports whether one is stored |
+| `POST` | `/api/databases` | `{ "name": "orders-dev", "provider": "SqlServer", "host": "localhost", "port": 1433, "database": "Orders", "username": "reader", "password": "…", "options": null, "environment": "Dev", "maxRows": 50, "allowWrites": false, "description": null }` → connection. Names are unique in the catalog |
+| `PUT` | `/api/databases/{databaseId}` | like POST; password `null` = keep, `""` = clear → connection |
+| `DELETE` | `/api/databases/{databaseId}` | — → `true`; the connection must not be selected by any project. Its backups are deleted |
+| `POST` | `/api/databases/test` | `{ "id": null, "database": { … } }` → test result; if `id` is set and password is `null`, use the stored password |
+| `GET` | `/api/projects/{id}/databases` | — → `catalog` (id, name, engine, environment, write access), `selected` (selected IDs) |
+| `PUT` | `/api/projects/{id}/databases/{databaseId}` | — → select a connection for the project |
+| `DELETE` | `/api/projects/{id}/databases/{databaseId}` | — → unlink a connection; backups are retained |
 | `GET` | `/api/projects/{id}/databases/backups` | — → backups (`id`, `databaseName`, `environment`, `table`, `statement`, `rows`, `bytes`, `threadId`, `createdAt`, `executedAt`, `affectedRows`, `restoredAt`, `restoredBy`, `fileExists`) |
 | `POST` | `/api/projects/{id}/databases/backups/{backupId}/restore` | — → `success`, `updated`, `inserted`, `deleted`, `message`; 409 when the restore failed (nothing committed) |
 | `PUT` | `/api/projects/{id}/testing-settings` | `{ "devPassword": "123" }` — empty/`null` = back to the default `Test@1234` → `settings` |

@@ -46,7 +46,7 @@ public class DatabaseLargeTableTests : IDisposable
         options.Databases.CommandTimeoutSeconds = 300;
         _service = new DatabaseQueryService(Options.Create(options), NullLogger<DatabaseQueryService>.Instance);
         _target = new DatabaseTarget(Guid.NewGuid(), Guid.NewGuid(), "big", new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: _file),
-            DatabaseEnvironment.Dev, [], 50, true, null);
+            DatabaseEnvironment.Dev, 50, true, null);
         Exec($"""
             CREATE TABLE Big (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Amount NUMERIC NOT NULL, Status TEXT NOT NULL);
             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {TableRows})

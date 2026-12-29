@@ -26,7 +26,7 @@ public class DatabaseQueryTests : IDisposable
         options.Databases.BackupFreeSpaceReserveMb = 0;
         _service = new DatabaseQueryService(Options.Create(options), NullLogger<DatabaseQueryService>.Instance);
         _target = new DatabaseTarget(Guid.NewGuid(), Guid.NewGuid(), "shop-dev", new MemoryStoreConnection(MemoryStoreProvider.Sqlite, Database: _file),
-            DatabaseEnvironment.Dev, [], 50, true, null);
+            DatabaseEnvironment.Dev, 50, true, null);
         Exec("""
             CREATE TABLE Orders (Id INTEGER PRIMARY KEY, Customer TEXT NOT NULL, Email TEXT, Total NUMERIC NOT NULL, Status TEXT NOT NULL);
             INSERT INTO Orders VALUES (1, 'Ana', 'ana@example.com', 10.50, 'new');
@@ -122,18 +122,6 @@ public class DatabaseQueryTests : IDisposable
         Assert.Equal(kind, scope.Kind);
         Assert.Equal(source, scope.Source);
         Assert.Equal(filter, scope.Filter);
-    }
-
-    [Fact]
-    public void Sensitive_columns_are_detected_by_name_and_by_list()
-    {
-        Assert.True(SensitiveColumns.IsSensitive("Email", []));
-        Assert.True(SensitiveColumns.IsSensitive("no_telp", []));
-        Assert.True(SensitiveColumns.IsSensitive("PasswordHash", []));
-        Assert.True(SensitiveColumns.IsSensitive("Nik", []));
-        Assert.False(SensitiveColumns.IsSensitive("Status", []));
-        Assert.True(SensitiveColumns.IsSensitive("FullName", SensitiveColumns.Parse("fullname, Customer*")));
-        Assert.True(SensitiveColumns.IsSensitive("CustomerName", SensitiveColumns.Parse("fullname, Customer*")));
     }
 
     [Fact]

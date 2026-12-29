@@ -19,7 +19,7 @@ public sealed partial class PlannerToolRunner
         if (prefix.Length > 0) return new PlannerToolOutcome("Error: only the planner can change a database; name the change in report_findings.", null, true);
         var database = FindDatabase(input, args, out var error);
         if (database is null) return new PlannerToolOutcome(error!, null, true);
-        if (!database.AllowWrites) return new PlannerToolOutcome($"Error: '{database.Name}' is read only (Project > Detail → Database). Tell the developer which change to make.", null, true);
+        if (!database.AllowWrites) return new PlannerToolOutcome($"Error: '{database.Name}' is read only (Database menu). Tell the developer which change to make.", null, true);
         if (Str(args, "sql") is not { } sql) return new PlannerToolOutcome("Error: \"sql\" is required.", null, true);
         var sqliteSql = Str(args, "sqlite_sql");
         var reason = Str(args, "reason");
@@ -44,10 +44,9 @@ public sealed partial class PlannerToolRunner
         }
         catch (DatabaseToolException ex)
         {
-            recorder.Log(ActivityLevel.Warning, Lang.T($"change_database {database.Name}: backup gagal, tidak ada yang dijalankan: {ex.Message}",
-                $"change_database {database.Name}: backup failed, nothing was run: {ex.Message}"));
-            await progress.DetailAsync(Lang.T($"⛔ backup gagal — tidak dijalankan: {secrets.Redact(ex.Message)}", $"⛔ backup failed — not run: {secrets.Redact(ex.Message)}"), cancellationToken, hang: hang);
-            return new PlannerToolOutcome($"Error: the backup failed, so nothing was run: {ex.Message}.", null, true);
+            recorder.Log(ActivityLevel.Warning, Lang.T($"change_database {database.Name}: backup gagal, tidak ada yang dijalankan.",
+                $"change_database {database.Name}: backup failed, nothing was run."));
+            return new PlannerToolOutcome($"Error: the backup failed, so nothing was run: {ex.ForModel}.", null, true);
         }
 
         var backup = stored.Record;
@@ -64,21 +63,20 @@ public sealed partial class PlannerToolRunner
         }
         catch (DatabaseToolException ex)
         {
-            return new PlannerToolOutcome($"Error: the dry test could not run, so nothing was run: {ex.Message}.", null, true);
+            return new PlannerToolOutcome($"Error: the dry test could not run, so nothing was run: {ex.ForModel}.", null, true);
         }
-        var dryText = DatabaseToolText.DryRun(dry, database, secrets);
+        var dryText = DatabaseToolText.DryRun(dry, database);
         var modelText = dryText + DatabaseToolText.Backup(stored, dry);
         if (dry.Problem is not null || !dry.RestoreVerified)
         {
-            recorder.Log(ActivityLevel.Warning, Lang.T($"change_database {database.Name}: dihentikan sebelum eksekusi — {dry.Problem}", $"change_database {database.Name}: stopped before running — {dry.Problem}"));
-            await progress.DetailAsync(Lang.T($"⛔ dihentikan — {secrets.Redact(dry.Problem ?? "test restore gagal")}", $"⛔ stopped — {secrets.Redact(dry.Problem ?? "restore test failed")}"), cancellationToken, hang: hang);
+            recorder.Log(ActivityLevel.Warning, Lang.T($"change_database {database.Name}: simulasi atau uji pemulihan gagal.", $"change_database {database.Name}: dry run or restore test failed."));
             return new PlannerToolOutcome($"Error: nothing was run.\n{modelText}", null, true);
         }
         if (dry.Affected == 0)
             return new PlannerToolOutcome($"The statement affects 0 rows, so there is nothing to change (nothing was run).\n{modelText}", null);
 
         var change = new PendingDatabaseChange(database.Id, database.Name, sql, sqliteSql, shownSql, backup.Id, dry.Affected, check.Target, check.Tables, reason);
-        var item = new ApprovalItem(ApprovalKind.DatabaseWrite, database.Name,
+        var item = new ApprovalItem(ApprovalKind.DatabaseWrite, database.Id.ToString(),
             $"{DatabaseToolText.EnvironmentLabel(database.Environment)} · {check.Verb} {check.Target.Display} · {dry.Affected} " + Lang.T("baris", "rows") + $" · backup {backup.Id.ToString("N")[..8]}");
 
         // Dev/Staging with "always" for this database: no card.

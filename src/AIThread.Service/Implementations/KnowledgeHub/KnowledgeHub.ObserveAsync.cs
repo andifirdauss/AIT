@@ -10,7 +10,7 @@ public sealed partial class KnowledgeHub
         WithProjectAsync(projectId, false, async session =>
         {
             var (p, state, _) = session;
-            if (!state.Enabled) return false;
+            if (!IsActive(state) || !Directory.Exists(p.RootPath)) return false;
             var paths = files.Where(f => HubWatchPaths.IsSource(p.RootPath, f))
                 .Select(f => Mask(f.Replace('\\', '/'))).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxFiles).ToArray();
             if (paths.Length == 0) return false;

@@ -10,9 +10,11 @@ public sealed partial class ProjectDatabaseService
 {
     public async Task<DatabaseRestoreResultDto> RestoreBackupAsync(Guid projectId, Guid backupId, CancellationToken cancellationToken = default)
     {
-        var (record, snapshot) = await LoadBackupAsync(backupId, cancellationToken);
+        var (record, snapshot) = await LoadBackupAsync(projectId, backupId, cancellationToken);
         var target = (await GetTargetsAsync(projectId, cancellationToken)).FirstOrDefault(t => t.Id == record.ProjectDatabaseId)
-                     ?? throw new AppValidationException(Lang.T("Backup ini bukan milik database project ini.", "This backup does not belong to a database of this project."));
+                     ?? throw new AppValidationException(Lang.T("Pilih kembali koneksi database ini untuk memulihkan backup.", "Select this database connection again to restore its backup."));
+        if (!target.AllowWrites)
+            throw new AppValidationException(Lang.T("Aktifkan akses tulis koneksi ini untuk memulihkan backup.", "Enable writes on this connection to restore its backup."));
         try
         {
             var counts = await queries.RestoreAsync(target, snapshot, cancellationToken);
@@ -23,9 +25,9 @@ public sealed partial class ProjectDatabaseService
             activityLog.Success("database", message, record.ThreadRunId, projectId);
             return new DatabaseRestoreResultDto(true, counts.Updated, counts.Inserted, counts.Deleted, message);
         }
-        catch (DatabaseToolException ex)
+        catch (DatabaseToolException)
         {
-            var message = Lang.T($"Restore {record.Table} di {target.Name} gagal, tidak ada yang diubah: {ex.Message}", $"Restoring {record.Table} on {target.Name} failed, nothing was changed: {ex.Message}");
+            var message = Lang.T($"Pemulihan {record.Table} di {target.Name} gagal. Tidak ada data yang diubah.", $"Restoring {record.Table} on {target.Name} failed. No data was changed.");
             activityLog.Error("database", message, record.ThreadRunId, projectId);
             return new DatabaseRestoreResultDto(false, 0, 0, 0, message);
         }

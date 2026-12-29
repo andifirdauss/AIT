@@ -17,9 +17,7 @@
       let id = hash.slice(1);
       try { id = decodeURIComponent(id); } catch { /* use the literal fragment */ }
       const target = el(id);
-      // Hub change links can arrive before their article has been rendered.
-      const anchor = target || (id.startsWith('hub-change-') ? el('knowledgeHub') : null);
-      const pane = anchor?.closest('.tab-pane');
+      const pane = target?.closest('.tab-pane');
       const tab = pane?.parentElement === content
         ? tabs.find(button => button.getAttribute('aria-controls') === pane.id)
         : overview;
