@@ -9,7 +9,9 @@ public sealed partial class ThreadOrchestrator
         recorder.UpdateThreadAsync(t =>
         {
             t.Status = status;
-            t.FinalResponse = finalText;
+            var sources = FinalReport.BusinessMemory(recorder.Investigation);
+            t.FinalResponse = sources.Length == 0 ? finalText : finalText + sources;
+            t.InvestigationJson = recorder.Investigation.ToJson();
             t.WrapperTokens += wrapTokens;
             t.WrappingMs = wrappingMs;
             t.Error = error;

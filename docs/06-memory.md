@@ -442,10 +442,15 @@ menunggu node model, atau waktu putaran terakhir), pesan terakhir (mis. backup g
    memuat tanggal dan judul tiap entri.
 4. `read_memory` membaca deskripsi (atau isi halaman wiki, gambar diganti keterangannya, maks 15.000 karakter); planner
    diminta membaca halaman modul sebelum mengubah perilakunya dan mengikuti aturannya.
-   Secara bawaan halaman berasal dari **wiki kerja** lintas branch. Untuk pertanyaan tentang ref tertentu, Planner
+   Jika `environment` tidak dikirim, `null`, atau kosong (termasuk hanya spasi), halaman berasal dari **wiki kerja**
+   lintas branch. Untuk pertanyaan tentang ref tertentu, Planner
    dapat memanggil `read_memory(ids, environment)` dengan ID halaman bisnis dan nama environment, branch remote,
    ref, atau `production` untuk satu environment yang ditandai produksi. Bila target tidak jelas, ref tidak ditemukan,
    atau revisi belum memenuhi syarat, AIT tidak menggantinya dengan halaman kerja.
+   Hasil thread dan output CLI mencantumkan judul, ID, versi, serta cakupan setiap halaman yang berhasil dibaca,
+   dan alasan pembacaan yang gagal. Daftar ini menunjukkan sumber yang dilihat, bukan bukti bahwa semua aturan
+   itu diterapkan atau sudah dirilis. Jika halaman yang relevan bertentangan dan tidak ada sumber otoritatif,
+   Planner diminta meminta klarifikasi sebelum mengubah kode. Nomor versi hanya bisa dibandingkan pada halaman yang sama.
 5. Setiap kali long memory dibaca, kolom *Dipakai* bertambah — penanda memory yang bernilai.
 
 Pencocokan keyword **per token**, bukan substring: `UserValidator` cocok dengan `user`, `validator`, dan

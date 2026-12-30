@@ -36,7 +36,8 @@ public record MemoryItemDto(
     MemoryGitPlace? GitPlace = null,
     string? GitNote = null,
     // The source is a commit made outside AIT (SourceThreadId is its ingest id, GitCommit the commit), not a thread.
-    bool FromCommit = false);
+    bool FromCommit = false,
+    int? BusinessPageVersion = null);
 
 // What the planner scans to pick topics without reading descriptions. Labeled entries carry the structured label;
 // unlabeled ones (older memory waiting for relabeling) only Label. Change entries also carry their title.

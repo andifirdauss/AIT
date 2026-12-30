@@ -267,13 +267,13 @@ public static partial class PlannerTools
             }
             """)),
         ReadMemory => ChatMessages.Function(ReadMemory,
-            "Read memories by id. Business pages default to the cross-branch working wiki. For ref-specific questions supply environment and business page ids; the result concerns Git, not deployment.",
+            "Read memories by id. Omit environment to read the cross-branch working wiki. Set it only for an explicit ref-specific question; the result concerns Git, not deployment.",
             Schema("""
             {
               "type": "object",
               "properties": {
                 "ids": { "type": "array", "items": { "type": "string" }, "description": "Memory ids from the index or search_memory." },
-                "environment": { "type": "string", "description": "Business wiki only: environment name, remote branch, ref, or production for the configured production environment. No fallback to the working wiki." }
+                "environment": { "type": "string", "description": "Optional. Omitted or blank reads the working wiki. A nonblank environment name, remote branch, ref, or production reads only that target's business pages, with no fallback." }
               },
               "required": ["ids"]
             }

@@ -27,7 +27,7 @@ public sealed partial class ThreadOrchestrator
         if (recorder.Team is not null) await recorder.Team.DisposeAsync();
         var nativeChoice = BindNativeChoice(request, pause.Question);
         var question = nativeChoice is null ? pause.Question : new PlannerQuestion(nativeChoice.Question, nativeChoice.Options);
-        var text = question.ToText();
+        var text = question.ToText() + FinalReport.BusinessMemory(recorder.Investigation);
         if (nativeChoice is null) await progress.FinalAsync(text, cancellationToken);
         else await progress.CloseAsync();
         await recorder.UpdateThreadAsync(t =>

@@ -21,7 +21,8 @@ public sealed partial class MemoryService
                 var content = BusinessMarkdown.ForPlanner(p.Content);
                 var (projectId, projectName) = Owner(projects, null, p.ProjectKey, p.ProjectName);
                 return new MemoryItemDto(p.Id, MemoryLevel.Business, MemoryType.Business, projectId, projectName,
-                    $"{p.Module} — {p.Title}", content, null, p.CreatedAt, p.UpdatedAt, 0, p.ProjectKey, p.Module);
+                    $"{p.Module} — {p.Title}", content, null, p.CreatedAt, p.UpdatedAt, 0, p.ProjectKey, p.Module,
+                    BusinessPageVersion: p.Version);
             }).ToList();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

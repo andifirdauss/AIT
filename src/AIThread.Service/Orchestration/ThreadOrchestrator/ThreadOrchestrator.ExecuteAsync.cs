@@ -226,7 +226,7 @@ public sealed partial class ThreadOrchestrator
                 recorder.Log(ActivityLevel.Success, Lang.T("Planner menjawab langsung tanpa tugas eksekusi.", "The planner answered directly without execution tasks."));
                 await FinishAsync(recorder, ThreadStatus.Completed, answer, total, 0, null);
                 var memory = await ExtractMemoryAsync(wrapper ?? planner, thread, plan, null, answer, cancellationToken);
-                await FooterAsync(progress, request, settings, thread, ThreadStatus.Completed, total, planning.MemoriesUsed, memory, cancellationToken);
+                await FooterAsync(progress, request, settings, recorder, ThreadStatus.Completed, total, planning.MemoriesUsed, memory, cancellationToken);
                 // "commit and push this change": the plan has no tasks, only a publish section.
                 await PublishAsync(request, project, thread, plan, settings, progress, cancellationToken);
                 ScheduleContextKeeping(thread, request);

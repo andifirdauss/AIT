@@ -6,6 +6,18 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.5",
+            Lang.T("Laporan AIT menyebut halaman Business Memory yang dibaca, versi, dan cakupannya.",
+                "AIT reports which Business Memory pages were read, with their versions and scope."),
+            Lang.T("Jumlah memori yang dipakai tidak menunjukkan versi aturan. Argumen environment kosong bisa menghalangi pembacaan wiki kerja.",
+                "The memory count did not identify rule versions. A blank environment could prevent working-wiki reads."),
+            Lang.T("Wiki kerja dibaca jika environment tidak diisi. Permintaan untuk rilis tetap dibatasi pada ref yang diminta.",
+                "A blank environment reads the working wiki. Release requests stay scoped to the requested ref."),
+            Lang.T("Buka hasil thread atau output CLI untuk melihat sumber aturan dan alasan pembacaan yang gagal.",
+                "Open the thread result or CLI output to see rule sources and why reads failed."),
+            [Lang.T("Jika aturan relevan bertentangan, Planner diminta meminta klarifikasi sebelum mengedit, bukan memilih berdasarkan nomor versi halaman yang berbeda.",
+                "If relevant rules conflict, the Planner is instructed to ask before editing instead of comparing version numbers across pages.")],
+            [new(Lang.T("Baca panduan Business Memory", "Read the Business Memory guide"), "/Docs/06-memory")]),
         new("1.32.4",
             Lang.T("Progres di CLI dan di `aithread chat` kini punya tingkat detail dan gaya tersendiri. Bawaannya Standar + Visual.",
                 "Progress in the CLI and in `aithread chat` now has its own detail level and style. The default is Standard + Visual."),

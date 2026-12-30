@@ -120,7 +120,7 @@ public sealed partial class ThreadOrchestrator
             else if (!cancellationToken.IsCancellationRequested)
                 await progress.FinalAsync(Lang.T($"\n{learned} pelajaran regresi disimpan.\n", $"\nSaved {learned} regression lesson(s).\n"), cancellationToken);
         }
-        await FooterAsync(progress, request, pipeline.Settings, thread, status, pipeline.Total, pipeline.MemoriesUsed, memory, cancellationToken);
+        await FooterAsync(progress, request, pipeline.Settings, recorder, status, pipeline.Total, pipeline.MemoriesUsed, memory, cancellationToken);
 
         // Last, so the permission request is what the developer reads at the end.
         await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, progress, cancellationToken);

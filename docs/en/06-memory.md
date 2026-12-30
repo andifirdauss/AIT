@@ -458,7 +458,11 @@ migrated.
 4. `read_memory` reads the description (or the content of a wiki page, with images replaced by their captions, at most
    15,000 characters); the planner is asked to read a module's page before changing its behaviour and to follow its
    rules.
-   Pages default to the cross-branch **working wiki**. For ref-specific questions the planner can call
+   The thread result and CLI output list the title, ID, version, and scope of pages successfully read, plus reasons
+   for failed reads. This records what the planner saw, not proof that every rule was applied or released. When
+   relevant pages conflict without an authoritative source, the planner is instructed to ask before editing.
+   Version numbers are comparable only within the same page.
+   An omitted, `null`, or blank `environment` selects the cross-branch **working wiki**. For ref-specific questions the planner can call
    `read_memory(ids, environment)` with business page IDs and an environment name, remote branch, ref or `production`
    for a single environment marked as production. An ambiguous target, missing ref or ineligible revision never
    falls back to the working page.

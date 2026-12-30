@@ -23,7 +23,23 @@ public sealed class InvestigationLog
     public List<InvestigationLookup> Lookups { get; set; } = [];
     public List<InvestigationFinding> Findings { get; set; } = [];
 
-    public bool IsEmpty => Files.Count == 0 && Lookups.Count == 0 && Findings.Count == 0;
+    public List<WikiRead> WikiReads { get; set; } = [];
+    public List<WikiReadFailure> WikiReadFailures { get; set; } = [];
+
+    public bool IsEmpty => Files.Count == 0 && Lookups.Count == 0 && Findings.Count == 0
+        && WikiReads.Count == 0 && WikiReadFailures.Count == 0;
+
+    internal void RecordWikiRead(WikiRead read)
+    {
+        lock (_lock)
+            if (WikiReads.Count < MaxLookups && !WikiReads.Contains(read)) WikiReads.Add(read);
+    }
+
+    internal void RecordWikiFailure(WikiReadFailure failure)
+    {
+        lock (_lock)
+            if (!WikiReadFailures.Contains(failure)) WikiReadFailures.Add(failure);
+    }
 
     // to null: as far as read_file returned (the end of the file, or its line limit).
     public void Read(string path, int from, int? to)
@@ -142,6 +158,10 @@ public sealed class InvestigatedFile
 }
 
 public sealed record ReadRange(int From, int? To);
+
+public sealed record WikiRead(Guid PageId, string Title, int Version, string? Environment = null, string? Ref = null);
+
+public enum WikiReadFailure { InvalidEnvironment, MissingIds, NoReadableMemory, UnknownEnvironment, MissingRef, NoEligibleRevision, Unavailable }
 
 public sealed class InvestigationLookup
 {

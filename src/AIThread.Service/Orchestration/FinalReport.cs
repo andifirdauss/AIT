@@ -330,6 +330,31 @@ public static partial class FinalReport
         return $"{fence}{language}\n{text}\n{fence}\n";
     }
 
+    internal static string BusinessMemory(InvestigationLog investigation)
+    {
+        if (investigation.WikiReads.Count == 0 && investigation.WikiReadFailures.Count == 0) return string.Empty;
+        var output = new StringBuilder("\n\n**").Append(Lang.T("Sumber Business Memory yang dibaca", "Business Memory sources read")).Append("**\n");
+        foreach (var source in investigation.WikiReads)
+        {
+            var scope = source.Environment is { } environment && source.Ref is { } gitRef
+                ? $"{Code(OneLine(environment))} ({Code(OneLine(gitRef))})"
+                : Lang.T("wiki kerja", "working wiki");
+            output.Append("- ").Append(Code(OneLine(source.Title))).Append($" · v{source.Version} · {scope} · `{source.PageId}`\n");
+        }
+        foreach (var failure in investigation.WikiReadFailures)
+            output.Append("- ").Append(Lang.T("Tidak terbaca: ", "Not read: ")).Append(failure switch
+            {
+                WikiReadFailure.InvalidEnvironment => Lang.T("format environment tidak valid.", "invalid environment format."),
+                WikiReadFailure.MissingIds => Lang.T("tidak ada ID memori yang valid.", "no valid memory IDs."),
+                WikiReadFailure.NoReadableMemory => Lang.T("sebagian atau semua ID tidak tersedia untuk proyek ini.", "some or all IDs were unavailable for this project."),
+                WikiReadFailure.UnknownEnvironment => Lang.T("environment tidak dikenal atau ambigu; wiki kerja tidak dipakai sebagai pengganti.", "unknown or ambiguous environment; no fallback to the working wiki."),
+                WikiReadFailure.MissingRef => Lang.T("ref Git environment tidak ditemukan.", "the environment's Git ref was not found."),
+                WikiReadFailure.NoEligibleRevision => Lang.T("tidak ada revisi wiki yang memenuhi syarat untuk sebagian atau semua ID pada ref itu.", "no eligible wiki revision for some or all IDs on that ref."),
+                _ => Lang.T("layanan wiki environment tidak bisa dibaca.", "the environment wiki could not be read.")
+            }).Append('\n');
+        return output.ToString();
+    }
+
     // memoriesUsed: read by the planner. extraction: null when none ran or it is still running in the background; the
     // footer stays silent then, since the answer rarely waits long enough for a model call to finish.
     // quotas: the 9router accounts behind the nodes' models; now: the moment reset times are counted from.

@@ -3,12 +3,17 @@ using System.Diagnostics;
 using AIThread.Common.DTOs;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Data.Cache;
+using AIThread.Data.Memory;
 using AIThread.Service.Git;
+using AIThread.Service.Implementations;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 using AIThread.Service.Workspace;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AIThread.Tests;
 
@@ -305,9 +310,14 @@ public class GitChangeTrackerTests
     }
 
     [Fact]
-    public async Task Planner_reads_only_the_requested_refs_eligible_wiki_and_never_falls_back_to_work()
+    public async Task Planner_reads_working_wiki_by_default_and_never_falls_back_for_a_named_ref()
     {
-        await using var harness = await CreateAsync();
+        await using var harness = await CreateAsync(services =>
+        {
+            services.AddSingleton(_ => new RedisConnectionProvider("127.0.0.1:1", NullLogger<RedisConnectionProvider>.Instance));
+            services.AddSingleton(sp => new SwitchableShortMemoryStore(sp.GetRequiredService<RedisConnectionProvider>(), "127.0.0.1:1", NullLoggerFactory.Instance));
+            services.AddSingleton<IMemoryService, MemoryService>();
+        });
         harness.Project.Write(".aithread/project.json", """{"key":"github.com/org/demo"}""");
         await harness.AddStandardNodesAsync();
         var pages = harness.Service<IBusinessPageStore>();
@@ -324,17 +334,51 @@ public class GitChangeTrackerTests
         var other = await pages.SaveAsync(draft with { ProjectKey = "other", Content = "Private rule." }, default);
         await harness.Service<IGitEnvironmentTracker>().SaveAsync(harness.ProjectId, [new SaveProjectEnvironment("live", "main", true)]);
         var router = harness.Router;
-        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id, other.Id }, environment = "production" }))
-            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id }, environment = "missing" }))
+        var ids = new[] { page.Id };
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id, other.Id } }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new JsonObject
+            {
+                ["ids"] = new JsonArray(JsonValue.Create(page.Id.ToString())),
+                ["environment"] = null
+            }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids, environment = "" }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids, environment = " \t" }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids, environment = 42 }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids = new[] { page.Id, other.Id }, environment = " production " }))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadMemory, new { ids, environment = "missing" }))
             .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Checked the rule.", Answer = "5%" }));
 
-        await harness.RunAsync("What is the discount in production?");
+        using var language = AIThread.Common.Localization.Lang.Use("en");
+        var (result, _) = await harness.RunAsync("What is the discount in production?");
         var responses = router.CallsTo(ScriptedAgent.Planner).Last().Messages.OfType<JsonObject>()
             .Where(m => m["role"]!.GetValue<string>() == "tool").Select(m => m["content"]!.GetValue<string>()).ToList();
-        Assert.Contains("5%", responses[0]);
-        Assert.Contains("main", responses[0]);
-        Assert.DoesNotContain("5%", responses[1]);
-        Assert.All(responses, text => { Assert.DoesNotContain("30%", text); Assert.DoesNotContain("Private rule.", text); });
+        Assert.Equal(7, responses.Count);
+        Assert.All(responses.Take(4), text =>
+        {
+            Assert.Contains("working wiki", text);
+            Assert.Contains($"({page.Id}, v2)", text);
+            Assert.Contains("New rule: 30%.", text);
+        });
+        Assert.Contains("environment must be a string or null", responses[4]);
+        Assert.Contains("Old rule: 5%.", responses[5]);
+        Assert.Contains("main", responses[5]);
+        Assert.Contains("Unknown or ambiguous environment", responses[6]);
+        Assert.DoesNotContain("5%", responses[6]);
+        Assert.All(responses.Skip(4), text => Assert.DoesNotContain("30%", text));
+        Assert.All(responses, text => Assert.DoesNotContain("Private rule.", text));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        var audit = InvestigationLog.FromJson(thread.InvestigationJson)!;
+        Assert.Equal([new WikiRead(page.Id, "Discount — Discount", 2), new WikiRead(page.Id, "Discount — Discount", 1, "live", "main")], audit.WikiReads);
+        Assert.Equal([WikiReadFailure.NoReadableMemory, WikiReadFailure.InvalidEnvironment,
+            WikiReadFailure.NoEligibleRevision, WikiReadFailure.UnknownEnvironment], audit.WikiReadFailures);
+        foreach (var report in new[] { result.FinalText, thread.FinalResponse! })
+        {
+            Assert.Contains($"v2 · working wiki · `{page.Id}`", report);
+            Assert.Contains($"v1 · `live` (`main`) · `{page.Id}`", report);
+            Assert.Contains("unknown or ambiguous environment; no fallback", report);
+            Assert.DoesNotContain(other.Id.ToString(), report);
+            Assert.DoesNotContain("New rule: 30%.", report);
+        }
     }
 
     [Fact]
@@ -707,9 +751,9 @@ public class GitChangeTrackerTests
         Assert.Equal(written, copy.ToArray());
     }
 
-    private static async Task<OrchestrationHarness> CreateAsync()
+    private static async Task<OrchestrationHarness> CreateAsync(Action<IServiceCollection>? configureServices = null)
     {
-        var harness = await OrchestrationHarness.CreateAsync();
+        var harness = await OrchestrationHarness.CreateAsync(configureServices: configureServices);
         Git(harness, "init", "--initial-branch=main", "--quiet");
         await using (var db = await harness.CreateDbAsync())
             await db.Projects.Where(p => p.Id == harness.ProjectId).ExecuteUpdateAsync(p => p.SetProperty(x => x.ProjectKey, ProjectKey));
