@@ -630,6 +630,7 @@ a refresh and can be linked directly.
 
 - **9router connection** (`#router`) — URL, API key, *Test connection* (does not save); the status line shows whether
   the key is stored and accepted.
+- **CLI output** (`#output`) — choose the [detail level and display style](04-penggunaan.md#reading-the-output-in-the-cli) independently. Default: Standard + Visual.
 - **Proxy & orchestration** (`#proxy`) — the orchestration switch, progress, *Execute while planning* & *Planner may ask*, *The planner may run
   commands* (`run_command`, also `start_process`) with its timeout, *The planner may read web pages & APIs*
   (`web_fetch`), *AIT may commit & push when asked*, the passthrough model,

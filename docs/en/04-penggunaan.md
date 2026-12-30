@@ -12,54 +12,57 @@
 
 ## Reading the output in the CLI
 
-An example for the prompt *"Add a description column to the user form: the field in the UI, the logic in JS, validation
-in the service, and the database DDL."*:
+In **Setting → CLI output**, choose detail and display style independently. Default: **Standard + Visual**.
+The selection applies to new proxy threads and when starting an interactive `aithread chat` session.
+
+| Detail level | What you see |
+|---|---|
+| Compact | Stages, results, and issues that need attention. |
+| Standard | Also the plan, tasks, models, checks, and statistics. |
+| Detailed | Also tool calls, argument descriptions, recorded queue times, and task details. |
+
+**Plain** omits charts. **Visual** shows progress and duration bars. **Dashboard** adds a task timeline on a
+shared time axis so you can see overlapping tasks. Detailed + Visual also shows the timeline. Only tasks with
+recorded times can be plotted.
+
+`aithread chat` refreshes in place on supported terminals; `-p` stays in plain text. Proxy clients receive
+append-only text blocks without ANSI colors. The task count may grow during planning. Until the total is known,
+the proxy reports only the number finished. Duration bars compare stages with the longest stage, not an estimate
+of time remaining. Cached tokens count as part of the input, not additional tokens. AIT omits the cache percentage
+when data is unavailable.
+
+Example proxy output for a user form change with Standard + Visual:
 
 `````
 **AIT** · `SampleApp` · thread `5e469b54`
 ````text
-🧠 Planner · cc/claude-opus
-│  ├─ 🔖 Label · 1 file → User·UI · 3 relevant memories
-│  ├─ list_directory  .
-│  ├─ search_memory   "user description validation"
-│  ├─ read_memory     2 items
-│  ├─ read_file       src/Web/Views/User/Index.cshtml
-│  ├─ read_file       src/Web/wwwroot/js/user.js
-│  ├─ read_file       src/Service/UserService.cs
-│  └─ done in 12.3s (model 9.8s · tools 2.4s)
-│
-📋 Plan · 4 tasks
-│  Adds a Description field to the User form: the input in the view, sending the value in JS, validation
-│  in the service, and a DDL script for the new column.
-│  ├─ T1 src/Web/Views/User/Index.cshtml
-│  │     Add description textarea to the user form
-│  ├─ T2 src/Web/wwwroot/js/user.js
-│  │     Send description in saveUser
-│  ├─ T3 database/AddUserDescription.sql
-│  │     DDL script for Users.Description
-│  └─ T4 src/Service/UserService.cs ← T3
-│        Validate description length
-│
-🚀 Execution · 2 parallel executors
-│  ├─ ✅ T2   1.7s  Combo Executor  saveUser now sends description from #txtDescription.
-│  ├─ ✅ T3   1.7s  GLM Executor    Created an idempotent script adding Users.Description.
-│  ├─ ✅ T1   1.8s  GLM Executor    Added the txtDescription textarea after the name field.
-│  ├─ ✅ T4   3.3s  Combo Executor  Added a 500-character limit for Description.
-│  └─ 4/4 succeeded · 5.0s (1.7x faster than sequential)
-│
-🔍 Verification · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
-│  ├─ 🔨 Build failed: 1 error (14.2s)
-│  │     src/Service/UserService.cs(48,13): CS0103: The name 'MaxDescriptionLength' does
-│  │     not exist in the current context
-│  ├─ 🔎 Reviewer: 1 issue — The description length limit constant is not declared.
-│  │     src/Service/UserService.cs — MaxDescriptionLength is used but never declared.
-│  ├─ 🔧 Fix 1 · 1 task
-│  │     ✅ V1-1   2.1s  GLM Executor    Declared MaxDescriptionLength = 500.
-│  ├─ ✅ Build succeeded (9.8s)
-│  ├─ ✅ Reviewer: Every layer uses txtDescription/Description as in the contract.
-│  └─ passed after 1 fix round(s)
-│
-📦 Summary · glm/glm-cheap
+01 ━ 🧠 Planner · cc/claude-opus
+  │  🔖 Label · 1 file → User·UI · 3 relevant memories
+  └─ 12.3s · 4 turns · 6 tool calls
+
+02 ━ 📋 Plan · 4 tasks
+  │  Add Description to the User form with validation and a database column.
+  │  T1 src/Web/Views/User/Index.cshtml
+  │  T2 src/Web/wwwroot/js/user.js
+  │  T3 database/AddUserDescription.sql
+  └─ T4 src/Service/UserService.cs ← T3
+
+03 ━ 🚀 Execution · 2 parallel executors
+  │  ██░░░░░░░░ 1/4  ✓ T2  src/Web/wwwroot/js/user.js  combo  1.7s
+  │  █████░░░░░ 2/4  ✓ T3  database/AddUserDescription.sql  glm  1.7s
+  │  ███████░░░ 3/4  ✓ T1  src/Web/Views/User/Index.cshtml  glm  1.8s
+  │  ██████████ 4/4  ✓ T4  src/Service/UserService.cs  combo  3.3s
+  └─ ████████████████ 4/4 succeeded · 5.0s · parallelism 1.7x
+
+04 ━ 🔍 Verification · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
+  │  🔨 Build failed: 1 error (14.2s)
+  │     src/Service/UserService.cs(48,13): CS0103: MaxDescriptionLength
+  │  🔧 Fix 1 · 1 task
+  │     ██████████ 1/1  ✓ V1-1  src/Service/UserService.cs  glm  2.1s
+  │  ✅ Build succeeded (9.8s)
+  └─ passed after 1 fix round(s)
+
+05 ━ 📦 Summary · glm/glm-cheap
 ````
 
 ---
@@ -96,22 +99,20 @@ The output has three parts:
    Dashboard). This line only shows for sessions inside a project (a folder with `.git` or a build file), and always
    shows even when progress is hidden — AIT uses it to recognize earlier threads in the conversation. Old replies that
    still say `**AIThread**` are recognized too.
-2. **Progress** in a text block (monospace font), shaped as a *vertical stepper*: each phase starts with an emoji, phase
-   entries use `├─`, and a phase is closed by a `└─` line with its result. Long lines are cut at 90 columns.
+2. **Progress** in a text block with stages numbered in the order they run. Long lines wrap.
 3. **The final answer** after `---`.
 
-AIT's own lines (progress, status line, tables, footer) follow the [display language](02-konfigurasi.md#display-language);
-the Wrapper's text follows the language of your prompt.
+Proxy output follows the prompt language. `aithread chat` uses the display language for the terminal interface.
 
 | Phase / line | Meaning |
 |---|---|
-| `🧠 Planner` | The planner reads the code. The first entry `🔖 Label` is the result of the label lookup before the model is called: the files the prompt names with their module·layer (at most 4 shown), then the number of memories the two-layer search found for the planner's brief (see [Planner](07-cara-kerja.md#3-planner)). `from the session (thread …)` means the prompt names no file, so the label is taken from the earlier AIT thread in this chat. Each following entry is one tool call (read-only); tool names are left-aligned so their arguments line up. `run_build` shows on two lines: the command, then its result below it. When a thread continues after a planner question, the label line does not show again. |
+| `🧠 Planner` | The [Planner](07-cara-kerja.md#3-planner) reads code. Labels show related modules, layers and memories. `from the session (thread …)` means labels came from a previous thread. Detailed lists individual tool calls. |
 | `🧷 Unit test restore` | Only when tests in the project catalog do not exist in your repository: one line per restored test (from a snapshot, inserted again, or rewritten by an executor) and git notes. See [Restoring](07-cara-kerja.md#restoring-lost-tests). |
-| `📋 Plan` | The plan summary, then one entry per task: id, full relative path, dependencies (`← T3` = waits for T3), and the task title on the line below. |
-| `🚀 Execution` | One line per finished task, in columns: status, id, duration, executor, summary. `✅` succeeded, `❌` failed (with the reason), `⏩` skipped because a task it waits for failed, `🟡` the node switched to its fallback. The closing line gives the real time and, when parallelism really saved time, how many times faster than sequential. |
+| `📋 Plan` | Summary, task IDs, paths, and dependencies (`← T3` = waits for T3). Detailed adds task titles. |
+| `🚀 Execution` | Status, file, model, and duration. Failed and skipped tasks count as finished, not successful. Parallelism is the sum of task durations divided by execution wall time, not a separate sequential benchmark. |
 | `🧪 Unit test · baseline` | Only with a [unit test catalog](07-cara-kerja.md#unit-tests): the results of the related tests before the change (run in parallel with the planner, or taken from an earlier result for the same code). |
 | `🔍 Verification` | AIT builds the project, runs the related unit tests, and/or the Reviewer node checks the result (see [Verification](07-cara-kerja.md#5-verification-build-and-reviewer)). `🔨` build failed (at most 5 error lines), `🔎` reviewer findings, `✅`/`🔴 Unit test · 14 tests · 12 passed, 1 regressions` unit test results (failing tests below it), `🩺 Triage` the Tester node diagnoses failing tests, `🔧 Fix` = a round of fix tasks `V1-1`, …, `🟡` warnings. |
-| `🧪 Testing` | Only with [Auto Testing](02-konfigurasi.md#auto-testing-tester-node): the Tester node tries the change in the running application. One line per tool (`browser_open`, `browser_fill  Description ← "AIT test"`, `http_request  POST /api/users`, …); below `http_request` the status, duration and the start of the response body show. `🌐` = the tester browser opened (its window shows on the screen), `🚀`/`🟢` = the application was not running, AIT started it and it answers, `🟡` = the application cannot be reached, `🔐` = the tester needs a login. The closing line: `passed 2/2 scenarios`, `1 of 3 scenarios failed`, or *skipped* with the reason. |
+| `🧪 Testing` | With [Auto Testing](02-konfigurasi.md#auto-testing-tester-node), the Tester runs scenarios and asks for a login when needed. Detailed also shows tool calls and HTTP response excerpts. |
 | `📦 Summary` | The Wrapper node is writing the final answer. Not shown when there is no active Wrapper. |
 
 The final answer is written partly by AIT itself (from the results, not from a model) and partly by the Wrapper:

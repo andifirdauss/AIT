@@ -17,15 +17,19 @@ public sealed partial class TesterAgent
         if (args is null) return error!.Output;
 
         // The progress and the log show the placeholders; only the tool gets the real values.
-        var detail = Describe(call.Name, args, run.Test.BaseUrl!);
+        var detail = Diagnostics.DiagnosticText.Mask(Describe(call.Name, args, run.Test.BaseUrl!));
+        recorder.TesterActivity(call.Name, detail);
         if (run.Login is { } login) args = (JsonObject)Fill(args, login)!;
         // Remembered values are not secret; the progress keeps showing their placeholders like the model wrote them.
         if (run.Report.Values.Count > 0 && call.Name != TesterTools.Remember) args = (JsonObject)FillValues(args, run.Report.Values)!;
         // A token the app returned earlier reached the model as a placeholder; the request gets the real one.
         if (!PlannerTools.DatabaseReads.Contains(call.Name)) secrets.RestoreJson(args);
         recorder.Log(ActivityLevel.Debug, $"Tester → {call.Name} {detail}");
-        await progress.StepAsync(PlannerToolRunner.Lead(string.Empty, call.Name) + ClientProgress.BadgeSlot(badge) + detail, cancellationToken,
-            hang: PlannerToolRunner.LeadColumn + ClientProgress.SlotWidth);
+        if (progress.Detailed)
+            await progress.StepAsync(PlannerToolRunner.Lead(string.Empty, call.Name) + ClientProgress.BadgeSlot(badge) + detail, cancellationToken,
+                hang: PlannerToolRunner.LeadColumn + ClientProgress.SlotWidth);
+        else if (!progress.Compact && call.Name == TesterTools.SwitchUser)
+            await progress.StepAsync(detail, cancellationToken);
 
         try
         {

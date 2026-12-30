@@ -41,7 +41,7 @@ public sealed partial class PlannerToolRunner
             : result.TimedOut ? Lang.T($"⏱️ dihentikan setelah {input.Settings.CommandTimeoutSeconds} detik", $"⏱️ stopped after {input.Settings.CommandTimeoutSeconds} seconds")
             : $"{(result.ExitCode == 0 ? "✅" : "⚠️")} exit {result.ExitCode} · {seconds}";
         recorder.Log(result.Succeeded ? ActivityLevel.Info : ActivityLevel.Warning, $"Planner → run_command `{secrets.Redact(command)}`: {headline}");
-        await progress.DetailAsync(headline, cancellationToken, hang: Hang(prefix));
+        if (progress.Detailed || !result.Succeeded) await progress.DetailAsync(headline, cancellationToken, hang: Hang(prefix));
 
         if (result.StartError is not null) return $"Error: {result.StartError}";
         var status = result.TimedOut

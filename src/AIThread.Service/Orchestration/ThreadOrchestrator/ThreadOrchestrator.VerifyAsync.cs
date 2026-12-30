@@ -59,7 +59,7 @@ public sealed partial class ThreadOrchestrator
                 t.TesterTokens += result.TesterTokens;
                 if (result.TesterTokens > 0) t.TesterModel ??= pipeline.Triage?.Model;
             });
-            await progress.StepAsync(VerificationClosing(result.Report), cancellationToken, last: true);
+            await progress.StepAsync($"{VerificationClosing(result.Report)} · {FinalReport.Duration(clock.Elapsed)}", cancellationToken, last: true);
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

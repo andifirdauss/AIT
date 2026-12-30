@@ -41,6 +41,8 @@ public sealed partial class SettingService
             entity.GitPublishEnabled,
             entity.WebFetchEnabled,
             entity.SilentNotifications,
-            entity.EarlyExecution);
+            entity.EarlyExecution,
+            entity.CliOutputDetail,
+            entity.CliOutputStyle);
     }
 }

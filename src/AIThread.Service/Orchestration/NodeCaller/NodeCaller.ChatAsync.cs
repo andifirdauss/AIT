@@ -67,7 +67,7 @@ public sealed partial class NodeCaller
                 {
                     if (DispatchTiming.Current is { } generation) generation.ModelMs += DispatchTiming.Elapsed(sent);
                 }
-                ThreadBenchmark.Current?.Reply(current, result.TotalTokens, result.CachedTokens, Stopwatch.GetElapsedTime(sent));
+                ThreadBenchmark.Current?.Reply(current, result, Stopwatch.GetElapsedTime(sent));
                 return new NodeReply(result, current, Stopwatch.GetElapsedTime(start) - queued, queued);
             }
             catch (NineRouterException ex) when (ex.IsModelUnavailable && !streamed && !cancellationToken.IsCancellationRequested

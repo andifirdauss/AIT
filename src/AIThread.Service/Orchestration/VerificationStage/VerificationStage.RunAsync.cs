@@ -38,7 +38,7 @@ public sealed partial class VerificationStage
                 current.Build = ToReport(build, input.Scope);
 
                 var icon = build.Passed ? "✅" : build.TimedOut || build.StartError is not null ? "🟡" : "🔨";
-                await progress.StepAsync($"{icon} {Capitalize(BuildReport.Headline(build))}", cancellationToken, hang: 3);
+                if (!progress.Compact || !build.Passed) await progress.StepAsync($"{icon} {Capitalize(BuildReport.Headline(build))}", cancellationToken, hang: 3);
                 foreach (var error in build.Errors.Where(e => !e.IsLockedOutput).Take(MaxErrorsInProgress))
                     await progress.DetailAsync(BuildReport.Line(error, input.Scope), cancellationToken);
                 recorder.Log(build.Passed ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Verifikasi putaran {round}: {BuildReport.Headline(build)}.", $"Verification round {round}: {BuildReport.Headline(build)}."));

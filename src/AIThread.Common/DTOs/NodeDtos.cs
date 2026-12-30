@@ -114,7 +114,8 @@ public record PlannerBenchmarkThreadDto(
 // One initial run up to its answer. FirstPass is null when there was no conclusive inspection.
 public record ThreadBenchmarkDto(string Kind, string Configuration, string? CaseKey, bool? FirstPass, int FixRounds,
     int Tasks, int Succeeded, long? AnswerMs, long? BriefMs, long? BeforePlannerMs, int LongReads, int BusinessReads,
-    IReadOnlyList<ModelUsageDto> Usage, ExecutorEvidenceDto? ExecutorEvidence = null, WorkflowMetricsDto? Workflow = null);
+    IReadOnlyList<ModelUsageDto> Usage, ExecutorEvidenceDto? ExecutorEvidence = null, WorkflowMetricsDto? Workflow = null,
+    ThreadTokenUsage? TokenUsage = null);
 
 // Aggregate counts only. PausedActiveMs is a resume checkpoint, not a completed benchmark metric.
 public record WorkflowMetricsDto(string? Path = null, long ToolReads = 0, long ReusedToolReads = 0,

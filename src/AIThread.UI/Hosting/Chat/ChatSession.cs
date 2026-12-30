@@ -35,7 +35,7 @@ public sealed class ChatSession
         _renderer = renderer;
         _project = project;
         _follower = new ThreadFollower(api, renderer);
-        _editor = new PromptEditor(_attachments);
+        _editor = new PromptEditor(_attachments, renderer.Rich);
         _sessionId = resumed?.SessionId ?? ChatSessionKey.New();
         _resumed = resumed;
     }
@@ -167,7 +167,7 @@ public sealed class ChatSession
     {
         var projects = await _api.GetProjectsAsync(cancellationToken);
         ProjectDto? project;
-        if (string.IsNullOrWhiteSpace(wanted)) project = ChatCommand.PickProject(projects);
+        if (string.IsNullOrWhiteSpace(wanted)) project = ChatCommand.PickProject(projects, _renderer.Rich);
         else
         {
             var resolution = ProjectResolver.Resolve(projects, wanted, Environment.CurrentDirectory);
@@ -198,7 +198,7 @@ public sealed class ChatSession
                 _renderer.Info(Lang.T("Belum ada sesi lain di project ini.", "No other session in this project yet."));
                 return;
             }
-            session = ChatCommand.PickSession(sessions);
+            session = ChatCommand.PickSession(sessions, _renderer.Rich);
             if (session is null)
             {
                 StartNewSession();
@@ -314,7 +314,7 @@ public sealed class ChatSession
         var later = Lang.T("Nanti — biarkan menunggu, jawab di halaman thread", "Later — leave it waiting, answer on the thread page");
         var menu = new ChoiceMenu(
             [.. options.Select(o => $"{o.Key}  {ChatRenderer.Inline(o.Text, markup: false)}"), $"⎋  {later}"],
-            Lang.T("↑/↓ pilih · Enter jawab · huruf/angka langsung · Esc nanti", "↑/↓ choose · Enter answer · letter/number at once · Esc later"));
+            Lang.T("↑/↓ pilih · Enter jawab · huruf/angka langsung · Esc nanti", "↑/↓ choose · Enter answer · letter/number at once · Esc later"), _renderer.Rich);
 
         var treatControlC = Console.TreatControlCAsInput;
         Console.TreatControlCAsInput = true;

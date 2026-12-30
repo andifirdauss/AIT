@@ -60,8 +60,7 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
 
     private async Task<FollowResult> FollowLiveAsync(ChatThreadState state, bool interactive, bool restarted, ChannelReader<AppEvent> events, CancellationToken cancellationToken)
     {
-        // The live area keeps the height of its tallest draw, so the block folded at the end would leave the rows of
-        // the running stages blank below it: the area is cleared and the folded block written once after it.
+        // A final report may be taller than the console. Clear the cropped live frame and print it once unconstrained.
         FollowResult? result = null;
         await AnsiConsole.Live(renderer.Progress(state, interactive))
             .AutoClear(true)
@@ -105,7 +104,6 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
                     // The final status can come before the last task events; one read settles the details.
                     var detail = await api.GetThreadAsync(state.ThreadId, cancellationToken);
                     state.Apply(detail);
-                    draw();
                     return new FollowResult(detail, Detached: false);
                 }
 
@@ -130,6 +128,7 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
                             {
                                 cancelArmed = DateTime.UtcNow;
                                 state.Notice = Lang.T("Tekan Ctrl+C sekali lagi untuk membatalkan thread.", "Press Ctrl+C once more to cancel the thread.");
+                                if (!renderer.Rich) renderer.Info(state.Notice);
                             }
                         }
                         else if (key.Key == ConsoleKey.Escape)
@@ -141,6 +140,7 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
                         {
                             renderer.Verbose = !renderer.Verbose;
                             state.Notice = renderer.Verbose ? Lang.T("Output tugas ditampilkan.", "Task output shown.") : Lang.T("Output tugas disembunyikan.", "Task output hidden.");
+                            if (!renderer.Rich) renderer.Info(state.Notice);
                         }
                     }
 

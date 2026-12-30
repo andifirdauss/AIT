@@ -19,8 +19,9 @@ public sealed partial class PlannerToolRunner
         try
         {
             var description = await databases.DescribeTableAsync(database, table, cancellationToken);
-            await progress.DetailAsync(Lang.T($"{description.Columns.Count} kolom · {description.RowCount} baris", $"{description.Columns.Count} columns · {description.RowCount} rows"),
-                cancellationToken, hang: Hang(prefix));
+            if (progress.Detailed)
+                await progress.DetailAsync(Lang.T($"{description.Columns.Count} kolom · {description.RowCount} baris", $"{description.Columns.Count} columns · {description.RowCount} rows"),
+                    cancellationToken, hang: Hang(prefix));
             return new PlannerToolOutcome(DatabaseToolText.Describe(description, database), null);
         }
         catch (DatabaseToolException ex)

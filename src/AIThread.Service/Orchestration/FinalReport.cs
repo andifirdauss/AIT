@@ -34,7 +34,7 @@ public static partial class FinalReport
     // listed like the others. A failed test makes the thread "Selesai sebagian": the change does not work yet.
     // retryHint (chat threads) tells how to run planned tasks that did not succeed again with "ulangi" (RetryReply).
     public static string Status(ExecutionSummary execution, VerificationReport? verification, TestingReport? testing = null, UnitTestReport? unitTests = null,
-        bool retryHint = false)
+        bool retryHint = false, bool visual = true)
     {
         var planned = execution.Results.Where(r => !IsFixTask(r.TaskKey)).ToList();
         var succeeded = planned.Count(r => r.Status == ThreadTaskStatus.Succeeded);
@@ -43,7 +43,7 @@ public static partial class FinalReport
             : succeeded < planned.Count || verificationFailed || testing?.Outcome == TestingReport.Failed || unitTests?.Outcome == UnitTestReport.Failed ? ("🟡", Lang.T("Selesai sebagian", "Partly completed"))
             : ("✅", Lang.T("Selesai", "Completed"));
 
-        var parts = new List<string> { $"{icon} **{label}**", Lang.T($"{succeeded}/{planned.Count} tugas", $"{succeeded}/{planned.Count} tasks") };
+        var parts = new List<string> { (visual ? icon + " " : "") + $"**{label}**", Lang.T($"{succeeded}/{planned.Count} tugas", $"{succeeded}/{planned.Count} tasks") };
         var lastBuild = verification?.Rounds.LastOrDefault(r => r.Build is not null)?.Build;
         if (lastBuild is not null) parts.Add(BuildLabel(lastBuild));
         var lastReview = verification?.Rounds.LastOrDefault(r => r.Review is not null)?.Review;
@@ -53,9 +53,10 @@ public static partial class FinalReport
         if (testing is not null) parts.Add(TestingLabel(testing));
 
         var builder = new StringBuilder(string.Join(" · ", parts)).Append("\n\n");
-        var attention = Attention(execution, verificationFailed ? verification!.Rounds.LastOrDefault() : null);
+        var attention = Attention(execution, verificationFailed ? verification!.Rounds.LastOrDefault() : null, visual);
         if (unitTests is not null)
-            attention.AddRange(unitTests.Tests.Where(t => t.IsProblem).Select(t => Lang.T($"🧪 **{t.Number}** {OneLine(t.Title)}: {OneLine(t.Message ?? "gagal")}", $"🧪 **{t.Number}** {OneLine(t.Title)}: {OneLine(t.Message ?? "failed")}")));
+            attention.AddRange(unitTests.Tests.Where(t => t.IsProblem).Select(t =>
+                $"{(visual ? "🧪 " : "")}**{t.Number}** {OneLine(t.Title)}: {OneLine(t.Message ?? Lang.T("gagal", "failed"))}"));
         if (attention.Count > 0)
         {
             builder.Append(Lang.T("**Perlu perhatian**\n", "**Needs attention**\n"));
@@ -63,7 +64,7 @@ public static partial class FinalReport
             builder.Append('\n');
         }
         if (retryHint && succeeded < planned.Count)
-            builder.Append(Lang.T("🔁 Balas `ulangi` untuk menjalankan lagi tugas yang belum berhasil dengan rencana yang sama (planner tidak dipanggil).\n\n", "🔁 Reply `retry` to run the tasks that did not succeed again with the same plan (the planner is not called).\n\n"));
+            builder.Append(visual ? "🔁 " : "").Append(Lang.T("Balas `ulangi` untuk menjalankan lagi tugas yang belum berhasil dengan rencana yang sama (planner tidak dipanggil).\n\n", "Reply `retry` to run the tasks that did not succeed again with the same plan (the planner is not called).\n\n"));
         return builder.ToString();
     }
 
@@ -106,10 +107,10 @@ public static partial class FinalReport
     //   **🧭 Test lanjutan yang disarankan**
     //   1. **Approve level 1 oleh atasan** — status harus Menunggu HR · `atasan01` · ✅ lolos
     // and how to run one. Null when there are none.
-    public static string? FollowUps(TestingReport report)
+    private static string? FollowUps(TestingReport report, bool visual)
     {
         if (report.FollowUps.Count == 0) return null;
-        var builder = new StringBuilder(Lang.T("\n**🧭 Test lanjutan yang disarankan**\n\n", "\n**🧭 Suggested follow-up tests**\n\n"));
+        var builder = new StringBuilder(visual ? "\n**🧭 " : "\n**").Append(Lang.T("Test lanjutan yang disarankan**\n\n", "Suggested follow-up tests**\n\n"));
         foreach (var followUp in report.FollowUps)
         {
             builder.Append($"{followUp.Number}. **{OneLine(followUp.Title)}**");
@@ -127,9 +128,9 @@ public static partial class FinalReport
         return builder.ToString();
     }
 
-    public static string Testing(TestingReport report)
+    public static string Testing(TestingReport report, bool visual = true)
     {
-        var builder = new StringBuilder("\n\n**🧪 Testing**");
+        var builder = new StringBuilder(visual ? "\n\n**🧪 Testing**" : "\n\n**Testing**");
         if (report.Outcome == TestingReport.Skipped)
             return builder.Append(Lang.T(" dilewati", " skipped")).Append(report.Summary is null ? string.Empty : $" — {OneLine(report.Summary)}").ToString();
 
@@ -141,7 +142,7 @@ public static partial class FinalReport
         if (report.AppStarted is not null) builder.Append(Lang.T(" · dijalankan AIT ", " · started by AIT ")).Append(Code(report.AppStarted));
         builder.Append('\n');
         if (report.DefaultDevPassword)
-            builder.Append(Lang.T($"\nℹ️ Login akun uji memakai password dev bawaan {Code(TestingSettings.DefaultDevPassword)}. Bila aplikasi memakai password lain di dev, isi di Proyek > Detail → Akun uji.\n", $"\nℹ️ Test accounts log in with the default dev password {Code(TestingSettings.DefaultDevPassword)}. If the application uses another password in dev, set it in Project > Detail → Test accounts.\n"));
+            builder.Append(visual ? "\nℹ️ " : "\n").Append(Lang.T($"Login akun uji memakai password dev bawaan {Code(TestingSettings.DefaultDevPassword)}. Bila aplikasi memakai password lain di dev, isi di Proyek > Detail → Akun uji.\n", $"Test accounts log in with the default dev password {Code(TestingSettings.DefaultDevPassword)}. If the application uses another password in dev, set it in Project > Detail → Test accounts.\n"));
         if (report.Error is not null)
         {
             // The URL the sentence starts with and the command AIT tried as code; the command holds the URL too, so only
@@ -150,7 +151,7 @@ public static partial class FinalReport
             var at = report.BaseUrl is null ? -1 : error.IndexOf(report.BaseUrl, StringComparison.Ordinal);
             if (at >= 0) error = error[..at] + Code(report.BaseUrl!) + error[(at + report.BaseUrl!.Length)..];
             if (report.AppCommand is not null) error = error.Replace(report.AppCommand, Code(report.AppCommand));
-            builder.Append("\n⚠️ ").Append(error).Append('\n');
+            builder.Append(visual ? "\n⚠️ " : Lang.T("\nPeringatan: ", "\nWarning: ")).Append(error).Append('\n');
         }
         if (!string.IsNullOrWhiteSpace(report.AppOutput)) builder.Append(Lang.T("\n**Output aplikasi**\n", "\n**Application output**\n")).Append(CodeBlock(report.AppOutput, "text"));
         if (report.Summary is not null) builder.Append(Lang.T("\n**Catatan Tester:** ", "\n**Tester notes:** ")).Append(OneLine(report.Summary)).Append('\n');
@@ -160,7 +161,12 @@ public static partial class FinalReport
             builder.Append('\n');
             foreach (var scenario in report.Scenarios)
             {
-                var icon = scenario.Status switch { TestingReport.Passed => "✅", TestingReport.Failed => "❌", _ => "🚫" };
+                var icon = scenario.Status switch
+                {
+                    TestingReport.Passed => visual ? "✅" : "OK:",
+                    TestingReport.Failed => visual ? "❌" : Lang.T("Gagal:", "Failed:"),
+                    _ => visual ? "🚫" : Lang.T("Terhalang:", "Blocked:")
+                };
                 builder.Append($"- {icon} **{OneLine(scenario.Title)}**");
                 if (scenario.Actor is not null) builder.Append(" (").Append(Code(scenario.Actor)).Append(')');
                 // A scenario that could not run because of the whole test says so in the line above already.
@@ -190,7 +196,7 @@ public static partial class FinalReport
                 builder.Append('\n').Append(Code($"{request.Method} {path}")).Append(" → ");
                 if (request.Error is not null)
                 {
-                    builder.Append("❌ ").Append(OneLine(request.Error)).Append('\n');
+                    builder.Append(visual ? "❌ " : Lang.T("Gagal: ", "Failed: ")).Append(OneLine(request.Error)).Append('\n');
                     continue;
                 }
                 builder.Append($"**{request.Status} {request.Reason}** · {request.DurationMs} ms");
@@ -203,12 +209,12 @@ public static partial class FinalReport
                 builder.Append(Lang.T($"\n… {report.Requests.Count - MaxReportedRequests} request lain ada di halaman thread.\n", $"\n… {report.Requests.Count - MaxReportedRequests} more requests are on the thread page.\n"));
         }
 
-        if (FollowUps(report) is { } followUps) builder.Append(followUps);
+        if (FollowUps(report, visual) is { } followUps) builder.Append(followUps);
 
         // Last, so the question is what the developer reads at the end of the answer.
         if (report.LoginNeeded is not null)
         {
-            builder.Append(Lang.T("\n🔐 **Tester butuh login** — ", "\n🔐 **Tester needs a login** — ")).Append(OneLine(report.LoginNeeded));
+            builder.Append(visual ? "\n🔐 " : "\n").Append(Lang.T("**Tester butuh login** — ", "**Tester needs a login** — ")).Append(OneLine(report.LoginNeeded));
             if (report.LoginUrl is not null) builder.Append(" (").Append(Code(report.LoginUrl)).Append(')');
             builder.Append("\n\n").Append(report.AskedLogin && report.LoginKind == TestingReport.LoginKindDevPassword
                 ? Lang.T("Password dev project ditolak aplikasi. Balas pesan ini dengan `password dev <nilai>`: AIT menyimpannya sebagai password dev project ", "The application rejected the project dev password. Reply to this message with `dev password <value>`: AIT stores it as the project dev password ") +
@@ -218,17 +224,19 @@ public static partial class FinalReport
                 ? Lang.T("Balas pesan ini dengan `login <username> <password>` (akun uji) untuk menjalankan testing lagi dengan akun itu. ", "Reply to this message with `login <username> <password>` (a test account) to run the testing again with that account. ") +
                   Lang.T("AIT tidak menyimpannya ke disk dan tidak mengirim password ke model (tester hanya melihat `{{password}}`); ", "AIT does not store it on disk and never sends the password to a model (the tester only sees `{{password}}`); ") +
                   Lang.T("login diingat selama sesi chat ini agar tidak ditanya ulang. Password tetap tercatat di riwayat chat Anda, jadi pakai akun uji.\n", "the login is remembered for this chat session so you are not asked again. The password stays in your chat history, so use a test account.\n")
-                : Lang.T("Jalankan lagi lewat **🧪 Ulangi testing** di detail thread dan isi username & password di sana.\n", "Run it again with **🧪 Test again** in the thread detail and fill in the username & password there.\n"));
+                : Lang.T("Jalankan lagi lewat **Ulangi testing** di detail thread dan isi username & password di sana.\n", "Run it again with **Test again** in the thread detail and fill in the username & password there.\n"));
         }
         // The footer adds its own blank line.
         return builder.ToString().TrimEnd('\n');
     }
 
     // A thread that only ran tests: "🧪 **Pengujian** · unit test: 1 gagal · testing lolos".
-    public static string TestOnlyStatus(UnitTestReport? unitTests, TestingReport? testing)
+    public static string TestOnlyStatus(UnitTestReport? unitTests, TestingReport? testing, bool visual = true)
     {
         var failed = unitTests?.Outcome == UnitTestReport.Failed || testing?.Outcome == TestingReport.Failed;
-        var parts = new List<string> { failed ? Lang.T("🟡 **Pengujian selesai, ada yang gagal**", "🟡 **Testing finished, something failed**") : Lang.T("🧪 **Pengujian selesai**", "🧪 **Testing finished**"), Lang.T("tanpa perubahan kode", "no code change") };
+        var icon = !visual ? "" : failed ? "🟡 " : "🧪 ";
+        var label = failed ? Lang.T("**Pengujian selesai, ada yang gagal**", "**Testing finished, something failed**") : Lang.T("**Pengujian selesai**", "**Testing finished**");
+        var parts = new List<string> { icon + label, Lang.T("tanpa perubahan kode", "no code change") };
         if (unitTests is not null) parts.Add(UnitTestLabel(unitTests));
         if (testing is not null) parts.Add(TestingLabel(testing));
         return string.Join(" · ", parts) + "\n\n";
@@ -236,9 +244,9 @@ public static partial class FinalReport
 
     // Every test the thread ran, with what changed: "❌ **UT-0012** Simpan tanpa nama ditolak — lolos → gagal: ...".
     // Tests that stayed passing are counted, not listed.
-    public static string UnitTests(UnitTestReport report)
+    public static string UnitTests(UnitTestReport report, bool visual = true)
     {
-        var builder = new StringBuilder("\n\n**🧪 Unit test**");
+        var builder = new StringBuilder(visual ? "\n\n**🧪 Unit test**" : "\n\n**Unit test**");
         if (report.Summary is not null) builder.Append(" · ").Append(OneLine(report.Summary));
         builder.Append('\n');
         var listed = report.Tests.Where(t => t.Verdict is not (UnitTestReportItem.Ok or UnitTestReportItem.Retired)).ToList();
@@ -253,17 +261,17 @@ public static partial class FinalReport
                 UnitTestReportItem.Flaky => "〰️",
                 _ => "⏭️"
             };
-            builder.Append($"- {icon} **{test.Number}** {OneLine(test.Title)} — {UnitTestVerdictLabel(test)}");
+            builder.Append("- ").Append(visual ? icon + " " : "").Append($"**{test.Number}** {OneLine(test.Title)} — {UnitTestVerdictLabel(test)}");
             var detail = test.SkipReason ?? (test.Verdict is UnitTestReportItem.Fixed ? null : test.Message);
             if (!string.IsNullOrWhiteSpace(detail)) builder.Append(": ").Append(Code(Clip(OneLine(detail), MaxUnitTestDetailChars)));
             builder.Append('\n');
         }
         if (listed.Count > MaxReportedUnitTests) builder.Append(Lang.T($"- … {listed.Count - MaxReportedUnitTests} lainnya ada di halaman thread\n", $"- … {listed.Count - MaxReportedUnitTests} more are on the thread page\n"));
         foreach (var retired in report.Tests.Where(t => t.Verdict == UnitTestReportItem.Retired))
-            builder.Append(Lang.T($"- 🗃️ **{retired.Number}** {OneLine(retired.Title)} — ditandai obsolete, menunggu konfirmasi hapus di Proyek > Detail\n", $"- 🗃️ **{retired.Number}** {OneLine(retired.Title)} — marked obsolete, waiting for the deletion to be confirmed in Project > Detail\n"));
+            builder.Append(visual ? "- 🗃️ " : "- ").Append($"**{retired.Number}** {OneLine(retired.Title)} — ").Append(Lang.T("ditandai obsolete, menunggu konfirmasi hapus di Proyek > Detail\n", "marked obsolete, waiting for the deletion to be confirmed in Project > Detail\n"));
         foreach (var restored in report.Restored.Take(MaxReportedUnitTests))
-            builder.Append($"- 🔄 **{restored.Number}** `{restored.File}` — {UnitTestStage.RestoreLabel(restored)}\n");
-        foreach (var note in report.Notes) builder.Append($"- 💡 {OneLine(note)}\n");
+            builder.Append(visual ? "- 🔄 " : "- ").Append($"**{restored.Number}** `{restored.File}` — {UnitTestStage.RestoreLabel(restored)}\n");
+        foreach (var note in report.Notes) builder.Append(visual ? "- 💡 " : "- ").Append(OneLine(note)).Append('\n');
         // The footer adds its own blank line.
         return builder.ToString().TrimEnd('\n');
     }
@@ -336,44 +344,46 @@ public static partial class FinalReport
         Guid threadId,
         IReadOnlyList<RouterQuotaDto>? quotas = null,
         DateTime? now = null,
-        int secretsMasked = 0)
+        int secretsMasked = 0,
+        bool visual = true)
     {
         // Two spaces: terminals render ⏱️ and 🪙 as one cell but draw them two cells wide.
-        var parts = new List<string> { $"⏱️  {Duration(elapsed)}", $"🪙  {Tokens(tokens)} token" };
-        if (secretsMasked > 0) parts.Add(Lang.T($"🔒 {secretsMasked} secret disamarkan", $"🔒 {secretsMasked} secret(s) masked"));
+        string Icon(string value) => visual ? value + " " : string.Empty;
+        var parts = new List<string> { Icon("⏱️ ") + Duration(elapsed), Icon("🪙 ") + $"{Tokens(tokens)} token" };
+        if (secretsMasked > 0) parts.Add(Icon("🔒") + Lang.T($"{secretsMasked} secret disamarkan", $"{secretsMasked} secret(s) masked"));
 
         var memory = new List<string>();
         if (memoriesUsed > 0) memory.Add(Lang.T($"{memoriesUsed} memory dipakai", $"{memoriesUsed} memories used"));
         if (extraction is { Failed: true }) memory.Add(Lang.T("memory gagal diekstrak", "memory extraction failed"));
         else if (extraction is not null) memory.Add(extraction.Saved > 0 ? Lang.T($"+{extraction.Saved} memory baru", $"+{extraction.Saved} new memory") : Lang.T("tidak ada memory baru", "no new memory"));
-        if (memory.Count > 0) parts.Add("🧠 " + string.Join(", ", memory));
+        if (memory.Count > 0) parts.Add(Icon("🧠") + string.Join(", ", memory));
 
-        if (wikiIntervalHours is { } hours) parts.Add(Lang.T($"📚 Wiki masuk antrian rangkuman berikutnya (tiap {hours} jam)", $"📚 Wiki queued for the next summary (every {hours} h)"));
+        if (wikiIntervalHours is { } hours) parts.Add(Icon("📚") + Lang.T($"Wiki masuk antrian rangkuman berikutnya (tiap {hours} jam)", $"Wiki queued for the next summary (every {hours} h)"));
 
         var builder = new StringBuilder("\n\n").Append(string.Join(" · ", parts)).Append('\n');
-        if (quotas is { Count: > 0 }) builder.Append('\n').Append(Quotas(quotas, now ?? DateTime.UtcNow));
+        if (quotas is { Count: > 0 }) builder.Append('\n').Append(Quotas(quotas, now ?? DateTime.UtcNow, visual));
         if (!string.IsNullOrWhiteSpace(dashboardUrl))
-            builder.Append($"\n🔗 Detail & rollback: {dashboardUrl.TrimEnd('/')}/Thread/Detail/{threadId}\n");
+            builder.Append('\n').Append(Icon("🔗")).Append($"Detail & rollback: {dashboardUrl.TrimEnd('/')}/Thread/Detail/{threadId}\n");
         return builder.ToString();
     }
 
     // "📊 Sisa kuota", then per account its limits as bars, the bar first so they line up:
     //   - **Claude Code · Andi**
     //     - 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 95% · session (5h) · reset 4j 53m
-    public static string Quotas(IReadOnlyList<RouterQuotaDto> quotas, DateTime now)
+    public static string Quotas(IReadOnlyList<RouterQuotaDto> quotas, DateTime now, bool visual = true)
     {
-        var builder = new StringBuilder(Lang.T("📊 **Sisa kuota**\n", "📊 **Remaining quota**\n"));
+        var builder = new StringBuilder(visual ? "📊 " : "").Append(Lang.T("**Sisa kuota**\n", "**Remaining quota**\n"));
         foreach (var account in quotas.OrderBy(q => q.Plan, StringComparer.OrdinalIgnoreCase).ThenBy(q => q.Name, StringComparer.OrdinalIgnoreCase))
         {
             var label = string.Equals(account.Plan, account.Name, StringComparison.OrdinalIgnoreCase) ? account.Plan : $"{account.Plan} · {account.Name}";
             builder.Append("- **").Append(label).Append("**\n");
             foreach (var window in account.Windows)
-                builder.Append("  - ").Append(QuotaWindow(window, now)).Append('\n');
+                builder.Append("  - ").Append(QuotaWindow(window, now, visual)).Append('\n');
         }
         return builder.ToString();
     }
 
-    private static string QuotaWindow(RouterQuotaWindowDto window, DateTime now)
+    private static string QuotaWindow(RouterQuotaWindowDto window, DateTime now, bool visual)
     {
         var amount = window.Unlimited ? Lang.T("tanpa batas", "unlimited")
             : window.RemainingPercent switch
@@ -383,7 +393,7 @@ public static partial class FinalReport
                 < 1 => "<1%",
                 double p => $"{Math.Round(p, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)}%"
             };
-        var bar = window.Unlimited ? QuotaBar(100) : window.RemainingPercent is { } percent ? QuotaBar(percent) : null;
+        var bar = !visual ? null : window.Unlimited ? QuotaBar(100) : window.RemainingPercent is { } percent ? QuotaBar(percent) : null;
         var text = (bar is null ? string.Empty : bar + " ") + $"{amount} · {window.Name}";
         if (window.ResetAt is { } reset && reset > now) text += $" · reset {Remaining(reset - now)}";
         return text;
@@ -408,7 +418,7 @@ public static partial class FinalReport
         ? $"{elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)}s"
         : $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds:00}s";
 
-    public static string Tokens(int tokens) => tokens switch
+    public static string Tokens(long tokens) => tokens switch
     {
         >= 1_000_000 => $"{(tokens / 1_000_000.0).ToString("0.0", CultureInfo.InvariantCulture)}M",
         >= 1_000 => $"{(tokens / 1_000.0).ToString("0.0", CultureInfo.InvariantCulture)}k",
@@ -431,20 +441,22 @@ public static partial class FinalReport
         : review.Issues.Count == 0 ? Lang.T("reviewer setuju", "reviewer approved")
         : Lang.T($"reviewer: {review.Issues.Count} masalah", $"reviewer: {review.Issues.Count} issues");
 
-    private static List<string> Attention(ExecutionSummary execution, VerificationRound? failedRound)
+    private static List<string> Attention(ExecutionSummary execution, VerificationRound? failedRound, bool visual)
     {
         var lines = new List<string>();
         foreach (var result in execution.Results.Where(r => r.Status != ThreadTaskStatus.Succeeded))
         {
-            var icon = result.Status == ThreadTaskStatus.Skipped ? "⏩" : "❌";
+            var icon = result.Status == ThreadTaskStatus.Skipped
+                ? visual ? "⏩" : Lang.T("Dilewati:", "Skipped:")
+                : visual ? "❌" : Lang.T("Gagal:", "Failed:");
             var reason = OneLine(result.Error ?? (result.Status == ThreadTaskStatus.Skipped ? Lang.T("dilewati", "skipped") : Lang.T("gagal", "failed")));
             lines.Add($"{icon} **{result.TaskKey}** {Code(result.File)}: {reason}");
         }
 
         if (failedRound?.Build is { Status: "failed" } build)
-            lines.AddRange(build.Errors.Take(MaxAttentionErrors).Select(e => $"🔨 {Code(OneLine(e))}"));
+            lines.AddRange(build.Errors.Take(MaxAttentionErrors).Select(e => (visual ? "🔨 " : "Build: ") + Code(OneLine(e))));
         if (failedRound?.Review is { Error: null } review)
-            lines.AddRange(review.Issues.Select(i => $"🔎 {Code(i.File)}: {OneLine(i.Problem)}"));
+            lines.AddRange(review.Issues.Select(i => (visual ? "🔎 " : "Reviewer: ") + $"{Code(i.File)}: {OneLine(i.Problem)}"));
         return lines;
     }
 

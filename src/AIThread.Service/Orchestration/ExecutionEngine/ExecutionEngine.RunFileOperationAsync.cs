@@ -13,11 +13,11 @@ public sealed partial class ExecutionEngine
         ExecutionRequest request,
         TaskLine columns,
         ThreadRecorder recorder,
-        ClientProgress progress,
         CancellationToken cancellationToken)
     {
         if (!request.Nested && recorder.Thread.RetryCount == 0) ThreadBenchmark.Current?.ExecutionStarted();
         var stopwatch = Stopwatch.StartNew();
+        columns.Started();
         await recorder.UpdateTaskAsync(entity, e =>
         {
             e.Status = ThreadTaskStatus.Running;
@@ -36,6 +36,6 @@ public sealed partial class ExecutionEngine
         }
 
         stopwatch.Stop();
-        return await FinishAsync(task, entity, outcome, stopwatch, NoModel, columns, recorder, progress, cancellationToken);
+        return await FinishAsync(task, entity, outcome, stopwatch, columns, recorder, cancellationToken);
     }
 }

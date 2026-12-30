@@ -46,7 +46,7 @@ public sealed partial class ThreadOrchestrator
 
         if (wrapper is not null) await progress.PhaseAsync("📦", Lang.T($"Rangkuman · {wrapper.Model}", $"Summary · {wrapper.Model}"), cancellationToken);
         await progress.FinalAsync(FinalReport.Status(execution, verification?.Report, testing?.Report, unitReport,
-            retryHint: request.Source == ThreadSource.ClaudeCode), cancellationToken);
+            retryHint: request.Source == ThreadSource.ClaudeCode, visual: progress.Visual), cancellationToken);
 
         // Without the wrapper's text the developer still gets the plan summary between the status and the files.
         var wrapClock = Stopwatch.StartNew();
@@ -91,8 +91,8 @@ public sealed partial class ThreadOrchestrator
             finalText += "\n\n" + warning;
             await progress.FinalAsync("\n\n" + warning + "\n", cancellationToken);
         }
-        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport), cancellationToken);
-        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report), cancellationToken);
+        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport, progress.Visual), cancellationToken);
+        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report, progress.Visual), cancellationToken);
 
         var succeeded = execution.Results.Count(r => r.Status == ThreadTaskStatus.Succeeded);
         var status = succeeded == 0 ? ThreadStatus.Failed : ThreadStatus.Completed;

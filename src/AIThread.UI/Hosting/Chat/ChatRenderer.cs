@@ -6,20 +6,22 @@ using AIThread.Service.Approvals;
 using AIThread.Service.Orchestration;
 using Spectre.Console;
 using Spectre.Console.Rendering;
+using static AIThread.Service.Orchestration.FinalReport;
 
 namespace AIThread.UI.Hosting.Chat;
 
 // One answer to a permission request: Key and Number pick it at once, Text is its inline Markdown label.
 public sealed record ApprovalOption(char Key, char Number, ApprovalDecision Decision, string Text);
 
-// How aithread chat shows a thread. Rich: Spectre.Console, the progress as a live block (status with spinner, the
-// planner's last tools, the task table) that stays on screen when the thread ends. Plain (output redirected, or -p):
-// one line per change without ANSI, errors to stderr.
+// The interactive terminal keeps a live phase report. Plain and redirected output stream changes without ANSI.
 public sealed partial class ChatRenderer(bool rich)
 {
     private static readonly string[] Spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-    public bool Rich { get; } = rich;
+    public CliOutputOptions Options { get; set; }
+    public bool Rich => rich && Options.Style != CliOutputStyle.Plain;
+    private bool Compact => Options.Detail == CliOutputDetail.Compact;
+    private bool Detailed => Options.Detail == CliOutputDetail.Detailed;
 
     public bool Verbose { get; set; }
 
@@ -27,31 +29,34 @@ public sealed partial class ChatRenderer(bool rich)
     public bool Quiet { get; set; }
 
     public static ChatRenderer ForConsole(bool forcePlain) =>
-        new(!forcePlain && !Console.IsOutputRedirected && AnsiConsole.Profile.Capabilities.Ansi);
+        new(!forcePlain && !Console.IsOutputRedirected && AnsiConsole.Profile.Capabilities.Ansi)
+        {
+            Options = forcePlain ? new(CliOutputDetail.Detailed, CliOutputStyle.Plain) : default
+        };
 
     public void Info(string text)
     {
         if (Quiet) return;
         if (Rich) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(text)}[/]");
-        else Console.Out.WriteLine(text);
+        else Console.Out.WriteLine(Clean(text));
     }
 
     public void Success(string text)
     {
         if (Rich) AnsiConsole.MarkupLine($"[green]{Markup.Escape(text)}[/]");
-        else Console.Out.WriteLine(text);
+        else Console.Out.WriteLine(Clean(text));
     }
 
     public void Error(string text)
     {
         if (Rich) AnsiConsole.MarkupLine($"[red]{Markup.Escape(text)}[/]");
-        else Console.Error.WriteLine(text);
+        else Console.Error.WriteLine(Clean(text));
     }
 
     public void Text(string text)
     {
         if (Rich) AnsiConsole.Write(new Text(text + "\n"));
-        else Console.Out.WriteLine(text);
+        else Console.Out.WriteLine(Clean(text));
     }
 
     public void Banner(ProjectDto project, string baseUrl, string session)
@@ -94,359 +99,99 @@ public sealed partial class ChatRenderer(bool rich)
         AnsiConsole.WriteLine();
     }
 
-    // The live block of a running thread (rich): a vertical stepper of the thread's stages (Planner, Execution,
-    // Verification, Testing, Summary), each with its state and time. The running stage shows what happens in it (the
-    // planner's tools, the tasks, the log of the checks); a finished stage folds into one line, so the block left on
-    // screen when the thread ends stays short. The answer and the changed files follow in Summary.
-    //
-    // The rail (│) runs down the left column beside every row of a stage, also beside the screen lines of a wrapped
-    // entry: the content column has a fixed width, so each entry is measured at that width and the rail and the
-    // continuation under its branch are repeated for every line it takes.
-    public IRenderable Progress(ChatThreadState state, bool interactive)
-    {
-        const int timeWidth = 7;
-        var rows = new List<IRenderable>();
-        var spinner = Spinner[(int)(state.Clock.ElapsedMilliseconds / 100 % Spinner.Length)];
-        // Glyph column 1 + 1 padding, content padding 2, time column.
-        var contentWidth = Math.Max(20, AnsiConsole.Profile.Width - 4 - timeWidth);
-        var textWidth = contentWidth - 3;
-        var grid = new Grid()
-            .AddColumn(new GridColumn().NoWrap().PadRight(1))
-            .AddColumn(new GridColumn().Width(contentWidth).PadRight(2))
-            .AddColumn(new GridColumn().NoWrap().Width(timeWidth).RightAligned());
-
-        if (state.Status == ThreadStatus.Pending)
-            grid.AddRow(new Markup($"[cyan]{spinner}[/]"), new Markup($"[cyan]{Markup.Escape(StatusLabel(ThreadStatus.Pending))}[/]"),
-                new Markup($"[grey]{Seconds(state.Clock.ElapsedMilliseconds)}[/]"));
-
-        foreach (var phase in state.Phases())
-        {
-            var (glyph, color) = phase.State switch
-            {
-                PhaseState.Running => (spinner, "cyan"),
-                PhaseState.Done when PhaseFailed(phase.Phase, state) => ("✖", "red"),
-                PhaseState.Done => ("✔", "green"),
-                PhaseState.Stopped => (Icon(state.Status), StatusColor(state.Status)),
-                _ => ("·", "grey")
-            };
-            var escaped = Markup.Escape(PhaseTitle(phase.Phase, state));
-            var title = new Markup(phase.State switch { PhaseState.Waiting => $"[grey]{escaped}[/]", PhaseState.Running => $"[bold]{escaped}[/]", _ => escaped });
-            var body = PhaseBody(phase, state, textWidth);
-            // A wrapped title keeps the rail below its glyph when entries follow.
-            grid.AddRow(
-                new Markup($"[{color}]{glyph}[/]" + Repeat(body.Count > 0 ? "\n[grey]│[/]" : "\n ", LinesOf(title, contentWidth) - 1)),
-                title,
-                new Markup($"[grey]{(phase.Ms is { } ms ? Seconds(ms) : string.Empty)}[/]"));
-
-            // One entry per line under the stage; the last closes it with └─ once the stage stopped growing.
-            for (var i = 0; i < body.Count; i++)
-            {
-                var last = i == body.Count - 1 && phase.State != PhaseState.Running;
-                var lines = LinesOf(body[i], textWidth);
-                var line = new Grid().AddColumn(new GridColumn().NoWrap().Width(2).PadRight(1)).AddColumn(new GridColumn().Width(textWidth));
-                line.AddRow(new Markup($"[grey]{(last ? "└─" : "├─")}{Repeat(last ? "\n " : "\n│", lines - 1)}[/]"), body[i]);
-                grid.AddRow(new Markup($"[grey]│{Repeat("\n│", lines - 1)}[/]"), line, new Text(string.Empty));
-            }
-        }
-        rows.Add(grid);
-
-        var tasks = state.Tasks;
-        if (Verbose && !state.IsFinal)
-            foreach (var task in tasks.Where(t => t.Status == ThreadTaskStatus.Running))
-            {
-                var output = state.OutputOf(task.Id).ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).TakeLast(8);
-                var text = string.Join("\n", output);
-                if (text.Length > 0)
-                    rows.Add(new Panel(new Text(text, new Style(Spectre.Console.Color.Grey))).Header(Markup.Escape(task.TaskKey)).BorderColor(Spectre.Console.Color.Grey));
-            }
-
-        if (state.Notice is { } notice) rows.Add(new Markup($"[yellow]{Markup.Escape(notice)}[/]"));
-        else if (interactive && !state.IsFinal)
-            rows.Add(new Markup($"[grey]{Markup.Escape(Lang.T("Ctrl+C batalkan · Esc lepas (thread lanjut di latar belakang) · v output tugas", "Ctrl+C cancel · Esc detach (the thread goes on in the background) · v task output"))}[/]"));
-
-        return new Rows(rows);
-    }
-
-    // Screen lines the renderable takes at that width.
-    private static int LinesOf(IRenderable renderable, int width)
-    {
-        var console = AnsiConsole.Console;
-        var segments = renderable.Render(RenderOptions.Create(console, console.Profile.Capabilities), width);
-        return Math.Max(1, Segment.SplitLines(segments, width).Count);
-    }
-
-    private static string Repeat(string text, int times) => times <= 0 ? string.Empty : string.Concat(Enumerable.Repeat(text, times));
-
-    private static string PhaseTitle(ChatPhase phase, ChatThreadState state)
-    {
-        var detail = state.Detail;
-        switch (phase)
-        {
-            case ChatPhase.Planning:
-                var planner = "🧠 Planner" + (detail?.PlannerModel is { Length: > 0 } model ? " · " + model : string.Empty);
-                return state.ToolCount > 0 ? planner + Lang.T($" · {state.ToolCount} alat", $" · {state.ToolCount} tools") : planner;
-            case ChatPhase.Executing:
-                var planned = state.Tasks.Where(t => !IsFixTask(t)).ToList();
-                var finished = planned.Count(t => t.Status is not (ThreadTaskStatus.Pending or ThreadTaskStatus.Running));
-                return Lang.T("🚀 Eksekusi", "🚀 Execution") + (planned.Count > 0 ? Lang.T($" · {finished}/{planned.Count} tugas", $" · {finished}/{planned.Count} tasks") : string.Empty);
-            case ChatPhase.Verifying:
-                return Lang.T("🔍 Verifikasi", "🔍 Verification") + (detail?.ReviewerModel is { Length: > 0 } reviewer ? " · " + reviewer : string.Empty);
-            case ChatPhase.Testing:
-                return "🧪 Testing" + (detail?.TesterModel is { Length: > 0 } tester ? " · " + tester : string.Empty);
-            default:
-                return Lang.T("📦 Rangkuman", "📦 Summary") + (detail?.WrapperModel is { Length: > 0 } wrapper ? " · " + wrapper : string.Empty);
-        }
-    }
-
-    // The lines under a stage: what happens while it runs, a one-line result once it is done.
-    private static List<IRenderable> PhaseBody(PhaseInfo phase, ChatThreadState state, int width)
-    {
-        var lines = new List<IRenderable>();
-        if (phase.State == PhaseState.Waiting) return lines;
-        var open = phase.State is PhaseState.Running or PhaseState.Stopped;
-        var detail = state.Detail;
-
-        switch (phase.Phase)
-        {
-            case ChatPhase.Planning:
-                if (phase.State == PhaseState.Running)
-                    foreach (var tool in state.Activity) lines.Add(new Markup($"[grey]{Markup.Escape(OneLine(tool, 140))}[/]"));
-                if (!string.IsNullOrWhiteSpace(state.PlanSummary))
-                    lines.Add(new Markup($"[grey]{Markup.Escape(Lang.T("Rencana:", "Plan:"))}[/] {Markup.Escape(OneLine(state.PlanSummary, 400))}"));
-                AddLogs(lines, state.LogsOf(ChatPhase.Planning), importantOnly: true);
-                break;
-
-            case ChatPhase.Executing:
-                var planned = state.Tasks.Where(t => !IsFixTask(t)).ToList();
-                if (open) lines.AddRange(TaskLines(planned, width));
-                else if (planned.Count > 0) lines.Add(new Markup(TaskCounts(planned)));
-                if (open) AddLogs(lines, state.LogsOf(ChatPhase.Executing), importantOnly: true);
-                break;
-
-            case ChatPhase.Verifying:
-                var fixes = state.Tasks.Where(IsFixTask).ToList();
-                if (open) lines.AddRange(TaskLines(fixes, width));
-                if (open) AddLogs(lines, state.LogsOf(ChatPhase.Verifying), importantOnly: false);
-                if (phase.State != PhaseState.Running && detail is not null)
-                    AddChecks(lines, Checks(detail).Where(c => c.Name != "Testing"));
-                break;
-
-            case ChatPhase.Testing:
-                if (open) AddLogs(lines, state.LogsOf(ChatPhase.Testing), importantOnly: false);
-                if (phase.State != PhaseState.Running && detail is not null)
-                    AddChecks(lines, Checks(detail).Where(c => c.Name == "Testing"));
-                break;
-
-            case ChatPhase.Wrapping:
-                if (phase.State == PhaseState.Running)
-                {
-                    lines.Add(new Markup($"[grey]{Markup.Escape(Lang.T("menyusun jawaban …", "writing the answer …"))}[/]"));
-                    AddLogs(lines, state.LogsOf(ChatPhase.Wrapping), importantOnly: true);
-                }
-                break;
-        }
-        return lines;
-    }
-
-    // One line per task (state, key, title, file, node, time) laid out to fit width, the same columns on every line so
-    // they line up although every task is its own line of the stepper. A narrow terminal drops the node first, then
-    // shortens the path ("src/…/Hosting/Autostart.cs") and the title.
-    private static IEnumerable<IRenderable> TaskLines(IReadOnlyList<ThreadTaskDto> tasks, int width)
-    {
-        if (tasks.Count == 0) yield break;
-        const int timeWidth = 6;
-        int Widest(Func<ThreadTaskDto, string> text) => Math.Max(1, tasks.Max(t => text(t).Length));
-        var (key, titleMax, fileMax, node) = (Widest(t => t.TaskKey), Math.Min(48, Widest(t => t.Title)), Widest(FileOf), Widest(t => t.NodeName ?? string.Empty));
-
-        // Icon and key with their spaces, the time with its space; what is left goes to title, file and node.
-        var rest = width - 2 - (key + 1) - (timeWidth + 1);
-        var showNode = rest - node - 2 >= titleMax + fileMax + 2 || rest >= 70;
-        if (showNode) rest -= node + 2;
-        var file = Math.Min(fileMax, Math.Max(12, rest / 2));
-        var title = Math.Max(6, Math.Min(titleMax, rest - file - 2));
-        file = Math.Max(0, Math.Min(file, rest - title - 2));
-
-        foreach (var task in tasks)
-        {
-            var line = new System.Text.StringBuilder()
-                .Append($"[{TaskColor(task.Status)}]{TaskIcon(task.Status)}[/] ")
-                .Append($"[grey]{Markup.Escape(task.TaskKey.PadRight(key))}[/] ")
-                .Append(Markup.Escape(OneLine(task.Title, title).PadRight(title)));
-            if (file > 0) line.Append("  ").Append($"[grey]{Markup.Escape(ClientProgress.CompactPath(FileOf(task), file).PadRight(file))}[/]");
-            if (showNode) line.Append("  ").Append($"[grey]{Markup.Escape((task.NodeName ?? string.Empty).PadRight(node))}[/]");
-            line.Append($" [grey]{Markup.Escape((task.DurationMs is { } ms ? Seconds(ms) : string.Empty).PadLeft(timeWidth))}[/]");
-            yield return new Markup(line.ToString());
-        }
-    }
-
-    // "✔ 3 berhasil · ✖ 1 gagal": the tasks of a finished stage by their end state.
-    private static string TaskCounts(IReadOnlyList<ThreadTaskDto> tasks) =>
-        string.Join(" [grey]·[/] ", tasks.GroupBy(t => t.Status).OrderBy(g => g.Key)
-            .Select(g => $"[{TaskColor(g.Key)}]{TaskIcon(g.Key)}[/] {g.Count()} {Markup.Escape(TaskLabel(g.Key))}"));
-
-    // The stage's last log lines; importantOnly: only warnings and errors (stages that log a lot of routine lines).
-    private static void AddLogs(List<IRenderable> lines, IReadOnlyList<(ActivityLevel Level, string Message)> logs, bool importantOnly)
-    {
-        foreach (var (level, message) in logs)
-        {
-            if (importantOnly && level is not (ActivityLevel.Warning or ActivityLevel.Error)) continue;
-            var color = level switch { ActivityLevel.Error => "red", ActivityLevel.Warning => "yellow", ActivityLevel.Success => "green", _ => "grey" };
-            lines.Add(new Markup($"[{color}]{Markup.Escape(OneLine(message, 160))}[/]"));
-        }
-    }
-
-    private static void AddChecks(List<IRenderable> lines, IEnumerable<(string Name, string Outcome, string? Text)> checks)
-    {
-        foreach (var (name, outcome, text) in checks)
-            lines.Add(new Markup($"[{OutcomeColor(outcome)}]{OutcomeIcon(outcome)}[/] {Markup.Escape(name)}: [{OutcomeColor(outcome)}]{Markup.Escape(OutcomeLabel(outcome))}[/]"
-                                 + (text is null ? string.Empty : $" [grey]— {Markup.Escape(OneLine(text, 120))}[/]")));
-    }
-
-    // A finished stage whose result failed: a task of the plan (execution), a fix task or a check (verification), the
-    // app test (testing).
-    private static bool PhaseFailed(ChatPhase phase, ChatThreadState state)
-    {
-        var checks = state.Detail is { } detail ? Checks(detail).ToList() : [];
-        return phase switch
-        {
-            ChatPhase.Executing => state.Tasks.Any(t => !IsFixTask(t) && t.Status == ThreadTaskStatus.Failed),
-            ChatPhase.Verifying => state.Tasks.Any(t => IsFixTask(t) && t.Status == ThreadTaskStatus.Failed)
-                                   || checks.Any(c => c.Name != "Testing" && c.Outcome == "failed"),
-            ChatPhase.Testing => checks.Any(c => c.Name == "Testing" && c.Outcome == "failed"),
-            _ => false
-        };
-    }
-
-    // Fix tasks of the verification (V<round>-<n>) belong to the verification stage, not to the plan.
-    private static bool IsFixTask(ThreadTaskDto task) =>
-        task.TaskKey.Length > 1 && task.TaskKey[0] == 'V' && char.IsDigit(task.TaskKey[1]) && task.TaskKey.Contains('-');
-
     private static string OutcomeColor(string outcome) => outcome switch { "passed" => "green", "failed" => "red", _ => "yellow" };
 
-    private static string OutcomeIcon(string outcome) => outcome switch { "passed" => "✔", "failed" => "✖", _ => "↷" };
+    private static string OutcomeIcon(string outcome) => outcome switch { "passed" => "✓", "failed" => "✗", _ => "!" };
 
     public static string OutcomeLabel(string outcome) => outcome switch
     {
         "passed" => Lang.T("lolos", "passed"),
         "failed" => Lang.T("gagal", "failed"),
         "skipped" => Lang.T("dilewati", "skipped"),
+        "unverified" => Lang.T("belum terverifikasi", "unverified"),
+        "blocked" => Lang.T("terhambat", "blocked"),
+        "fixed" => Lang.T("diperbaiki", "fixed"),
+        "regression" => Lang.T("regresi", "regression"),
+        "missing" => Lang.T("hilang", "missing"),
+        "notfound" => Lang.T("tidak ditemukan", "not found"),
+        "new-failing" => Lang.T("baru gagal", "new failure"),
+        "failing" => Lang.T("gagal", "failing"),
+        "failed-without-baseline" => Lang.T("gagal tanpa pembanding", "failed without baseline"),
+        "preexisting" => Lang.T("gagal sebelumnya", "pre-existing failure"),
+        "obsolete" => Lang.T("usang", "obsolete"),
         _ => outcome
     };
 
-    // One change as a plain line.
+    // One change as a plain line. Keep -p line-oriented, including its tools and logs. Do not redraw via ANSI.
     public void Plain(ThreadChange change)
     {
         switch (change)
         {
             case ThreadChange.Status status:
-                Console.Out.WriteLine($"[{StatusLabel(status.Value)}]{(status.PlanSummary is { } summary ? " " + OneLine(summary, 300) : string.Empty)}");
+                Console.Out.WriteLine($"[{StatusLabel(status.Value)}]{(!Compact && status.PlanSummary is { } summary ? " " + OneLine(summary, 300) : string.Empty)}");
                 break;
-            case ThreadChange.Tool tool:
-                Console.Out.WriteLine($"  · {tool.Name} {OneLine(tool.Detail, 200)}".TrimEnd());
+            case ThreadChange.Tool tool when Detailed:
+                Console.Out.WriteLine($"  {OneLine(tool.Name, 64)} {OneLine(tool.Detail, 200)}".TrimEnd());
                 break;
-            case ThreadChange.TaskChanged { Value: var task }:
-                var time = task.DurationMs is { } ms ? " " + Seconds(ms) : string.Empty;
-                Console.Out.WriteLine($"  {TaskIcon(task.Status)} {task.TaskKey} {TaskLabel(task.Status)}: {OneLine(task.Title, 120)} ({FileOf(task)}){time}");
+            case ThreadChange.TaskChanged { Value: var task } when !Compact || NeedsAttention(task):
+                Console.Out.WriteLine(PlainTask(task));
                 break;
             case ThreadChange.Output output when Verbose:
-                foreach (var line in output.Text.ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0))
-                    Console.Out.WriteLine($"    {output.Task?.TaskKey ?? "-"} │ {line}");
+                foreach (var line in Clean(output.Text).ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0))
+                    Console.Out.WriteLine($"    {Clean(output.Task?.TaskKey ?? "-")}: {line}");
                 break;
-            case ThreadChange.Git git:
-                Console.Out.WriteLine($"  git: {git.State}");
+            case ThreadChange.Git git when !Compact:
+                Console.Out.WriteLine($"  git: {Clean(git.State)}");
                 break;
-            case ThreadChange.Log log:
-                Console.Out.WriteLine($"  · {OneLine(log.Message, 300)}");
+            case ThreadChange.Log log when log.Level is ActivityLevel.Warning or ActivityLevel.Error || Detailed && log.Level != ActivityLevel.Debug:
+                Console.Out.WriteLine($"  {LogLabel(log.Level)}{OneLine(log.Message, 300)}");
                 break;
         }
     }
 
-    // The end of a thread: the answer, the tasks with their files, the checks and the link to the thread page.
+    // The rich report is left on screen by the follower before the wrapper answer. Plain output also needs a
+    // snapshot here: the initial and final GET may be the only data available when SSE was disconnected.
     public void Summary(ThreadDetailDto detail, string url)
     {
         var status = detail.Summary.Status;
-        var answer = detail.FinalResponse?.Trim();
-        var checks = Checks(detail).ToList();
-
+        var answer = Clean(detail.FinalResponse?.Trim() ?? string.Empty);
+        var partial = status == ThreadStatus.Completed && (detail.Tasks.Any(NeedsAttention) || Checks(detail).Any(c => c.Outcome == "failed"));
+        var label = partial ? Lang.T("Selesai sebagian", "Partly completed") : StatusLabel(status);
+        var stats = new List<string>();
+        if (detail.Summary.TotalMs is { } total) stats.Add(Seconds(total));
+        if (detail.Tasks.Count > 0)
+        {
+            var count = detail.Tasks.Count(t => t.Status == ThreadTaskStatus.Succeeded);
+            stats.Add(Lang.T($"{count}/{detail.Tasks.Count} tugas berhasil", $"{count}/{detail.Tasks.Count} tasks succeeded"));
+        }
+        if (detail.Summary.TotalTokens > 0) stats.Add(Lang.T($"{Tokens(detail.Summary.TotalTokens)} token", $"{Tokens(detail.Summary.TotalTokens)} tokens"));
         if (!Rich)
         {
             Console.Out.WriteLine();
-            Console.Out.WriteLine($"== {StatusLabel(status)} ==");
-            if (!string.IsNullOrEmpty(answer)) Console.Out.WriteLine(answer);
-            if (detail.Tasks.Count > 0)
-            {
-                Console.Out.WriteLine();
-                foreach (var task in detail.Tasks.OrderBy(t => t.Order))
-                    Console.Out.WriteLine($"  {TaskIcon(task.Status)} {task.Action,-7} {FileOf(task)}{(task.Error is { Length: > 0 } error ? " — " + OneLine(error, 200) : string.Empty)}");
-            }
-            foreach (var (name, outcome, text) in checks) Console.Out.WriteLine($"  {name}: {outcome}{(text is null ? string.Empty : " — " + text)}");
-            if (!string.IsNullOrWhiteSpace(detail.Error)) Console.Error.WriteLine(detail.Error);
+            Console.Out.WriteLine($"== {label} ==");
+            if (stats.Count > 0) Console.Out.WriteLine(string.Join(" / ", stats));
+            var state = new ChatThreadState(detail.Summary.Id);
+            state.Apply(detail);
+            foreach (var line in PlainReport(state)) Console.Out.WriteLine(line);
+            if (!string.IsNullOrWhiteSpace(detail.Error)) Error(detail.Error);
+            if (answer.Length > 0) Console.Out.WriteLine(answer);
             Console.Out.WriteLine(url);
             return;
         }
 
-        // Status, total time and tokens in the rule; then the answer drawn from its Markdown.
-        var stats = new List<string>();
-        if (detail.Summary.TotalMs is { } total) stats.Add(Seconds(total));
-        if (detail.Summary.TotalTokens > 0) stats.Add(Lang.T($"{Tokens(detail.Summary.TotalTokens)} token", $"{Tokens(detail.Summary.TotalTokens)} tokens"));
+        var color = partial ? "yellow" : StatusColor(status);
+        var icon = partial ? "!" : Icon(status);
         AnsiConsole.WriteLine();
-        AnsiConsole.Write(new Rule($"[{StatusColor(status)}]{Markup.Escape(Icon(status) + " " + StatusLabel(status))}[/]"
-                                   + (stats.Count > 0 ? $" [grey]· {Markup.Escape(string.Join(" · ", stats))}[/]" : string.Empty)).LeftJustified().RuleStyle("grey"));
-        if (!string.IsNullOrEmpty(answer))
+        AnsiConsole.MarkupLine($"[{color} bold]{icon} {Markup.Escape(label)}[/]"
+            + (stats.Count > 0 ? $" [grey]· {Markup.Escape(string.Join(" · ", stats))}[/]" : string.Empty));
+        if (!string.IsNullOrWhiteSpace(detail.Error)) Error(Clean(detail.Error));
+        if (answer.Length > 0)
         {
             AnsiConsole.WriteLine();
             AnsiConsole.Write(TerminalMarkdown.Render(answer));
         }
-
-        if (detail.Tasks.Count > 0)
-        {
-            AnsiConsole.WriteLine();
-            var table = new Table().Border(TableBorder.Rounded).BorderColor(Spectre.Console.Color.Grey)
-                .AddColumn(new TableColumn(string.Empty).Centered())
-                .AddColumn(Lang.T("Aksi", "Action"))
-                .AddColumn("File")
-                .AddColumn(new TableColumn(Lang.T("Waktu", "Time")).RightAligned())
-                .AddColumn(Lang.T("Catatan", "Note"));
-            foreach (var task in detail.Tasks.OrderBy(t => t.Order))
-                table.AddRow(
-                    new Markup($"[{TaskColor(task.Status)}]{TaskIcon(task.Status)}[/]"),
-                    new Text(task.Action),
-                    new Text(FileOf(task)),
-                    new Markup($"[grey]{(task.DurationMs is { } ms ? Seconds(ms) : string.Empty)}[/]"),
-                    new Markup(task.Error is { Length: > 0 } error ? $"[red]{Markup.Escape(OneLine(error, 120))}[/]" : $"[grey]{Markup.Escape(OneLine(task.Summary ?? string.Empty, 120))}[/]"));
-            AnsiConsole.Write(table);
-        }
-
-        if (checks.Count > 0)
-        {
-            var grid = new Grid().AddColumn(new GridColumn().NoWrap().PadRight(1)).AddColumn(new GridColumn().NoWrap().PadRight(2))
-                .AddColumn(new GridColumn().NoWrap().PadRight(2)).AddColumn();
-            foreach (var (name, outcome, text) in checks)
-                grid.AddRow(
-                    new Markup($"[{OutcomeColor(outcome)}]{OutcomeIcon(outcome)}[/]"),
-                    new Text(name),
-                    new Markup($"[{OutcomeColor(outcome)}]{Markup.Escape(OutcomeLabel(outcome))}[/]"),
-                    new Markup($"[grey]{Markup.Escape(text ?? string.Empty)}[/]"));
-            AnsiConsole.Write(new Padder(grid, new Padding(1, 1, 0, 0)));
-        }
-
-        if (!string.IsNullOrWhiteSpace(detail.Error))
-        {
-            AnsiConsole.WriteLine();
-            AnsiConsole.MarkupLine($"[red]✖ {Markup.Escape(detail.Error)}[/]");
-        }
-
-        // The models that worked on the thread, then the link to its page.
-        var models = new List<string>();
-        if (detail.PlannerModel is { Length: > 0 } planner) models.Add($"planner {planner}");
-        if (detail.Tasks.Select(t => t.Model).Where(m => !string.IsNullOrEmpty(m)).Distinct().ToList() is { Count: > 0 } executors)
-            models.Add($"executor {string.Join(", ", executors)}");
-        if (detail.ReviewerModel is { Length: > 0 } reviewer) models.Add($"reviewer {reviewer}");
-        if (detail.TesterModel is { Length: > 0 } tester) models.Add($"tester {tester}");
-        if (detail.WrapperModel is { Length: > 0 } wrapper) models.Add($"wrapper {wrapper}");
         AnsiConsole.WriteLine();
-        if (models.Count > 0) AnsiConsole.MarkupLine($"[grey]🤖 {Markup.Escape(string.Join(" · ", models))}[/]");
-        AnsiConsole.MarkupLine($"[grey]🔗 [link={url}]{Markup.Escape(url)}[/][/]");
+        AnsiConsole.MarkupLine($"[grey][link={url}]{Markup.Escape(url)}[/][/]");
         AnsiConsole.WriteLine();
     }
 
@@ -455,15 +200,15 @@ public sealed partial class ChatRenderer(bool rich)
     // ApprovalOptions the session draws below it.
     public void Approval(PendingApprovalDto approval, string url)
     {
-        var title = Lang.T("🔐 AIT minta izin", "🔐 AIT asks for permission");
+        var title = Lang.T("AIT minta izin", "AIT asks for permission");
 
         if (!Rich)
         {
             Console.Out.WriteLine();
             Console.Out.WriteLine(title);
-            if (!string.IsNullOrWhiteSpace(approval.Reason)) Console.Out.WriteLine(Inline(approval.Reason.Trim(), markup: false));
+            if (!string.IsNullOrWhiteSpace(approval.Reason)) Console.Out.WriteLine(Clean(Inline(approval.Reason.Trim(), markup: false)));
             foreach (var item in approval.Items)
-                Console.Out.WriteLine($"- {ApprovalRequest.KindLabel(item.Kind)}: {item.Target}{(item.Detail is { Length: > 0 } d ? " — " + d.Trim() : string.Empty)}");
+                Console.Out.WriteLine(Clean($"- {ApprovalRequest.KindLabel(item.Kind)}: {item.Target}{(item.Detail is { Length: > 0 } d ? " - " + d.Trim() : string.Empty)}"));
             Console.Out.WriteLine(url);
             return;
         }
@@ -542,24 +287,59 @@ public sealed partial class ChatRenderer(bool rich)
     private static partial System.Text.RegularExpressions.Regex InlineMarks();
 
     // Build/review, unit tests and Auto Testing from the thread's reports (outcome, plus a short note).
-    public static IEnumerable<(string Name, string Outcome, string? Text)> Checks(ThreadDetailDto detail)
+    public static IEnumerable<(string Name, string Outcome, string? Text)> Checks(ThreadDetailDto detail) => ReadChecks(detail, expand: false);
+
+    internal static IEnumerable<(string Name, string Outcome, string? Text)> DisplayChecks(ThreadDetailDto detail) => ReadChecks(detail, expand: true);
+
+    // The JSON thread command keeps the original aggregate checks. Chat additionally shows the latest real
+    // build and review, which may be in different rounds if a command could not run a second time.
+    private static IEnumerable<(string Name, string Outcome, string? Text)> ReadChecks(ThreadDetailDto detail, bool expand)
     {
         if (Report(detail.VerificationJson) is { } verification && Outcome(verification) is { } verified)
-            yield return (Lang.T("Verifikasi", "Verification"), verified, Field(verification, "command"));
+        {
+            var command = Field(verification, "command");
+            yield return (Lang.T("Verifikasi", "Verification"), verified, expand ? Field(verification, "reason") ?? command : command);
+            if (expand && verification.TryGetProperty("rounds", out var rounds) && rounds.ValueKind == JsonValueKind.Array)
+            {
+                JsonElement build = default, review = default;
+                foreach (var round in rounds.EnumerateArray())
+                {
+                    if (round.ValueKind != JsonValueKind.Object) continue;
+                    if (round.TryGetProperty("build", out var b) && b.ValueKind == JsonValueKind.Object) build = b;
+                    if (round.TryGetProperty("review", out var r) && r.ValueKind == JsonValueKind.Object) review = r;
+                }
+                if (build.ValueKind == JsonValueKind.Object && Field(build, "status") is { } result)
+                {
+                    var note = Field(build, "headline");
+                    if (result != "passed" && build.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+                        note = errors[0].ToString();
+                    if (long.TryParse(Field(build, "durationMs"), out var ms)) note = $"{Seconds(ms)} {note}".TrimEnd();
+                    yield return ("Build", result is "passed" or "failed" ? result : "unverified", note);
+                }
+                if (review.ValueKind == JsonValueKind.Object && bool.TryParse(Field(review, "approved"), out var approved))
+                {
+                    var error = Field(review, "error");
+                    yield return (Lang.T("Tinjauan kode", "Code review"), error is not null ? "unverified" : approved ? "passed" : "failed", error ?? Field(review, "summary"));
+                }
+            }
+        }
 
         if (Report(detail.UnitTestJson) is { } unit && Outcome(unit) is { } unitOutcome)
         {
             string? counts = null;
             if (unit.TryGetProperty("tests", out var tests) && tests.ValueKind == JsonValueKind.Array && tests.GetArrayLength() > 0)
                 counts = string.Join(", ", tests.EnumerateArray()
+                    .Where(t => t.ValueKind == JsonValueKind.Object)
                     .Select(t => ChatThreadState.Text(t, "verdict") ?? "?")
                     .GroupBy(v => v)
                     .Select(g => $"{g.Count()} {OutcomeLabel(g.Key)}"));
-            yield return (Lang.T("Unit test", "Unit tests"), unitOutcome, counts ?? Field(unit, "summary"));
+            var note = counts ?? Field(unit, "summary");
+            if (expand && detail.UnitTestMs is { } duration) note = $"{Seconds(duration)} {note}".TrimEnd();
+            yield return (Lang.T("Unit test", "Unit tests"), unitOutcome, note);
         }
 
         if (Report(detail.TestingJson) is { } testing && Outcome(testing) is { } tested)
-            yield return ("Testing", tested, Field(testing, "summary"));
+            yield return ("Testing", tested, expand ? Field(testing, "error") ?? Field(testing, "summary") : Field(testing, "summary"));
     }
 
     private static JsonElement? Report(string? json)
@@ -610,8 +390,8 @@ public sealed partial class ChatRenderer(bool rich)
 
     private static string Icon(ThreadStatus status) => status switch
     {
-        ThreadStatus.Completed => "✔",
-        ThreadStatus.Failed => "✖",
+        ThreadStatus.Completed => "✓",
+        ThreadStatus.Failed => "✗",
         ThreadStatus.Cancelled or ThreadStatus.RolledBack => "⏹",
         ThreadStatus.AwaitingInput => "⏸",
         _ => "•"
@@ -627,10 +407,10 @@ public sealed partial class ChatRenderer(bool rich)
 
     private static string TaskIcon(ThreadTaskStatus status) => status switch
     {
-        ThreadTaskStatus.Pending => "·",
-        ThreadTaskStatus.Running => "▶",
-        ThreadTaskStatus.Succeeded => "✔",
-        ThreadTaskStatus.Failed => "✖",
+        ThreadTaskStatus.Pending => "○",
+        ThreadTaskStatus.Running => "●",
+        ThreadTaskStatus.Succeeded => "✓",
+        ThreadTaskStatus.Failed => "✗",
         ThreadTaskStatus.Skipped => "↷",
         ThreadTaskStatus.Cancelled => "⏹",
         _ => "?"
@@ -641,26 +421,26 @@ public sealed partial class ChatRenderer(bool rich)
         ThreadTaskStatus.Running => "cyan",
         ThreadTaskStatus.Succeeded => "green",
         ThreadTaskStatus.Failed => "red",
-        ThreadTaskStatus.Skipped or ThreadTaskStatus.Cancelled => "yellow",
+        ThreadTaskStatus.Pending or ThreadTaskStatus.Skipped or ThreadTaskStatus.Cancelled => "yellow",
         _ => "grey"
     };
 
     public static string FileOf(ThreadTaskDto task) =>
         task.TargetPath is { Length: > 0 } target ? $"{task.FilePath} → {target}" : task.FilePath;
 
-    // "950", "12.3k", "1.2M".
-    public static string Tokens(int tokens) => tokens switch
-    {
-        >= 1_000_000 => FormattableString.Invariant($"{tokens / 1_000_000d:0.0}M"),
-        >= 1_000 => FormattableString.Invariant($"{tokens / 1_000d:0.0}k"),
-        _ => tokens.ToString(System.Globalization.CultureInfo.InvariantCulture)
-    };
-
     private static string Seconds(long ms) => ms < 60_000 ? FormattableString.Invariant($"{ms / 1000d:0.0}s") : $"{ms / 60_000}m{ms / 1000 % 60:00}s";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]")]
+    private static partial System.Text.RegularExpressions.Regex TerminalControls();
+
+    private static string Clean(string text) => TerminalControls().Replace(text, string.Empty);
 
     private static string OneLine(string text, int max)
     {
-        var line = text.ReplaceLineEndings(" ").Trim();
-        return line.Length <= max ? line : line[..(max - 1)] + "…";
+        var line = Clean(text).ReplaceLineEndings(" ").Replace('\t', ' ').Trim();
+        if (line.Length <= max) return line;
+        var cut = max - 1;
+        if (cut > 0 && char.IsHighSurrogate(line[cut - 1])) cut--;
+        return line[..cut] + "…";
     }
 }

@@ -10,7 +10,7 @@ public sealed partial class ThreadOrchestrator
     private async Task<ThreadResult> PublishFromChatAsync(PendingPublish pending, ApprovalDecision decision, IThreadObserver observer, CancellationToken cancellationToken)
     {
         var settings = await settingService.GetRuntimeAsync(cancellationToken);
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         await progress.FinalAsync(await AnswerPublishAsync(pending, decision, cancellationToken), cancellationToken);
         return new ThreadResult(pending.ThreadId, ThreadStatus.Completed, progress.Transcript, 0);
     }

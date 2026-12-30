@@ -5,7 +5,7 @@
 <div class="page-header">
     <div>
         <h1>@Lang.T("Pengaturan", "Setting")</h1>
-        <p class="page-subtitle">@Lang.T("Koneksi 9router, perilaku proxy, build & verifikasi, penyimpanan memory, pembelajaran repositori, Telegram, serta keamanan & privasi.", "9router connection, proxy behaviour, build & verification, memory storage, repository learning, Telegram, and security & privacy.")</p>
+        <p class="page-subtitle">@Lang.T("Koneksi 9router, perilaku proxy, output CLI, build & verifikasi, penyimpanan memory, pembelajaran repositori, Telegram, serta keamanan & privasi.", "9router connection, proxy behaviour, CLI output, build & verification, memory storage, repository learning, Telegram, and security & privacy.")</p>
     </div>
 </div>
 
@@ -16,6 +16,9 @@
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="proxy-tab" data-bs-toggle="tab" data-bs-target="#tab-proxy" data-tab="proxy" type="button" role="tab" aria-controls="tab-proxy" aria-selected="false">@Lang.T("Proxy & orkestrasi", "Proxy & orchestration")</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="output-tab" data-bs-toggle="tab" data-bs-target="#tab-output" data-tab="output" type="button" role="tab" aria-controls="tab-output" aria-selected="false">@Lang.T("Output CLI", "CLI output")</button>
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="build-tab" data-bs-toggle="tab" data-bs-target="#tab-build" data-tab="build" type="button" role="tab" aria-controls="tab-build" aria-selected="false">@Lang.T("Build & verifikasi", "Build & verification")</button>
@@ -34,7 +37,7 @@
     </li>
 </ul>
 
-@* The first three tabs share one form and save together; the remaining tabs have independent actions. *@
+@* The first four tabs share one form and save together; the remaining tabs have independent actions. *@
 <form id="settingForm" class="tab-content" autocomplete="off" novalidate>
     <div class="tab-pane active setting-pane" id="tab-router" role="tabpanel" aria-labelledby="router-tab" tabindex="0">
         <div class="card">
@@ -183,6 +186,39 @@
                         </div>
                     </div>
                 </details>
+            </div>
+            <div class="card-footer text-end">
+                <button type="submit" class="btn btn-primary">@Lang.T("Simpan pengaturan", "Save settings")</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tab-pane setting-pane" id="tab-output" role="tabpanel" aria-labelledby="output-tab" tabindex="0">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h6">@Lang.T("Output CLI", "CLI output")</h2>
+                <p class="small text-secondary">@Lang.T("Atur progres dan laporan AIT di CLI yang memakai proxy dan di sesi interaktif", "Choose how AIT shows progress and reports in CLI clients using the proxy and in interactive sessions of") <code>aithread chat</code>.</p>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="cliOutputDetail">@Lang.T("Tingkat detail", "Detail level")</label>
+                        <select class="form-select" id="cliOutputDetail" aria-describedby="cliOutputDetailHint" required>
+                            <option value="Compact">@Lang.T("Ringkas", "Compact")</option>
+                            <option value="Standard" selected>@Lang.T("Standar (bawaan)", "Standard (default)")</option>
+                            <option value="Detailed">@Lang.T("Terperinci", "Detailed")</option>
+                        </select>
+                        <div class="form-text" id="cliOutputDetailHint">@Lang.T("Ringkas menampilkan tahap dan hasil. Standar menambahkan tugas, pemeriksaan, dan statistik. Terperinci juga menampilkan panggilan tool dan waktu tunggu.", "Compact shows stages and results. Standard adds tasks, checks, and statistics. Detailed also shows tool calls and queue times.")</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="cliOutputStyle">@Lang.T("Gaya tampilan", "Display style")</label>
+                        <select class="form-select" id="cliOutputStyle" aria-describedby="cliOutputStyleHint" required>
+                            <option value="Plain">@Lang.T("Teks biasa", "Plain")</option>
+                            <option value="Visual" selected>@Lang.T("Visual (bawaan)", "Visual (default)")</option>
+                            <option value="Dashboard">@Lang.T("Dasbor", "Dashboard")</option>
+                        </select>
+                        <div class="form-text" id="cliOutputStyleHint">@Lang.T("Teks biasa tanpa grafik. Visual menampilkan batang progres dan durasi. Dasbor menambahkan linimasa tugas paralel.", "Plain omits charts. Visual shows progress and duration bars. Dashboard adds a timeline of parallel tasks.")</div>
+                    </div>
+                </div>
+                <p class="small mt-3 mb-0">@Lang.T("Setiap tingkat detail bisa dipadukan dengan gaya apa pun. Misalnya, pilih Terperinci dan Teks biasa untuk membaca rincian tugas tanpa grafik.", "Pair any detail level with any style. For example, choose Detailed and Plain to read task details without charts.")</p>
             </div>
             <div class="card-footer text-end">
                 <button type="submit" class="btn btn-primary">@Lang.T("Simpan pengaturan", "Save settings")</button>

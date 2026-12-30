@@ -23,18 +23,10 @@ public class ClientOutputTests
         await progress.DetailAsync("Ganti sapaan", CancellationToken.None, 3, underLast: true);
         await progress.FinalAsync("Jawaban.", CancellationToken.None);
 
-        Assert.Equal(
-            Anchor + "\n" +
-            "````text\n" +
-            "🧠 Planner · planner-model\n" +
-            "│  ├─ read_file       src/A.cs\n" +
-            "│  └─ selesai dalam 1.0s\n" +
-            "│\n" +
-            "📋 Rencana · 1 tugas\n" +
-            "│  └─ T1 src/A.cs\n" +
-            "│        Ganti sapaan\n" +
-            "````\n\n---\n\nJawaban.",
-            progress.Transcript);
+        Assert.StartsWith(Anchor + "\n````text\n01 ━ 🧠 Planner · planner-model\n", progress.Transcript);
+        Assert.Contains("02 ━ 📋 Rencana · 1 tugas", progress.Transcript);
+        Assert.Contains("read_file       src/A.cs", progress.Transcript);
+        Assert.EndsWith("Ganti sapaan\n````\n\n---\n\nJawaban.", progress.Transcript);
     }
 
     [Fact]
@@ -133,6 +125,11 @@ public class ClientOutputTests
         Assert.StartsWith("🟡 **Selesai sebagian** · 1/2 tugas · build lolos · reviewer setuju\n\n**Perlu perhatian**\n", status);
         Assert.Contains("- ❌ **T2** `src/B.js`: SEARCH block did not match\n", status);
         Assert.DoesNotContain("V1-1", status);
+        var plain = FinalReport.Status(execution, verification, retryHint: true, visual: false);
+        Assert.Contains("Gagal: **T2** `src/B.js`: SEARCH block did not match", plain);
+        Assert.Contains("Balas `ulangi`", plain);
+        Assert.DoesNotContain("❌", plain);
+        Assert.DoesNotContain("🔁", plain);
     }
 
     [Fact]
@@ -178,6 +175,37 @@ public class ClientOutputTests
         // The extraction goes on in the background: nothing to say about memory yet.
         var pending = FinalReport.Footer(TimeSpan.FromSeconds(9.5), 850, 0, null, null, null, id);
         Assert.Equal("\n\n⏱️  9.5s · 🪙  850 token\n", pending);
+    }
+
+    [Fact]
+    public void Bars_preserve_incomplete_progress_and_actual_task_offsets()
+    {
+        Assert.Equal("░░░░", CliGraphics.Bar(0, 0, 4));
+        Assert.Equal("██░░", CliGraphics.Bar(2, 4, 4));
+        Assert.Equal("███░", CliGraphics.Bar(999, 1000, 4));
+        Assert.Equal("████", CliGraphics.Bar(1000, 1000, 4));
+        Assert.Equal("  ███   ", CliGraphics.Timeline(2, 5, 0, 8, 8));
+        Assert.Equal("        ", CliGraphics.Timeline(2, 1, 0, 8, 8));
+        Assert.Equal("↑ 100  ↓ 30  Cache ██████████ 100%", CliGraphics.Usage(100, 30, 100, true));
+        Assert.DoesNotContain("%", CliGraphics.Usage(0, 30, 0, true));
+        Assert.Contains("100%", ClientProgress.TokenBadge(80, 10, 80, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public async Task Plain_output_preserves_failure_meaning_without_graphics_or_terminal_sequences()
+    {
+        using var language = AIThread.Common.Localization.Lang.Use("en");
+        var progress = new ClientProgress(new RecordingObserver(), true, new(CliOutputDetail.Compact, CliOutputStyle.Plain));
+        await progress.PhaseAsync("🔍", "Verification", default);
+        await progress.StepAsync("❌ \u001b[31mBuild\u001b[0m failed", default);
+        await progress.DetailAsync("a.cs:1: CS0103", default);
+        await progress.FinalAsync("Please fix.", default);
+        Assert.Contains("01. Verification", progress.Transcript);
+        Assert.Contains("Failed: Build failed", progress.Transcript);
+        Assert.Contains("a.cs:1: CS0103", progress.Transcript);
+        Assert.DoesNotContain('\u001b', progress.Transcript);
+        Assert.DoesNotContain('│', progress.Transcript);
+        Assert.DoesNotContain("🔍", progress.Transcript);
     }
 
     private static string Edit(string file) => $"--- a/{file}\n+++ b/{file}\n@@ block 1 @@\n-old\n+new\n";

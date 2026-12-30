@@ -6,6 +6,22 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.4",
+            Lang.T("Progres di CLI dan di `aithread chat` kini punya tingkat detail dan gaya tersendiri. Bawaannya Standar + Visual.",
+                "Progress in the CLI and in `aithread chat` now has its own detail level and style. The default is Standard + Visual."),
+            Lang.T("Progres hanya berupa satu daftar panjang, tanpa pilihan untuk menyederhanakan atau menambah rincian.",
+                "Progress was one long list with no way to simplify it or ask for more detail."),
+            Lang.T("Pengaturan → Output CLI mengatur tingkat detail (Ringkas, Standar, Terperinci) dan gaya (Teks biasa, Visual, Dasbor) secara terpisah.",
+                "Settings → CLI output controls the detail level (Compact, Standard, Detailed) and the style (Plain, Visual, Dashboard) separately."),
+            Lang.T("Buka Pengaturan → Output CLI, lalu jalankan thread baru atau mulai `aithread chat`. Gaya Dasbor menambahkan linimasa tugas.",
+                "Open Settings → CLI output, then run a new thread or start `aithread chat`. The Dashboard style adds a task timeline."),
+            [
+                Lang.T("`aithread chat` memperbarui tampilan di tempat: tahap, batang progres, tugas, model, dan token. Gaya Teks biasa tetap polos tanpa grafik.",
+                    "`aithread chat` updates the display in place: stages, progress bars, tasks, models, and tokens. The Plain style stays free of graphics."),
+                Lang.T("CLI melalui proxy menerima blok teks bertambah tanpa kode warna ANSI. Kegagalan, izin, dan peringatan tetap tampil di semua mode.",
+                    "The CLI through the proxy receives additive text blocks without ANSI colour codes. Failures, permissions, and warnings stay visible in every mode.")
+            ],
+            [new(Lang.T("Baca cara membaca output", "Read how to read the output"), "/Docs/04-penggunaan")]),
         new("1.32.3",
             Lang.T("Diagram Dokumentasi kini memakai garis solid. Alur planner ke eksekutor tampil sebagai diagram, bukan kode Mermaid.",
                 "Docs diagrams now use solid connectors. Planner to executor flow shows diagrams instead of raw Mermaid code."),

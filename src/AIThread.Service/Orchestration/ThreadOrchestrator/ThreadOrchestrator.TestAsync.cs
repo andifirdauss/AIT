@@ -63,7 +63,7 @@ public sealed partial class ThreadOrchestrator
             });
             var closing = TestingClosing(result.Report);
             recorder.Log(result.Report.Outcome == TestingReport.Passed ? ActivityLevel.Success : ActivityLevel.Warning, $"Testing: {closing}.");
-            await progress.StepAsync(closing, cancellationToken, last: true);
+            await progress.StepAsync($"{closing} · {FinalReport.Duration(clock.Elapsed)}", cancellationToken, last: true);
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

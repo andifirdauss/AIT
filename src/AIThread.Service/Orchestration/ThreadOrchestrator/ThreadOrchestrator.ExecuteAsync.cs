@@ -13,11 +13,11 @@ public sealed partial class ThreadOrchestrator
     {
         var thread = prepared.Thread;
         var request = prepared.Request;
-        using var cancellation = registry.Register(thread.Id, externalToken);
-        var cancellationToken = cancellation.Token;
-        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
         var total = Stopwatch.StartNew();
         using var benchmark = new ThreadBenchmark(total, thread.BenchmarkJson);
+        using var cancellation = registry.Register(thread.Id, externalToken, benchmark.TokenUsage);
+        var cancellationToken = cancellation.Token;
+        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
         // The secrets masked on the way to the models of this thread, for the footer.
         using var secretTally = secrets.BeginTally();
 
@@ -32,7 +32,7 @@ public sealed partial class ThreadOrchestrator
             return await FailAsync(recorder, new ClientProgress(observer, true), total, Lang.T($"Pengaturan tidak dapat dibaca: {ex.Message}", $"Settings cannot be read: {ex.Message}"));
         }
 
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         return await GuardAsync(recorder, progress, total, request, keepContext: true, async () =>
         {
             var project = prepared.Project;
@@ -164,8 +164,13 @@ public sealed partial class ThreadOrchestrator
                 await stream.DrainAsync();
             }
             planner = planning.Node;
-            await progress.StepAsync(planning.Pause is null ? Lang.T($"selesai dalam {Seconds(planClock.ElapsedMilliseconds)} ({PlanningTimes(planning)}) · {planning.Steps} giliran · {FinalReport.Tokens(planning.Tokens)} token", $"done in {Seconds(planClock.ElapsedMilliseconds)} ({PlanningTimes(planning)}) · {planning.Steps} turns · {FinalReport.Tokens(planning.Tokens)} tokens") + (planning.CachedTokens > 0 ? $" · c{FinalReport.Tokens(planning.CachedTokens)}" : string.Empty) + (planning.ToolsNodeTokens > 0 ? $" · sub-agent {FinalReport.Tokens(planning.ToolsNodeTokens)}" : string.Empty) : Lang.T("menunggu jawaban developer", "waiting for the developer's answer"),
-                cancellationToken, last: true);
+            var time = Seconds(planClock.ElapsedMilliseconds);
+            var planningEnd = progress.Compact ? time : Lang.T($"{time} · {planning.Steps} giliran · {progress.Tools} panggilan tool", $"{time} · {planning.Steps} turns · {progress.Tools} tool calls");
+            if (progress.Detailed)
+                planningEnd += $" · {PlanningTimes(planning)} · {FinalReport.Tokens(planning.Tokens)} token"
+                    + (planning.ToolsNodeTokens > 0 ? $" · sub-agent {FinalReport.Tokens(planning.ToolsNodeTokens)}" : string.Empty);
+            if (planning.Pause is not null) planningEnd += Lang.T(" · menunggu jawaban developer", " · waiting for the developer's answer");
+            await progress.StepAsync(planningEnd, cancellationToken, last: true);
 
             if (planning.Pause is { } pause)
                 return await AwaitAnswerAsync(recorder, progress, project, request, planning, pause, unitTests, planClock, total, cancellationToken);

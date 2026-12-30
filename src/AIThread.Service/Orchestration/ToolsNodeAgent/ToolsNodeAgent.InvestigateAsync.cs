@@ -78,7 +78,7 @@ public sealed partial class ToolsNodeAgent
             messages.Add(ChatMessages.Assistant(string.IsNullOrWhiteSpace(result.Content) ? null : result.Content, result.ToolCalls));
             // Token counts exist per model turn, not per tool: the turn's badge goes on its first tool line.
             var badgeHolder = result.ToolCalls.FirstOrDefault(c => c.Name != PlannerTools.SubmitPlan && c.Name != PlannerTools.RunBuild);
-            var badge = ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed);
+            var badge = progress.Detailed ? ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed) : null;
             var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, available, input, tools, memoriesRead, prefix, actor, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
             for (var i = 0; i < result.ToolCalls.Count; i++) messages.Add(ChatMessages.Tool(result.ToolCalls[i].Id, outcomes[i].Output));
 

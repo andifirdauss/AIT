@@ -10,6 +10,7 @@ public sealed partial class SettingService
     public async Task<SystemSettingDto> UpdateAsync(UpdateSystemSettingRequest request, string proxyBaseUrl, CancellationToken cancellationToken = default)
     {
         var baseUrl = ValidateRouterUrl(request.NineRouterBaseUrl);
+        CliOutputPreferences.Validate(request.CliOutputDetail, request.CliOutputStyle);
 
         EnsureRange(request.PlannerMaxSteps, 3, 100, "Planner max steps");
         EnsureRange(request.ExecutorMaxRetries, 0, 5, "Executor max retries");
@@ -33,6 +34,8 @@ public sealed partial class SettingService
         entity.PassthroughModel = string.IsNullOrWhiteSpace(request.PassthroughModel) ? null : request.PassthroughModel.Trim();
         entity.OrchestrationEnabled = request.OrchestrationEnabled;
         entity.StreamProgressToClient = request.StreamProgressToClient;
+        if (request.CliOutputDetail is { } detail) entity.CliOutputDetail = detail;
+        if (request.CliOutputStyle is { } style) entity.CliOutputStyle = style;
         entity.PlannerMaxSteps = request.PlannerMaxSteps;
         entity.ExecutorMaxRetries = request.ExecutorMaxRetries;
         entity.MaxParallelTasks = request.MaxParallelTasks;

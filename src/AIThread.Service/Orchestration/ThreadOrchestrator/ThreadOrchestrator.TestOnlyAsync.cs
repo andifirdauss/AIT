@@ -34,7 +34,7 @@ public sealed partial class ThreadOrchestrator
             t.WrapperModel = wrapper?.Model;
         });
         if (wrapper is not null) await progress.PhaseAsync("📦", Lang.T($"Rangkuman · {wrapper.Model}", $"Summary · {wrapper.Model}"), cancellationToken);
-        await progress.FinalAsync(FinalReport.TestOnlyStatus(unitReport, testing?.Report), cancellationToken);
+        await progress.FinalAsync(FinalReport.TestOnlyStatus(unitReport, testing?.Report, progress.Visual), cancellationToken);
 
         var unitText = "No file was changed: the developer only asked for a test." + (unitReport is null ? string.Empty : "\n" + UnitTestStage.Describe(unitReport));
         var wrapClock = Stopwatch.StartNew();
@@ -75,8 +75,8 @@ public sealed partial class ThreadOrchestrator
             }
         }
         wrapClock.Stop();
-        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport), cancellationToken);
-        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report), cancellationToken);
+        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport, progress.Visual), cancellationToken);
+        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report, progress.Visual), cancellationToken);
 
         var notes = new List<string>();
         if (unitReport?.Outcome == UnitTestReport.Failed) notes.Add(UnitTestNote(unitReport));

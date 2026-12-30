@@ -78,7 +78,12 @@ public record ThreadDetailDto(
     long? PlanningModelMs = null,
     long? PlanningToolMs = null,
     long? PlanningQueueMs = null,
-    long? TimeToFirstTaskMs = null);
+    long? TimeToFirstTaskMs = null,
+    long? InputTokens = null,
+    long? OutputTokens = null,
+    long? CachedInputTokens = null);
+
+public readonly record struct ThreadTokenUsage(long Input, long Output, long Cached);
 
 // An image of a prompt started outside a coding CLI (aithread chat). Data: base64 without a "data:" prefix.
 public record ImageAttachmentDto(string MediaType, string Data);

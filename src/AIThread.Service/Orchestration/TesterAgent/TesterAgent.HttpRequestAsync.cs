@@ -79,8 +79,13 @@ public sealed partial class TesterAgent
             : $"→ {exchange.Status} {exchange.Reason} · {exchange.DurationMs} ms" + (exchange.ContentType is null ? string.Empty : $" · {exchange.ContentType}")
               + (exchange.Location is null ? string.Empty : $" · Location {exchange.Location}");
         recorder.Log(exchange.Error is null ? ActivityLevel.Info : ActivityLevel.Warning, run.Mask($"Tester: {method} {url.PathAndQuery} {headline}"));
-        await progress.DetailAsync(headline, cancellationToken);
-        foreach (var line in ProgressLines(responseText)) await progress.DetailAsync(line, cancellationToken, indent: 5);
+        if (progress.Detailed)
+        {
+            await progress.DetailAsync(run.Mask(headline), cancellationToken);
+            foreach (var line in ProgressLines(responseText)) await progress.DetailAsync(line, cancellationToken, indent: 5);
+        }
+        else if (!progress.Compact || exchange.Error is not null || exchange.Status >= 400)
+            await progress.StepAsync(run.Mask($"{method} {url.AbsolutePath} {headline}"), cancellationToken);
 
         if (exchange.Error is not null) return $"Error: no response ({exchange.Error}).";
         var answer = new StringBuilder($"HTTP {exchange.Status} {exchange.Reason} ({exchange.DurationMs} ms)\n");

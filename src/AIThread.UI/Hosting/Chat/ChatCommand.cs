@@ -70,6 +70,7 @@ public static class ChatCommand
         using var quit = new CancellationTokenSource();
         try
         {
+            if (!promptMode) renderer.Options = await api.GetOutputOptionsAsync(quit.Token);
             var projects = await api.GetProjectsAsync(quit.Token);
             var scanLanguage = options.Prompt is { } prompt ? RepoScanReply.Language(prompt) : null;
             using var scanScope = scanLanguage is null ? null : Lang.Use(scanLanguage);
@@ -98,7 +99,7 @@ public static class ChatCommand
                     renderer.Error(Lang.T("Folder ini bukan bagian dari project terdaftar; pakai --project <nama|path>.", "This folder is not inside a registered project; use --project <name|path>."));
                     return BadArguments;
                 }
-                project = PickProject(projects);
+                project = PickProject(projects, renderer.Rich);
             }
 
             if (scanLanguage is not null)
@@ -128,9 +129,10 @@ public static class ChatCommand
         }
     }
 
-    public static ProjectDto PickProject(IReadOnlyList<ProjectDto> projects)
+    public static ProjectDto PickProject(IReadOnlyList<ProjectDto> projects, bool rich)
     {
         if (projects.Count == 1) return projects[0];
+        if (!rich) return projects[PickNumber(projects.Select(p => $"{p.Name} ({p.RootPath})").ToList(), Lang.T("Pilih project:", "Pick a project:"))];
         return AnsiConsole.Prompt(new SelectionPrompt<ProjectDto>()
             .Title(Markup.Escape(Lang.T("Pilih project:", "Pick a project:")))
             .PageSize(12)
@@ -153,14 +155,20 @@ public static class ChatCommand
             return new SessionResolution(sessions.FirstOrDefault(), null);
         }
 
-        return options.Resume!.Length > 0 ? ChatSessions.Find(sessions, options.Resume) : new SessionResolution(PickSession(sessions), null);
+        return options.Resume!.Length > 0 ? ChatSessions.Find(sessions, options.Resume) : new SessionResolution(PickSession(sessions, renderer.Rich), null);
     }
 
     // The list of /resume and -r: the project's sessions, most recent first, and a new session; null = a new session.
-    public static ChatSessionDto? PickSession(IReadOnlyList<ChatSessionDto> sessions)
+    public static ChatSessionDto? PickSession(IReadOnlyList<ChatSessionDto> sessions, bool rich)
     {
         var fresh = new ChatSessionDto(string.Empty, string.Empty, string.Empty, 0, default, default, default);
         var now = DateTime.UtcNow;
+        if (!rich)
+        {
+            var index = PickNumber([.. sessions.Select(s => ChatSessions.Describe(s, now)), Lang.T("Sesi baru", "New session")],
+                Lang.T("Lanjutkan sesi chat:", "Resume a chat session:"));
+            return sessions.ElementAtOrDefault(index);
+        }
         var picked = AnsiConsole.Prompt(new SelectionPrompt<ChatSessionDto>()
             .Title(Markup.Escape(Lang.T("Lanjutkan sesi chat:", "Resume a chat session:")))
             .PageSize(12)
@@ -170,6 +178,18 @@ public static class ChatCommand
                 : Markup.Escape(ChatSessions.Describe(s, now)))
             .AddChoices([.. sessions, fresh]));
         return picked.SessionId.Length == 0 ? null : picked;
+    }
+
+    private static int PickNumber(IReadOnlyList<string> items, string title)
+    {
+        Console.WriteLine(title);
+        for (var i = 0; i < items.Count; i++) Console.WriteLine($"  {i + 1}. {items[i]}");
+        while (true)
+        {
+            Console.Write($"1-{items.Count}: ");
+            if (Console.ReadLine() is not { } line) throw new ChatApiException(Lang.T("Pilihan dibatalkan.", "Selection cancelled."));
+            if (int.TryParse(line, out var number) && number > 0 && number <= items.Count) return number - 1;
+        }
     }
 
     // -p: one prompt, plain progress on stdout, errors on stderr, the answer at the end.

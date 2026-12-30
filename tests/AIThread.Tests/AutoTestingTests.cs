@@ -76,8 +76,8 @@ public class AutoTestingTests
         Assert.Contains("\"text\": \"Halo\"", observer.Final);
         Assert.Contains("✅ **Sapaan** — 200 dengan text Halo.", observer.Final);
         Assert.Contains(observer.Lines, l => l.Contains("🧪 Testing · API"));
-        Assert.Contains(observer.Lines, l => l.Contains(TesterTools.HttpRequest) && l.Contains("GET /api/greeting"));
-        Assert.Contains(observer.Lines, l => l.Contains("→ 200 OK"));
+        Assert.Contains(observer.Lines, l => l.Contains("GET /api/greeting → 200 OK"));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains(TesterTools.HttpRequest));
         Assert.Contains("# Testing", router.CallsTo(ScriptedAgent.Wrapper).Single().LastUser);
     }
 
@@ -99,7 +99,7 @@ public class AutoTestingTests
         };
         var plan = PlanWithTest(TestPlan.Ui, app.BaseUrl);
         plan.Test!.Scenarios[0].ExpectedBrowserResponses = [new("GET", "/api/auth/me", 401)];
-        await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(new FakeLauncher(browser)));
+        await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(new FakeLauncher(browser)), detailed: true);
         var router = harness.Router;
         router
             .On(ScriptedAgent.Planner, router.SubmitPlan(plan))
@@ -987,6 +987,10 @@ public class AutoTestingTests
         Assert.Contains("line 30 ```\n…\n````", text);
         Assert.DoesNotContain("line 31", text);
         Assert.Equal("testing lolos", FinalReport.TestingLabel(report));
+        var plain = FinalReport.Testing(report, visual: false);
+        Assert.Contains("- OK: **A** — ok", plain);
+        Assert.DoesNotContain("🧪", plain);
+        Assert.Contains("````text\nline 1 ```", plain);
     }
 
     [Fact]
@@ -1025,9 +1029,9 @@ public class AutoTestingTests
         Assert.Contains(pipeline.Issues, i => i.Contains("belum ada node Tester aktif"));
     }
 
-    private static async Task<OrchestrationHarness> CreateTestingHarnessAsync(Action<IServiceCollection>? services = null, bool tester = true)
+    private static async Task<OrchestrationHarness> CreateTestingHarnessAsync(Action<IServiceCollection>? services = null, bool tester = true, bool detailed = false)
     {
-        var harness = await OrchestrationHarness.CreateAsync(configureServices: services);
+        var harness = await OrchestrationHarness.CreateAsync(s => s.CliOutputDetail = detailed ? CliOutputDetail.Detailed : CliOutputDetail.Standard, services);
         harness.Project.Write(GreeterFile, Greeter);
         await harness.AddNodeAsync(NodeRole.Planner, "planner-model", autoTesting: true);
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");

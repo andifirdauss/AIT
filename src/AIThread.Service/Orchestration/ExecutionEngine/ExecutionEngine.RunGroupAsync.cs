@@ -14,7 +14,7 @@ public sealed partial class ExecutionEngine
         if (head.Task.IsFileOperation)
         {
             head.Decision = head.Task.Action;
-            var file = await RunFileOperationAsync(head.Task, head.Entity, request, columns, recorder, progress, token);
+            var file = await RunFileOperationAsync(head.Task, head.Entity, request, columns, recorder, token);
             head.Ended = clock?.Now;
             head.ApplyMs = file.DurationMs;
             return [file];

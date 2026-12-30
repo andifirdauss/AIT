@@ -57,25 +57,60 @@ public sealed partial class ExecutionEngine(IExecutorAgent executor, INodeConcur
         public bool Overloaded { get; set; }
     }
 
-    // One progress line per finished task, in columns sized for the whole batch: icon, id, seconds, executor, text.
-    private sealed record TaskLine(int IdWidth, int NodeWidth, bool Nested)
+    // A feed may grow during planning. Until it closes only the completed count is known.
+    private sealed class TaskLine(ExecutionRequest request, ClientProgress progress, int seeded)
     {
-        private const int SecondsWidth = 6;
+        private int _done = seeded;
+        private int _active;
+        private int _total = request.Feed is null ? request.Plan.Tasks.Count : 0;
+        private readonly List<ThreadTask>? _timeline = progress.ShowTimeline && !request.Nested ? [] : null;
 
-        // Ids arriving later through a feed are not known yet: room for "T10" and the like.
-        public static TaskLine For(ExecutionRequest request) => new(
-            request.Plan.Tasks.Select(t => t.Id.Length).Append(request.Feed is null ? 2 : 3).Max(),
-            request.Executors.Select(e => ClientProgress.DisplayWidth(e.Name)).Append(NoModel.Length).Max(),
-            request.Nested);
+        public void SetTotal(int count) => Volatile.Write(ref _total, count);
+        public void Started() => Interlocked.Increment(ref _active);
 
-        public Task WriteAsync(ClientProgress progress, string icon, string id, string seconds, string node, string text, CancellationToken cancellationToken)
+        public Task WriteAsync(ThreadTask task, string target, CancellationToken token)
         {
-            var head = $"{icon} {ClientProgress.Pad(id, IdWidth)} {ClientProgress.PadLeft(seconds, SecondsWidth)}  {ClientProgress.Pad(node, NodeWidth)}  ";
-            var hang = ClientProgress.DisplayWidth(head);
-            var line = head + text.ReplaceLineEndings(" ");
-            return Nested
-                ? progress.DetailAsync(line, cancellationToken, hang: hang)
-                : progress.StepAsync(line, cancellationToken, hang: hang);
+            if (task.Status != ThreadTaskStatus.Skipped) Interlocked.Decrement(ref _active);
+            return progress.TaskSnapshotAsync(() =>
+            {
+                var done = ++_done;
+                if (task.StartedAt is not null && task.CompletedAt is not null) _timeline?.Add(task);
+                if (progress.Compact && task.Status == ThreadTaskStatus.Succeeded) return string.Empty;
+                var total = Volatile.Read(ref _total);
+                var meter = total > 0
+                    ? (progress.Visual ? CliGraphics.Bar(done, total, 10) + " " : "") + $"{done}/{total}"
+                    : Lang.T($"{done} selesai", $"{done} finished");
+                var status = task.Status switch
+                {
+                    ThreadTaskStatus.Succeeded => progress.Visual ? "✓" : "OK",
+                    ThreadTaskStatus.Skipped => Lang.T("lewat", "skip"),
+                    _ => progress.Visual ? "✗" : Lang.T("gagal", "failed")
+                };
+                var line = $"{meter}  {status} {task.TaskKey}  {ClientProgress.CompactPath(target, 36)}";
+                if (task.DurationMs is { } ms)
+                    line += $"  {task.Model ?? NoModel}  {FinalReport.Duration(TimeSpan.FromMilliseconds(ms))}";
+                if (progress.ShowTimeline && !request.Nested)
+                {
+                    var active = Volatile.Read(ref _active);
+                    line += Lang.T($"  {active} aktif", $"  {active} active");
+                }
+                if (progress.Detailed && task.Tokens > 0) line += $"  {FinalReport.Tokens(task.Tokens)} token";
+                var note = task.Error ?? (progress.Detailed ? task.Summary : null);
+                if (!string.IsNullOrWhiteSpace(note)) line += "\n" + note.ReplaceLineEndings(" ");
+                return line;
+            }, request.Nested, token);
+        }
+
+        public Task TimelineAsync(CancellationToken token)
+        {
+            if (_timeline is not { Count: > 0 }) return Task.CompletedTask;
+            var first = _timeline.Min(t => t.StartedAt!.Value);
+            var last = _timeline.Max(t => t.CompletedAt!.Value);
+            if (last <= first) return Task.CompletedTask;
+            var header = Lang.T("Linimasa tugas", "Task timeline") + $"  0s – {FinalReport.Duration(last - first)}";
+            var lines = _timeline.OrderBy(t => t.Order).Select(t =>
+                $"{ClientProgress.Pad(t.TaskKey, 6)} │{CliGraphics.Timeline(t.StartedAt!.Value, t.CompletedAt!.Value, first, last, 24)}│ {ClientProgress.CompactPath(t.FilePath, 38)}");
+            return progress.TextAsync(header + "\n" + string.Join('\n', lines), token);
         }
     }
 }

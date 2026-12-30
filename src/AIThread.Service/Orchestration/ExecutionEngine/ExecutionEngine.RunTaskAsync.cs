@@ -43,6 +43,7 @@ public sealed partial class ExecutionEngine
 
         var switched = false;
         var stopwatch = Stopwatch.StartNew();
+        columns.Started();
         await recorder.UpdateTaskAsync(entity, e =>
         {
             e.Status = ThreadTaskStatus.Running;
@@ -101,6 +102,6 @@ public sealed partial class ExecutionEngine
         if (kind is not null && outcome.Success && !switched && !job.UsedPreparedReply)
             benchmark?.ExecutorFinished(task.Id, node.Id, task.IsCreate ? PlanTask.Create : PlanTask.Edit, stopwatch.ElapsedMilliseconds);
         recorder.TaskOutput(entity, string.Empty, flush: true);
-        return await FinishAsync(task, entity, outcome, stopwatch, entity.NodeName, columns, recorder, progress, cancellationToken);
+        return await FinishAsync(task, entity, outcome, stopwatch, columns, recorder, cancellationToken);
     }
 }

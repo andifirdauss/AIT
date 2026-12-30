@@ -79,6 +79,8 @@ Enable automatic status per task with `PATCH /{id}/metadata` and `{ "autoStatus"
 
 ### Setting & 9router
 
+`GET` and `PUT /api/settings`: `cliOutputDetail` (`Compact`, `Standard`, `Detailed`) and `cliOutputStyle` (`Plain`, `Visual`, `Dashboard`). Defaults: `Standard` + `Visual`. Omitting either field on `PUT` keeps its current value.
+
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/settings` | — (also `uiLanguage` = `id`/`en`) |
@@ -362,6 +364,8 @@ machine; pages are stored per project key.
 
 ### Thread & dashboard
 
+`GET /api/threads/{id}` includes `inputTokens`, `outputTokens`, and `cachedInputTokens` when measured. Input already includes cached tokens. `null` means unavailable.
+
 `TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). No persistent grant.
 
 | Method | Path | Body / query |
@@ -464,7 +468,7 @@ sent every 15 seconds when it is quiet.
 | `thread.git` | `threadId`, `projectId`, `state` (`Uncommitted`/`Staged`/`Committed`/`Pushed`/`ModifiedOutside`/`Stashed`/`OnOtherBranch`/`Discarded`/`Lost`), `commits[]` — the git state of a thread's change changed |
 | `approval.requested` | `threadId`, `projectId` — the thread waits for developer permission (`GET /api/threads/{id}/approval`) |
 | `approval.changed` | `projectId` — an *always* permission was added or revoked; or `threadId`, `projectId`, `nextThreadId` — a permission request of the thread was answered (`nextThreadId` = the thread that goes on: usually the thread itself, both after a commit/push and when the paused planner resumes; a new thread only when the planner could not be resumed) |
-| `thread.output` | planner activity: `{ "kind": "planner.tool", "tool": "read_file", "detail": "…" }` |
+| `thread.output` | Planner or Tester activity: `{ "kind": "planner.tool", "tool": "read_file", "detail": "…" }` or `kind: "tester.tool"` |
 | `task.updated` | the full task object (status, node, duration, diff, error, …) |
 | `task.output` | a piece of executor model output: `taskId`, `taskKey`, `text` |
 | `memory.changed` | `id`, `action` (`created`, `updated`, `deleted`, `promoted`, `consolidated`, `imported`, `relabel`, `summary`, `changelog`, `merged`, `unmerged`, `suggested`, `rejected`) |

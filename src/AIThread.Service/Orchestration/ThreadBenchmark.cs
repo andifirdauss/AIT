@@ -27,6 +27,9 @@ internal sealed class ThreadBenchmark : IDisposable
     private string? _firstReviewer;
     private readonly Stopwatch _clock;
     private ThreadBenchmarkDto _sample;
+    private ThreadTokenUsage _tokens;
+    private readonly bool _hasFullUsage;
+
     private long? _briefStart;
     private int _longReads, _businessReads;
     private readonly long _priorActiveMs;
@@ -39,6 +42,13 @@ internal sealed class ThreadBenchmark : IDisposable
     private long? _verificationMs;
     public long Now => ActiveMs;
 
+    private ThreadTokenUsage? MeasuredUsage => _hasFullUsage && (_tokens.Input > 0 || _tokens.Output > 0) ? _tokens : null;
+
+    public ThreadTokenUsage? TokenUsage()
+    {
+        lock (_gate) return MeasuredUsage;
+    }
+
     public void ScheduleLimit(int slots) => _slots = slots;
     public void VerificationTime(long? elapsed) => _verificationMs = elapsed;
     public void RecordStep(WorkflowStepDto step) { lock (_gate) if (!_closed) _steps.Add(step); }
@@ -48,6 +58,8 @@ internal sealed class ThreadBenchmark : IDisposable
     {
         _clock = clock;
         var savedSample = Read(paused);
+        _tokens = savedSample?.TokenUsage ?? default;
+        _hasFullUsage = savedSample?.TokenUsage is not null || savedSample?.Usage.Any(u => u.Tokens > 0) != true;
         _sample = savedSample ?? new ThreadBenchmarkDto("unknown", "", null, null, 0, 0, 0, null, null, null, 0, 0, []);
         // A legacy pause has no active-time checkpoint; the current segment alone would understate the latency.
         _firstExecutionClockKnown = savedSample is null || savedSample.Workflow?.PausedActiveMs is >= 0;
@@ -235,14 +247,15 @@ internal sealed class ThreadBenchmark : IDisposable
         }
     }
 
-    public void Reply(AiNode node, int tokens, int cachedTokens, TimeSpan elapsed)
+    public void Reply(AiNode node, ChatCompletionResult result, TimeSpan elapsed)
     {
         lock (_gate)
         {
             if (_closed) return;
+            _tokens = new(_tokens.Input + result.PromptTokens, _tokens.Output + result.CompletionTokens, _tokens.Cached + result.CachedTokens);
             var row = Row(node);
-            _usage[(node.Role, node.Model)] = row with { Replies = row.Replies + 1, Tokens = row.Tokens + tokens,
-                CachedTokens = row.CachedTokens + cachedTokens, AnswerMs = row.AnswerMs + (long)elapsed.TotalMilliseconds };
+            _usage[(node.Role, node.Model)] = row with { Replies = row.Replies + 1, Tokens = row.Tokens + result.TotalTokens,
+                CachedTokens = row.CachedTokens + result.CachedTokens, AnswerMs = row.AnswerMs + (long)elapsed.TotalMilliseconds };
             if (node.Role == NodeRole.Reviewer) _firstReviewer ??= node.Model;
             if (node.Role == NodeRole.Executor && _executing.Value is (string key, string kind))
             {
@@ -307,6 +320,7 @@ internal sealed class ThreadBenchmark : IDisposable
             // A clarified request has further input beyond its first brief. Never pair it with an uninterrupted run.
             return JsonSerializer.Serialize(_sample with { AnswerMs = answerMs, CaseKey = answerMs is null ? null : _sample.CaseKey,
                 Usage = _usage.Values.OrderBy(r => r.Role).ThenBy(r => r.Model, StringComparer.Ordinal).ToList(),
+                TokenUsage = MeasuredUsage,
                 Workflow = new WorkflowMetricsDto(_path, _toolReads, _reusedToolReads, _reusedContextChars,
                     _firstExecutionMs, _criticalPathMs, _idleSlotMs, answerMs is null && _firstExecutionClockKnown ? ActiveMs : null,
                     _slots, _steps.Count == 0 ? null : _steps.OrderBy(s => s.StartMs).ToArray(), _verificationMs),

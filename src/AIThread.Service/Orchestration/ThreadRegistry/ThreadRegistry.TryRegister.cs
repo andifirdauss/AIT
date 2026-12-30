@@ -6,7 +6,7 @@ public sealed partial class ThreadRegistry
     public CancellationTokenSource? TryRegister(Guid threadId, CancellationToken externalToken)
     {
         var source = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-        if (_running.TryAdd(threadId, source)) return source;
+        if (_running.TryAdd(threadId, new(source))) return source;
         source.Dispose();
         return null;
     }

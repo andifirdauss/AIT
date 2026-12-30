@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Service.Orchestration;
 using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Implementations;
@@ -25,6 +26,8 @@ public sealed partial class ThreadService
         var firstStarted = tasks.Min(t => t.FirstStartedAt ?? t.StartedAt);
         var timeToFirstTaskMs = firstStarted is { } started ? (long?)Math.Max(0, (started - thread.CreatedAt).TotalMilliseconds) : null;
 
+        // Manual retries deliberately keep the original benchmark, not a running token breakdown.
+        var usage = thread.RetryCount == 0 ? registry.TokenUsage(id) ?? ThreadBenchmark.Read(thread.BenchmarkJson)?.TokenUsage : null;
         return new ThreadDetailDto(
             summary with { Prompt = thread.Prompt },
             thread.PlanJson,
@@ -59,6 +62,9 @@ public sealed partial class ThreadService
             thread.PlanningModelMs,
             thread.PlanningToolMs,
             thread.PlanningQueueMs,
-            timeToFirstTaskMs);
+            timeToFirstTaskMs,
+            usage?.Input,
+            usage?.Output,
+            usage?.Cached);
     }
 }

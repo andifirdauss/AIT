@@ -7,7 +7,7 @@ public sealed partial class ThreadRegistry
         if (!_running.TryGetValue(threadId, out var source)) return false;
         try
         {
-            source.Cancel();
+            source.Cancellation.Cancel();
         }
         catch (ObjectDisposedException)
         {

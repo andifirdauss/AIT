@@ -67,7 +67,9 @@ max parallel tasks, and the request timeout. **Command timeout** remains under *
 | Field | Default | Range | Details |
 |---|---|---|---|
 | Orchestration on | on | — | When off, every CLI request is forwarded to 9router with the *passthrough model* — the CLI works as a plain agent. |
-| Show progress in the CLI | on | — | Shows the planner steps, the plan and the status of each task before the final summary. When off, only the summary is shown. |
+| Show progress in the CLI | on | — | Shows progress through the proxy. When off, the anchor and final answer remain. |
+| CLI output → Detail level | Standard | — | Compact, Standard, or Detailed. Applies to the proxy and interactive `aithread chat`. |
+| CLI output → Display style | Visual | — | Plain, Visual, or Dashboard. See [sample output](04-penggunaan.md#reading-the-output-in-the-cli). |
 | Silent mode | off | — | Shows no notification of the memory extraction result, neither on the web nor on the Windows desktop. The result is still in the activity log. |
 | Execute while planning | on | — | For larger changes the planner sends the tasks that are final in batches (`commit_tasks`) and the executors start on them while it plans the rest; the planner sees the results and can add fix tasks. Off: the batches wait for the final plan. See [Execution while planning](07-cara-kerja.md#execution-while-planning). |
 | Planner may ask | on | — | The planner may stop the thread with one numbered question when the request is truly ambiguous, the change is risky and was not asked for, or a fact cannot be found in the code/memory. It is not a confirmation of every prompt. See [Questions from the planner](07-cara-kerja.md#questions-from-the-planner). |

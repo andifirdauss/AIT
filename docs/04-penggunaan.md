@@ -12,53 +12,57 @@
 
 ## Membaca output di CLI
 
-Contoh untuk prompt *"Tambahkan kolom deskripsi di form user: field di UI, logic di JS, validasi di service, dan DDL database."*:
+Di **Pengaturan → Output CLI**, pilih tingkat detail dan gaya secara terpisah. Bawaan: **Standar + Visual**.
+Pilihan berlaku untuk thread baru melalui proxy dan saat memulai sesi interaktif `aithread chat`.
+
+| Tingkat detail | Yang ditampilkan |
+|---|---|
+| Ringkas | Tahap, hasil, dan masalah yang perlu ditindaklanjuti. |
+| Standar | Tambahan rencana, tugas, model, hasil pemeriksaan, dan statistik. |
+| Terperinci | Tambahan panggilan tool, keterangan argumen, waktu tunggu yang tercatat, dan rincian tugas. |
+
+**Teks biasa** tidak menggambar grafik. **Visual** memakai batang progres dan durasi. **Dasbor** juga menampilkan
+linimasa tugas dengan titik awal yang sama, sehingga tugas yang tumpang tindih mudah dikenali. Linimasa juga tampil
+pada Terperinci + Visual. Hanya tugas dengan waktu yang tercatat yang bisa digambar.
+
+`aithread chat` memperbarui tampilan di tempat pada terminal yang mendukungnya; `-p` tetap memakai teks biasa.
+CLI melalui proxy menerima blok teks yang bertambah, tanpa kode warna ANSI. Jumlah tugas bisa bertambah selama
+planning. Selama totalnya belum diketahui, proxy hanya menyebut jumlah yang selesai. Batang durasi dibandingkan
+dengan tahap terlama, bukan perkiraan sisa waktu. Persentase cache adalah bagian dari token masukan, bukan token
+tambahan. Bila data tidak tersedia, AIT tidak menampilkan persentase.
+
+Contoh progres proxy untuk perubahan form user dengan Standar + Visual:
 
 `````
 **AIT** · `SampleApp` · thread `5e469b54`
 ````text
-🧠 Planner · cc/claude-opus
-│  ├─ 🔖 Label · 1 file → User·UI · 3 memory relevan
-│  ├─ list_directory  .
-│  ├─ search_memory   "user description validation"
-│  ├─ read_memory     2 item
-│  ├─ read_file       src/Web/Views/User/Index.cshtml
-│  ├─ read_file       src/Web/wwwroot/js/user.js
-│  ├─ read_file       src/Service/UserService.cs
-│  └─ selesai dalam 12.3s (model 9.8s · tool 2.4s)
-│
-📋 Rencana · 4 tugas
-│  Menambah field Deskripsi pada form User: input di view, pengiriman nilai di JS, validasi
-│  di service, dan script DDL kolom baru.
-│  ├─ T1 src/Web/Views/User/Index.cshtml
-│  │     Add description textarea to the user form
-│  ├─ T2 src/Web/wwwroot/js/user.js
-│  │     Send description in saveUser
-│  ├─ T3 database/AddUserDescription.sql
-│  │     DDL script for Users.Description
-│  └─ T4 src/Service/UserService.cs ← T3
-│        Validate description length
-│
-🚀 Eksekusi · 2 executor paralel
-│  ├─ ✅ T2   1.7s  Combo Executor  saveUser now sends description from #txtDescription.
-│  ├─ ✅ T3   1.7s  GLM Executor    Created an idempotent script adding Users.Description.
-│  ├─ ✅ T1   1.8s  GLM Executor    Added the txtDescription textarea after the name field.
-│  ├─ ✅ T4   3.3s  Combo Executor  Added a 500-character limit for Description.
-│  └─ 4/4 berhasil · 5.0s (1.7x lebih cepat dari sekuensial)
-│
-🔍 Verifikasi · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
-│  ├─ 🔨 Build gagal: 1 error (14.2s)
-│  │     src/Service/UserService.cs(48,13): CS0103: The name 'MaxDescriptionLength' does
-│  │     not exist in the current context
-│  ├─ 🔎 Reviewer: 1 masalah — Konstanta batas panjang deskripsi belum dideklarasikan.
-│  │     src/Service/UserService.cs — MaxDescriptionLength is used but never declared.
-│  ├─ 🔧 Perbaikan 1 · 1 tugas
-│  │     ✅ V1-1   2.1s  GLM Executor    Declared MaxDescriptionLength = 500.
-│  ├─ ✅ Build berhasil (9.8s)
-│  ├─ ✅ Reviewer: Semua layer memakai txtDescription/Description sesuai kontrak.
-│  └─ lolos setelah 1 putaran perbaikan
-│
-📦 Rangkuman · glm/glm-cheap
+01 ━ 🧠 Planner · cc/claude-opus
+  │  🔖 Label · 1 file → User·UI · 3 memory relevan
+  └─ 12.3s · 4 giliran · 6 panggilan tool
+
+02 ━ 📋 Rencana · 4 tugas
+  │  Tambahkan Deskripsi pada form User beserta validasi dan kolom database.
+  │  T1 src/Web/Views/User/Index.cshtml
+  │  T2 src/Web/wwwroot/js/user.js
+  │  T3 database/AddUserDescription.sql
+  └─ T4 src/Service/UserService.cs ← T3
+
+03 ━ 🚀 Eksekusi · 2 executor paralel
+  │  ██░░░░░░░░ 1/4  ✓ T2  src/Web/wwwroot/js/user.js  combo  1.7s
+  │  █████░░░░░ 2/4  ✓ T3  database/AddUserDescription.sql  glm  1.7s
+  │  ███████░░░ 3/4  ✓ T1  src/Web/Views/User/Index.cshtml  glm  1.8s
+  │  ██████████ 4/4  ✓ T4  src/Service/UserService.cs  combo  3.3s
+  └─ ████████████████ 4/4 berhasil · 5.0s · paralelisme 1.7x
+
+04 ━ 🔍 Verifikasi · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
+  │  🔨 Build gagal: 1 error (14.2s)
+  │     src/Service/UserService.cs(48,13): CS0103: MaxDescriptionLength
+  │  🔧 Perbaikan 1 · 1 tugas
+  │     ██████████ 1/1  ✓ V1-1  src/Service/UserService.cs  glm  2.1s
+  │  ✅ Build berhasil (9.8s)
+  └─ lolos setelah 1 putaran perbaikan
+
+05 ━ 📦 Rangkuman · glm/glm-cheap
 ````
 
 ---
@@ -95,22 +99,20 @@ Output terdiri dari tiga bagian:
    ini hanya muncul untuk sesi di dalam sebuah project (folder dengan `.git` atau file build), dan selalu tampil
    walaupun progres disembunyikan — AIT memakainya untuk mengenali thread sebelumnya di percakapan. Balasan lama yang
    masih bertuliskan `**AIThread**` tetap dikenali.
-2. **Progres** dalam blok teks (font monospace), berbentuk *vertical stepper*: tiap fase diawali emoji, entri fase
-   memakai `├─`, dan fase ditutup baris `└─` berisi hasilnya. Baris panjang dipotong di 90 kolom.
+2. **Progres** dalam blok teks, dengan fase bernomor sesuai urutan yang dijalankan. Baris panjang dibungkus.
 3. **Jawaban akhir** setelah `---`.
 
-Baris milik AIT (progres, baris status, tabel, footer) mengikuti [bahasa tampilan](02-konfigurasi.md#bahasa-tampilan);
-teks Wrapper mengikuti bahasa prompt Anda.
+Di proxy, AIT mengikuti bahasa prompt. `aithread chat` memakai bahasa tampilan untuk antarmuka terminal.
 
 | Fase / baris | Arti |
 |---|---|
-| `🧠 Planner` | Planner membaca kode. Entri pertama `🔖 Label` adalah hasil pencarian label sebelum model dipanggil: file yang disebut prompt beserta modul·layer-nya (maks. 4 ditampilkan), lalu jumlah memory yang ditemukan pencarian dua lapis untuk brief planner (lihat [Planner](07-cara-kerja.md#3-planner)). `dari sesi (thread …)` berarti prompt tidak menyebut file, jadi labelnya diambil dari thread AIT sebelumnya di chat ini. Entri berikutnya masing-masing satu panggilan tool (read-only); nama tool rata kiri agar argumennya sejajar. `run_build` tampil dua baris: perintahnya, lalu hasilnya di bawahnya. Saat thread dilanjutkan setelah pertanyaan planner, baris label tidak muncul lagi. |
+| `🧠 Planner` | [Planner](07-cara-kerja.md#3-planner) membaca kode. Label menyebut modul, layer, dan memory terkait. `dari sesi (thread …)` berarti label diambil dari thread sebelumnya. Mode Terperinci menampilkan panggilan tool satu per satu. |
 | `🧷 Pemulihan unit test` | Hanya bila test katalog project tidak ada di repository Anda: satu baris per test yang dipulihkan (dari snapshot, disisipkan kembali, atau ditulis ulang executor) dan catatan git. Lihat [Pemulihan](07-cara-kerja.md#pemulihan-test-yang-hilang). |
-| `📋 Rencana` | Ringkasan rencana, lalu satu entri per tugas: id, path relatif penuh, dependensi (`← T3` = menunggu T3), dan judul tugas di baris bawahnya. |
-| `🚀 Eksekusi` | Satu baris per tugas yang selesai, dalam kolom: status, id, durasi, executor, ringkasan. `✅` berhasil, `❌` gagal (dengan alasan), `⏩` dilewati karena tugas yang ditunggunya gagal, `🟡` node dialihkan ke cadangannya. Penutupnya menyebut waktu nyata dan, bila paralel memang menghemat waktu, berapa kali lebih cepat dari sekuensial. |
+| `📋 Rencana` | Ringkasan, id tugas, path, dan dependensi (`← T3` = menunggu T3). Terperinci menambahkan judul tugas. |
+| `🚀 Eksekusi` | Status, file, model dan durasi. Tugas gagal dan dilewati ikut dihitung sebagai selesai, bukan berhasil. Paralelisme = jumlah durasi tugas dibagi waktu nyata eksekusi, bukan hasil uji pembanding sekuensial. |
 | `🧪 Unit test · baseline` | Hanya dengan [katalog unit test](07-cara-kerja.md#unit-test): hasil test terkait sebelum perubahan (dijalankan paralel dengan planner, atau diambil dari hasil sebelumnya untuk kode yang sama). |
 | `🔍 Verifikasi` | AIT membuild project, menjalankan unit test terkait, dan/atau node Reviewer memeriksa hasil (lihat [Verifikasi](07-cara-kerja.md#5-verifikasi-build-dan-reviewer)). `🔨` build gagal (error maks 5 baris), `🔎` temuan reviewer, `✅`/`🔴 Unit test · 14 test · 12 lolos, 1 regresi` hasil unit test (test yang gagal di bawahnya), `🩺 Triase` node Tester mendiagnosis test yang gagal, `🔧 Perbaikan` = putaran tugas perbaikan `V1-1`, …, `🟡` peringatan. |
-| `🧪 Testing` | Hanya dengan [Auto Testing](02-konfigurasi.md#auto-testing-node-tester): node Tester mencoba perubahan di aplikasi yang berjalan. Satu baris per tool (`browser_open`, `browser_fill  Deskripsi ← "AIT test"`, `http_request  POST /api/users`, …); di bawah `http_request` tampil status, durasi, dan awal body respons. `🌐` = browser tester dibuka (jendelanya muncul di layar), `🚀`/`🟢` = aplikasi belum jalan lalu dijalankan AIT dan sudah menjawab, `🟡` = aplikasi tidak bisa dihubungi, `🔐` = tester butuh login. Penutupnya: `lolos 2/2 skenario`, `1 dari 3 skenario gagal`, atau *dilewati* beserta alasannya. |
+| `🧪 Testing` | Dengan [Auto Testing](02-konfigurasi.md#auto-testing-node-tester), Tester mencoba skenario dan memberi tahu bila perlu login. Terperinci juga menampilkan panggilan tool dan cuplikan respons HTTP. |
 | `📦 Rangkuman` | Node Wrapper sedang menulis jawaban akhir. Tidak muncul bila tidak ada Wrapper aktif. |
 
 Jawaban akhir disusun sebagian oleh AIT sendiri (dari hasil, bukan dari model) dan sebagian oleh Wrapper:

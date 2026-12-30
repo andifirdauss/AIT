@@ -79,6 +79,8 @@ Aktifkan status otomatis per tugas dengan `PATCH /{id}/metadata` berisi `{ "auto
 
 ### Pengaturan & 9router
 
+`GET` dan `PUT /api/settings`: `cliOutputDetail` (`Compact`, `Standard`, `Detailed`) dan `cliOutputStyle` (`Plain`, `Visual`, `Dashboard`). Bawaan `Standard` + `Visual`. Saat `PUT`, nilai yang tidak dikirim tetap seperti semula.
+
 | Method | Path | Body / query |
 |---|---|---|
 | `GET` | `/api/settings` | — (juga `uiLanguage` = `id`/`en`) |
@@ -361,6 +363,8 @@ disimpan per project key.
 
 ### Thread & dashboard
 
+`GET /api/threads/{id}` menyertakan `inputTokens`, `outputTokens`, dan `cachedInputTokens` bila terukur. Token cache sudah termasuk dalam masukan. Nilai `null` berarti data tidak tersedia.
+
 `TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). Tanpa izin permanen.
 
 | Method | Path | Body / query |
@@ -462,7 +466,7 @@ Event `ping` dikirim tiap 15 detik saat sepi.
 | `thread.git` | `threadId`, `projectId`, `state` (`Uncommitted`/`Staged`/`Committed`/`Pushed`/`ModifiedOutside`/`Stashed`/`OnOtherBranch`/`Discarded`/`Lost`), `commits[]` — status git perubahan thread berubah |
 | `approval.requested` | `threadId`, `projectId` — thread menunggu izin developer (`GET /api/threads/{id}/approval`) |
 | `approval.changed` | `projectId` — izin *selalu* ditambah atau dicabut; atau `threadId`, `projectId`, `nextThreadId` — permintaan izin thread dijawab (`nextThreadId` = thread yang lanjut: biasanya thread itu sendiri, baik setelah commit/push maupun saat planner yang dijeda dilanjutkan; thread baru hanya bila planner tidak bisa dilanjutkan) |
-| `thread.output` | aktivitas planner: `{ "kind": "planner.tool", "tool": "read_file", "detail": "…" }` |
+| `thread.output` | aktivitas Planner atau Tester: `{ "kind": "planner.tool", "tool": "read_file", "detail": "…" }` atau `kind: "tester.tool"` |
 | `task.updated` | objek tugas lengkap (status, node, durasi, diff, error, …) |
 | `task.output` | potongan output model executor: `taskId`, `taskKey`, `text` |
 | `memory.changed` | `id`, `action` (`created`, `updated`, `deleted`, `promoted`, `consolidated`, `imported`, `relabel`, `summary`, `changelog`, `merged`, `unmerged`, `suggested`, `rejected`) |

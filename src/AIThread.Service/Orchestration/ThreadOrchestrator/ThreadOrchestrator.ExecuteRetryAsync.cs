@@ -36,7 +36,7 @@ public sealed partial class ThreadOrchestrator
             return await FailAsync(recorder, new ClientProgress(observer, true), total, Lang.T($"Pengaturan tidak dapat dibaca: {ex.Message}", $"Settings cannot be read: {ex.Message}"));
         }
 
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         return await GuardAsync(recorder, progress, total, request, keepContext, async () =>
         {
             var project = prepared.Project;

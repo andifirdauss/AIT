@@ -25,7 +25,7 @@ public sealed partial class ExecutionEngine
         var window = new DispatchWindow(slotLimit, snapshot?.Mode == AIThread.Common.DTOs.ExecutorRoutingMode.Adaptive || optimizer.Automatic);
         benchmark?.ScheduleLimit(slotLimit);
         var occupiedSlots = 0;
-        var columns = TaskLine.For(request);
+        var columns = new TaskLine(request, progress, feed.Seeded.Count);
         var wall = Stopwatch.StartNew();
         long? slotChangeAt = null;
         long idleTicks = 0, idleTicksThroughLastCompletion = 0;
@@ -51,6 +51,7 @@ public sealed partial class ExecutionEngine
                     }
                     if (added) Prioritize(pending);
                     more = open ? feed.Reader.WaitToReadAsync(cancellationToken).AsTask() : null;
+                    if (more is null) columns.SetTotal(order.Count);
                     if (more is { IsCompleted: true }) continue;
                 }
 
@@ -100,7 +101,7 @@ public sealed partial class ExecutionEngine
                     {
                         var ids = string.Join(", ", failed);
                         Complete(step, await SkipAsync(task, step.Entity, Lang.T($"Dependency tidak berhasil: {ids}", $"Dependency did not succeed: {ids}"),
-                            columns, recorder, progress, cancellationToken));
+                            columns, recorder, cancellationToken));
                     }
                     else
                     {
@@ -120,7 +121,7 @@ public sealed partial class ExecutionEngine
                     // Unreachable after validation (cycles are rejected), but never spin forever.
                     foreach (var step in pending)
                         Complete(step, await SkipAsync(step.Task, step.Entity, Lang.T("Dependency tidak dapat diselesaikan.", "Dependency cannot be resolved."),
-                            columns, recorder, progress, cancellationToken));
+                            columns, recorder, cancellationToken));
                     break;
                 }
 
@@ -144,6 +145,7 @@ public sealed partial class ExecutionEngine
         }
 
         wall.Stop();
+        await columns.TimelineAsync(cancellationToken);
         if (criticalEnds is { Count: > 0 })
             benchmark!.ExecutionSchedule(criticalEnds.Values.Max(), idleTicksThroughLastCompletion / TimeSpan.TicksPerMillisecond);
         var ordered = order.Select(id => results[id]).ToList();

@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
+using AIThread.Service.Diagnostics;
+using AIThread.Service.Orchestration;
 
 namespace AIThread.UI.Hosting.Chat;
 
@@ -43,13 +45,16 @@ public sealed record PhaseInfo(ChatPhase Phase, PhaseState State, long? Ms);
 // What aithread chat knows about the thread it follows, built from the SSE events and GET /api/threads/{id}.
 public sealed class ChatThreadState(Guid threadId)
 {
-    private const int ActivityLines = 5;
+    private static readonly ChatPhase[] Stages = Enum.GetValues<ChatPhase>();
     private const int LogLines = 3;
     private const int OutputChars = 4000;
 
     private readonly Dictionary<Guid, ThreadTaskDto> _tasks = [];
     private readonly Dictionary<Guid, StringBuilder> _output = [];
-    private readonly List<string> _activity = [];
+    private readonly List<(DateTime At, string Text)> _activity = [];
+    private readonly List<(DateTime At, string Text)> _testerActivity = [];
+    private readonly List<(ActivityLevel Level, string Message)> _alerts = [];
+    private IReadOnlyList<ThreadTaskDto>? _ordered;
     private readonly Dictionary<ChatPhase, (TimeSpan Start, TimeSpan? End)> _phases = [];
     private readonly Dictionary<ChatPhase, List<(ActivityLevel Level, string Message)>> _logs = [];
     private ChatPhase? _current;
@@ -65,7 +70,7 @@ public sealed class ChatThreadState(Guid threadId)
     public ThreadDetailDto? Detail { get; private set; }
 
     // Planner tools seen since following started.
-    public int ToolCount { get; private set; }
+    public int ToolCount => _activity.Count;
 
     // Shown under the progress until the next key (Ctrl+C asks to press again, ...).
     public string? Notice { get; set; }
@@ -73,9 +78,13 @@ public sealed class ChatThreadState(Guid threadId)
     // A status other than the one the thread had when following started was seen (a retry restarts a final thread).
     public bool Moved { get; private set; }
 
-    public IReadOnlyList<string> Activity => _activity;
+    public IReadOnlyList<(DateTime At, string Text)> Activity => _activity;
+    internal IReadOnlyList<(DateTime At, string Text)> TesterActivity => _testerActivity;
+    public IReadOnlyList<(ActivityLevel Level, string Message)> Alerts => _alerts;
 
-    public IReadOnlyList<ThreadTaskDto> Tasks => _tasks.Values.OrderBy(t => t.Order).ThenBy(t => t.TaskKey, StringComparer.Ordinal).ToList();
+    // A redraw every 100 ms should not re-sort tasks or re-parse the check reports.
+    public IReadOnlyList<ThreadTaskDto> Tasks => _ordered ??= _tasks.Values.OrderBy(t => t.Order).ThenBy(t => t.TaskKey, StringComparer.Ordinal).ToList();
+    internal IReadOnlyList<(string Name, string Outcome, string? Text)> Checks { get; private set; } = [];
 
     public string OutputOf(Guid taskId) => _output.TryGetValue(taskId, out var text) ? text.ToString() : string.Empty;
 
@@ -104,13 +113,29 @@ public sealed class ChatThreadState(Guid threadId)
     // Edge case: fase yang dilewati tidak ditampilkan, sedangkan fase terakhir yang gagal/cancelled ditandai Stopped.
     public IReadOnlyList<PhaseInfo> Phases()
     {
-        var reached = Enum.GetValues<ChatPhase>().Where(p => _phases.ContainsKey(p) || ThreadMs(p) is not null).ToList();
-        var last = reached.Count > 0 ? reached.Max() : (ChatPhase?)null;
-        var result = new List<PhaseInfo>();
-        foreach (var phase in Enum.GetValues<ChatPhase>())
+        // Early batches can execute while the planner is still active. A verification fix switches the
+        // server back to Executing temporarily, but belongs to Verification, not to the original plan.
+        var planned = Tasks.Any(t => !FinalReport.IsFixTask(t.TaskKey));
+        var fixes = Tasks.Any(t => FinalReport.IsFixTask(t.TaskKey));
+        var current = _current == ChatPhase.Executing && fixes && Tasks.Any(t => FinalReport.IsFixTask(t.TaskKey) && t.Status is ThreadTaskStatus.Pending or ThreadTaskStatus.Running)
+            ? ChatPhase.Verifying : _current;
+        var early = current == ChatPhase.Planning && planned;
+        var reached = Stages.Where(p => _phases.ContainsKey(p) || ThreadMs(p) is not null
+            || p == ChatPhase.Executing && planned
+            || p == ChatPhase.Verifying && (fixes || Detail?.VerificationJson is not null || Detail?.UnitTestJson is not null)
+            || p == ChatPhase.Testing && Detail?.TestingJson is not null).ToList();
+        var last = reached.Count > 0 ? reached[^1] : (ChatPhase?)null;
+        var result = new List<PhaseInfo>(Stages.Length);
+        foreach (var phase in Stages)
         {
-            if (!IsFinal && phase == _current)
-                result.Add(new PhaseInfo(phase, PhaseState.Running, (long)(Clock.Elapsed - _phases[phase].Start).TotalMilliseconds));
+            if (!IsFinal && (phase == current || phase == ChatPhase.Executing && early))
+            {
+                var running = _phases.GetValueOrDefault(phase, _phases[_current!.Value]);
+                var elapsed = early && phase == ChatPhase.Executing
+                    ? Tasks.Min(t => t.StartedAt) is { } start ? (long?)Math.Max(0, (DateTime.UtcNow - start).TotalMilliseconds) : null
+                    : (long)(Clock.Elapsed - running.Start).TotalMilliseconds;
+                result.Add(new PhaseInfo(phase, PhaseState.Running, elapsed));
+            }
             else if (reached.Contains(phase))
             {
                 // The thread ended in this stage: cancelled, waiting, or failed before its summary. A thread that failed
@@ -119,7 +144,7 @@ public sealed class ChatThreadState(Guid threadId)
                 var measured = _phases.TryGetValue(phase, out var span) && span.End is { } end ? (long)(end - span.Start).TotalMilliseconds : (long?)null;
                 result.Add(new PhaseInfo(phase, stopped ? PhaseState.Stopped : PhaseState.Done, ThreadMs(phase) ?? measured));
             }
-            else if (!IsFinal && (_current is null || phase > _current))
+            else if (!IsFinal && (current is null || phase > current))
                 result.Add(new PhaseInfo(phase, PhaseState.Waiting, null));
         }
         return result;
@@ -140,7 +165,11 @@ public sealed class ChatThreadState(Guid threadId)
     public ThreadChange? Apply(ThreadDetailDto detail)
     {
         // The detail holds every task of the thread: tasks it no longer has (a retry planned again) go.
+        if (Detail is null || Detail.VerificationJson != detail.VerificationJson || Detail.UnitTestJson != detail.UnitTestJson
+            || Detail.UnitTestMs != detail.UnitTestMs || Detail.TestingJson != detail.TestingJson)
+            Checks = ChatRenderer.DisplayChecks(detail).ToList();
         Detail = detail;
+        _ordered = null;
         _tasks.Clear();
         foreach (var task in detail.Tasks) _tasks[task.Id] = task;
         return SetStatus(detail.Summary.Status, detail.Summary.PlanSummary);
@@ -161,32 +190,36 @@ public sealed class ChatThreadState(Guid threadId)
             case AppEventTypes.ThreadUpdated:
                 return Text(data, "status") is { } raw && ParseStatus(raw) is { } status ? SetStatus(status, Text(data, "planSummary")) : null;
 
-            case AppEventTypes.ThreadOutput when Text(data, "kind") == "planner.tool":
+            case AppEventTypes.ThreadOutput when Text(data, "kind") is "planner.tool" or "tester.tool":
+                // Only use the announcement prepared by the server, never raw arguments or tool output.
                 var tool = Text(data, "tool") ?? "tool";
-                var detail = (Text(data, "detail") ?? string.Empty).ReplaceLineEndings(" ");
-                _activity.Add($"{tool} · {detail}".TrimEnd(' ', '·'));
-                if (_activity.Count > ActivityLines) _activity.RemoveAt(0);
-                ToolCount++;
+                var detail = data.TryGetProperty("detail", out var description) && description.ValueKind == JsonValueKind.String
+                    ? DiagnosticText.Mask(description.GetString()!).ReplaceLineEndings(" ") : string.Empty;
+                var activity = Text(data, "kind") == "tester.tool" ? _testerActivity : _activity;
+                activity.Add((evt.Timestamp, $"{tool} {detail}".TrimEnd()));
                 return new ThreadChange.Tool(tool, detail);
 
             case AppEventTypes.Log:
                 if (Text(data, "message") is not { Length: > 0 } message) return null;
                 var level = Enum.TryParse<ActivityLevel>(Text(data, "level"), ignoreCase: true, out var parsed) ? parsed : ActivityLevel.Info;
-                // A line logged outside a stage (queued, or after the thread ended: "Thread finished ...") belongs to
-                // none; the summary says it already.
-                if (_current is { } stage)
+                // A warning must survive later routine chatter, even if the phase has already folded.
+                // Post-completion logs (notably the final status repeated by the server) stay out.
+                if (level is ActivityLevel.Warning or ActivityLevel.Error && !IsFinal)
+                    _alerts.Add((level, DiagnosticText.Mask(message).ReplaceLineEndings(" ")));
+                else if (_current is { } stage && level != ActivityLevel.Debug)
                 {
                     var lines = _logs.TryGetValue(stage, out var existingLines) ? existingLines : _logs[stage] = [];
                     lines.Add((level, message.ReplaceLineEndings(" ")));
                     if (lines.Count > LogLines) lines.RemoveAt(0);
                 }
-                return new ThreadChange.Log(level, message);
+                return new ThreadChange.Log(level, level == ActivityLevel.Debug ? message : DiagnosticText.Mask(message));
 
             case AppEventTypes.TaskUpdated:
                 var task = data.Deserialize<ThreadTaskDto>(ChatApiClient.Json);
                 if (task is null) return null;
                 var changed = !_tasks.TryGetValue(task.Id, out var before) || before.Status != task.Status;
                 _tasks[task.Id] = task;
+                _ordered = null;
                 return changed ? new ThreadChange.TaskChanged(task) : null;
 
             case AppEventTypes.TaskOutput:
@@ -222,7 +255,7 @@ public sealed class ChatThreadState(Guid threadId)
         if (status != Status && _known) Moved = true;
         _known = true;
         Status = status;
-        EnterPhase(PhaseOf(status));
+        EnterPhase(status == ThreadStatus.Executing && _current == ChatPhase.Verifying ? ChatPhase.Verifying : PhaseOf(status));
         return new ThreadChange.Status(status, summaryChanged ? planSummary : null);
     }
 

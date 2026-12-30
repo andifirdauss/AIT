@@ -29,6 +29,25 @@ public sealed class ChatApiClient(int port) : IDisposable
 
     public string ThreadUrl(Guid threadId) => $"{BaseUrl}/Thread/Detail/{threadId}";
 
+    // Only project the two presentation preferences; the rest of /settings does not belong in a chat session.
+    private readonly record struct OutputSettings(CliOutputDetail CliOutputDetail, CliOutputStyle CliOutputStyle);
+
+    public async Task<CliOutputOptions> GetOutputOptionsAsync(CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            var settings = await SendAsync<OutputSettings>(HttpMethod.Get, "/api/settings", null, timeout.Token);
+            return new(settings.CliOutputDetail, settings.CliOutputStyle);
+        }
+        catch (Exception ex) when (ex is ChatApiException or HttpRequestException or IOException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            // Older servers and unavailable settings must not prevent starting a chat.
+            return default;
+        }
+    }
+
     public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<ProjectDto>>(HttpMethod.Get, "/api/projects", null, cancellationToken);
 

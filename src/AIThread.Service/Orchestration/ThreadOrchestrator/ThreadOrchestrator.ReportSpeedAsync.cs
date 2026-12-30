@@ -6,13 +6,18 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    // Closes the execution phase: "7/8 berhasil · 24.8s (1.8x lebih cepat dari sekuensial)"; the speed-up only when
-    // running in parallel actually saved time.
+    // Sum / wall measures overlap, not a benchmark against a separate sequential run.
     private static async Task ReportSpeedAsync(ClientProgress progress, ExecutionSummary execution, CancellationToken cancellationToken)
     {
         var succeeded = execution.Results.Count(r => r.Status == ThreadTaskStatus.Succeeded);
-        var speedup = execution.WallMs > 0 ? (double)execution.SumMs / execution.WallMs : 1;
-        var gain = speedup >= 1.1 ? Lang.T($" ({speedup.ToString("0.0", CultureInfo.InvariantCulture)}x lebih cepat dari sekuensial)", $" ({speedup.ToString("0.0", CultureInfo.InvariantCulture)}x faster than sequential)") : string.Empty;
-        await progress.StepAsync(Lang.T($"{succeeded}/{execution.Results.Count} berhasil · {Seconds(execution.WallMs)}{gain}", $"{succeeded}/{execution.Results.Count} succeeded · {Seconds(execution.WallMs)}{gain}"), cancellationToken, last: true);
+        var gain = string.Empty;
+        if (execution.WallMs > 0 && execution.SumMs > 0 && !progress.Compact)
+        {
+            var ratio = ((double)execution.SumMs / execution.WallMs).ToString("0.0", CultureInfo.InvariantCulture);
+            gain = Lang.T($" · paralelisme {ratio}x", $" · parallelism {ratio}x");
+        }
+        var count = execution.Results.Count;
+        var bar = progress.Visual ? CliGraphics.Bar(succeeded, count) + " " : string.Empty;
+        await progress.StepAsync(bar + Lang.T($"{succeeded}/{count} berhasil · {Seconds(execution.WallMs)}{gain}", $"{succeeded}/{count} succeeded · {Seconds(execution.WallMs)}{gain}"), cancellationToken, last: true);
     }
 }

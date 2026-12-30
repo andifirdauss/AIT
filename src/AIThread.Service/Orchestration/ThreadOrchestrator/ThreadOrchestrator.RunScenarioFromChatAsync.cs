@@ -19,7 +19,7 @@ public sealed partial class ThreadOrchestrator
         if (scenario is null) return null;
 
         var settings = await settingService.GetRuntimeAsync(cancellationToken);
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         var total = Stopwatch.StartNew();
         var threadId = scenario.SourceThreadId ?? Guid.Empty;
         try
@@ -44,8 +44,8 @@ public sealed partial class ThreadOrchestrator
             var result = await RunScenarioAsync(prepared, scenario, progress, canAskLogin: !string.IsNullOrEmpty(request.SessionId));
             await progress.FinalAsync(result is null
                 ? Lang.T("🟡 Skenario berhenti sebelum selesai (lihat aktivitas di detail thread).", "🟡 The scenario stopped before it finished (see the activity in the thread detail).")
-                : FinalReport.Testing(result.Report).TrimStart('\n'), cancellationToken);
-            await progress.FinalAsync(FinalReport.Footer(total.Elapsed, result?.Tokens ?? 0, 0, null, null, request.DashboardUrl, threadId), cancellationToken);
+                : FinalReport.Testing(result.Report, progress.Visual).TrimStart('\n'), cancellationToken);
+            await progress.FinalAsync(FinalReport.Footer(total.Elapsed, result?.Tokens ?? 0, 0, null, null, request.DashboardUrl, threadId, visual: progress.Visual), cancellationToken);
             return new ThreadResult(threadId, ThreadStatus.Completed, progress.Transcript, result?.Tokens ?? 0);
         }
         catch (AppValidationException ex)

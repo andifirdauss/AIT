@@ -85,7 +85,7 @@ public class ChatTests
         Assert.Equal(next, answered.NextThreadId);
         Assert.True(state.IsFinal);
         Assert.True(state.Moved);
-        Assert.Equal(["read_file · src/A.cs"], state.Activity);
+        Assert.Equal("read_file src/A.cs", Assert.Single(state.Activity).Text);
         Assert.Single(state.Tasks);
     }
 
@@ -101,7 +101,7 @@ public class ChatTests
             null, answer, null, "planner-x", "wrapper-x", 3, 0, 0, 0, planningMs, null, null, tasks,
             VerificationMs: verificationMs, VerificationJson: verificationJson);
 
-    private static string Render(IRenderable renderable)
+    private static string Render(IRenderable renderable, int width = 120)
     {
         var writer = new StringWriter();
         var console = AnsiConsole.Create(new AnsiConsoleSettings
@@ -111,13 +111,13 @@ public class ChatTests
             Out = new AnsiConsoleOutput(writer),
             Interactive = InteractionSupport.No
         });
-        console.Profile.Width = 120;
+        console.Profile.Width = width;
         console.Write(renderable);
         return writer.ToString();
     }
 
     [Fact]
-    public void Stages_follow_the_status_and_fold_when_the_thread_ends()
+    public void Stages_follow_the_status_and_keep_a_task_report_when_the_thread_ends()
     {
         using var language = Lang.Use("en");
         var threadId = Guid.NewGuid();
@@ -134,12 +134,15 @@ public class ChatTests
         state.Apply(Event(AppEventTypes.TaskUpdated, TaskOf("T1", ThreadTaskStatus.Succeeded, 2100)));
         state.Apply(Event(AppEventTypes.TaskUpdated, TaskOf("T2", ThreadTaskStatus.Running)));
         var running = Render(new ChatRenderer(rich: true).Progress(state, interactive: true));
-        Assert.Contains("🧠 Planner · 1 tools", running);
+        Assert.Contains("✓ 01 Planner", running);
+        Assert.DoesNotContain("read_file", running);
         Assert.Contains("Plan: Change two files", running);
-        Assert.Contains("🚀 Execution · 1/2 tasks", running);
+        Assert.Contains("Tasks 1/2", running);
+        Assert.Contains("Active executors: 1", running);
         Assert.Contains("src/T2.cs", running);
+        Assert.Contains("model-x", running);
         Assert.Contains("Executor retried T2", running);
-        Assert.Contains("· 🧪 Testing", running);
+        Assert.Contains("○ 04 Testing", running);
 
         // Testing never ran: it is left out once the thread passed it.
         state.Apply(Event(AppEventTypes.ThreadUpdated, new { Status = "Verifying" }));
@@ -154,11 +157,13 @@ public class ChatTests
         Assert.Equal(3_000, phases[1].Ms);
 
         var done = Render(new ChatRenderer(rich: true).Progress(state, interactive: false));
-        Assert.Contains("✔ 2 succeeded", done);
+        Assert.Contains("Tasks 2/2", done);
         Assert.Contains("Verification: passed", done);
         Assert.Contains("12.3s", done);
-        Assert.DoesNotContain("src/T2.cs", done);
+        Assert.Contains("src/T2.cs", done);
+        Assert.Contains("Executor retried T2", done);
         Assert.DoesNotContain("Testing", done);
+        Assert.Contains("✓ 05 Summary", done);
     }
 
     [Fact]
@@ -189,67 +194,175 @@ public class ChatTests
         Assert.Equal([PhaseState.Done, PhaseState.Done, PhaseState.Done], state.Phases().Select(p => p.State));
         Assert.Empty(state.LogsOf(ChatPhase.Planning));
         var text = Render(new ChatRenderer(rich: true).Progress(state, interactive: false));
-        Assert.Contains("✖ 🚀 Execution", text);
-        Assert.Contains("✔ 📦 Summary", text);
-        Assert.Contains("✔ 🧠 Planner", text);
+        Assert.Contains("✗ 02 Execution", text);
+        Assert.Contains("✓ 05 Summary", text);
+        Assert.Contains("✓ 01 Planner", text);
         Assert.DoesNotContain("Thread finished", text);
     }
 
     [Fact]
-    public void Rail_runs_beside_every_line_of_a_wrapped_entry()
+    public void Standard_keeps_active_early_batches_and_shows_real_dependencies_and_executor_counts()
     {
         using var language = Lang.Use("en");
-        var threadId = Guid.NewGuid();
-        var state = new ChatThreadState(threadId);
-        AppEvent Event(string type, object data) => new(type, JsonSerializer.SerializeToElement(data, ChatApiClient.Json), threadId, DateTime.UtcNow);
-        var plan = string.Join(" ", Enumerable.Repeat("The value name in the Run key changes from AIThread to AIT and the old one is removed.", 4));
-
-        state.Apply(Event(AppEventTypes.ThreadUpdated, new { Status = "Planning" }));
-        state.Apply(Event(AppEventTypes.ThreadUpdated, new { Status = "Executing", PlanSummary = plan }));
-        state.Apply(Event(AppEventTypes.TaskUpdated, TaskOf("T1", ThreadTaskStatus.Failed, 6_200)));
-        state.Apply(Event(AppEventTypes.ThreadUpdated, new { Status = "Failed" }));
-
-        var lines = Render(new ChatRenderer(rich: true).Progress(state, interactive: false)).ReplaceLineEndings("\n").Split('\n');
-        var planner = Array.FindIndex(lines, l => l.Contains("🧠 Planner"));
-        var execution = Array.FindIndex(lines, l => l.Contains("🚀 Execution"));
-        Assert.True(execution - planner > 2, string.Join("\n", lines));
-        // Every screen line of the wrapped plan has the rail; the first carries the branch, the others none under └─.
-        Assert.All(lines[(planner + 1)..execution], l => Assert.StartsWith("│ ", l));
-        Assert.StartsWith("│ └─ Plan:", lines[planner + 1]);
-        Assert.All(lines[(planner + 2)..execution], l => Assert.StartsWith("│    ", l));
+        var state = new ChatThreadState(Guid.NewGuid());
+        var detail = Detail(ThreadStatus.Planning,
+        [
+            TaskOf("T1", ThreadTaskStatus.Succeeded, 1200),
+            TaskOf("T2", ThreadTaskStatus.Running),
+            TaskOf("T3", ThreadTaskStatus.Running) with { Action = "delete", NodeName = null, Model = null },
+            TaskOf("T4", ThreadTaskStatus.Pending) with { DependsOn = "T2" }
+        ]);
+        state.Apply(detail with { Summary = detail.Summary with { ExecutionWallMs = null, ExecutionSumMs = null } });
+        Assert.Equal([ChatPhase.Planning, ChatPhase.Executing], state.Phases().Where(p => p.State == PhaseState.Running).Select(p => p.Phase));
+        var text = Render(new ChatRenderer(true).Progress(state, true));
+        Assert.Contains("Tasks 1/4", text);
+        Assert.Contains("Active executors: 1", text);
+        Assert.Contains("waiting for T2", text);
+        Assert.Contains("1.2s", text);
+        Assert.Contains("█", text);
+        Assert.Contains("░", text);
+        Assert.DoesNotContain("Parallelism", text);
+        Assert.DoesNotContain("Cache", text);
     }
 
     [Fact]
-    public void Task_lines_fit_a_narrow_terminal()
+    public void Compact_still_reports_warnings_failed_tasks_and_failed_checks()
     {
         using var language = Lang.Use("en");
-        var threadId = Guid.NewGuid();
-        var state = new ChatThreadState(threadId);
-        AppEvent Event(string type, object data) => new(type, JsonSerializer.SerializeToElement(data, ChatApiClient.Json), threadId, DateTime.UtcNow);
-        state.Apply(Event(AppEventTypes.ThreadUpdated, new { Status = "Executing" }));
-        state.Apply(Event(AppEventTypes.TaskUpdated,
-            new ThreadTaskDto(Guid.NewGuid(), "T1", 1, "Rename the autostart value", "src/AIThread.UI/Hosting/Autostart.cs", "edit", null, "", null,
-                ThreadTaskStatus.Running, "Executor", null, 1, null, null, null, 0, null, null, null)));
-
-        var writer = new StringWriter();
-        var narrow = AnsiConsole.Create(new AnsiConsoleSettings { Ansi = AnsiSupport.No, ColorSystem = ColorSystemSupport.NoColors, Out = new AnsiConsoleOutput(writer) });
-        narrow.Profile.Width = 60;
-        var previous = AnsiConsole.Console;
-        AnsiConsole.Console = narrow;
-        try
+        var state = new ChatThreadState(Guid.NewGuid());
+        var tasks = new[] { TaskOf("T1", ThreadTaskStatus.Succeeded, 500), TaskOf("T2", ThreadTaskStatus.Failed, 600) with { Error = "file locked" } };
+        state.Apply(Detail(ThreadStatus.Verifying, tasks, planningMs: 1200));
+        foreach (var level in new[] { "Warning", "Info", "Success", "Info", "Info" })
+            state.Apply(AppEvent.Create(AppEventTypes.Log, JsonSerializer.SerializeToElement(new { level, message = level + " report" }), state.ThreadId));
+        state.Apply(Detail(ThreadStatus.Completed, tasks, planningMs: 1200, verificationMs: 900,
+            verificationJson: """{"outcome":"failed","rounds":[{"build":{"status":"failed","errors":["CS0103: unknown variable"]},"review":{"approved":true}}]}"""));
+        foreach (var style in new[] { CliOutputStyle.Visual, CliOutputStyle.Plain })
         {
-            narrow.Write(new ChatRenderer(rich: true).Progress(state, interactive: false));
+            var renderer = new ChatRenderer(true) { Options = new(CliOutputDetail.Compact, style) };
+            var text = Render(renderer.Progress(state, false));
+            Assert.Contains("Warning report", text);
+            Assert.DoesNotContain("Info report", text);
+            Assert.Contains("file locked", text);
+            Assert.Contains("src/T2.cs", text);
+            Assert.DoesNotContain("src/T1.cs", text);
+            Assert.DoesNotContain("planner-x", text);
+            Assert.Contains("Build: failed", text);
+            Assert.Contains("CS0103: unknown variable", text);
+            Assert.DoesNotContain("Code review", text);
         }
-        finally
-        {
-            AnsiConsole.Console = previous;
-        }
+    }
 
-        var line = writer.ToString().ReplaceLineEndings("\n").Split('\n').Single(l => l.Contains("T1"));
-        Assert.Contains("Rename", line);
-        Assert.Contains("Autostart.cs", line);
-        Assert.DoesNotContain("Executor", line);
-        Assert.True(line.TrimEnd().Length <= 60, line);
+    [Fact]
+    public void Detailed_keeps_announcements_without_raw_arguments_and_uses_measured_planning_times()
+    {
+        using var language = Lang.Use("en");
+        var state = new ChatThreadState(Guid.NewGuid());
+        var at = new DateTime(2026, 11, 2, 14, 3, 5, DateTimeKind.Utc);
+        state.Apply(Detail(ThreadStatus.Planning, []));
+        for (var i = 0; i < 7; i++)
+            state.Apply(new AppEvent(AppEventTypes.ThreadOutput, JsonSerializer.SerializeToElement(new
+            {
+                kind = "planner.tool", tool = "read_file", detail = $"src/[{i}].cs\u001b[31m", arguments = "private arguments"
+            }), state.ThreadId, at));
+        state.Apply(Detail(ThreadStatus.Testing, []));
+        state.Apply(new AppEvent(AppEventTypes.ThreadOutput, JsonSerializer.SerializeToElement(new
+        {
+            kind = "tester.tool", tool = "http_request", detail = "GET /api/users", arguments = "private arguments"
+        }), state.ThreadId, at));
+        state.Apply(Detail(ThreadStatus.Completed, [], planningMs: 5000) with
+        {
+            PlanningToolMs = 1700, PlanningQueueMs = 400, TimeToFirstTaskMs = 2000, InputTokens = 1200, OutputTokens = 300, CachedInputTokens = 900
+        });
+        var detailed = Render(new ChatRenderer(true) { Options = new(CliOutputDetail.Detailed) }.Progress(state, false));
+        Assert.Contains("14:03:05 read_file src/[0].cs", detailed);
+        Assert.Contains("read_file src/[6].cs", detailed);
+        Assert.Contains("http_request GET /api/users", detailed);
+        Assert.True(detailed.IndexOf("http_request", StringComparison.Ordinal) > detailed.IndexOf("Testing", StringComparison.Ordinal));
+        Assert.DoesNotContain("private arguments", detailed);
+        Assert.DoesNotContain('\u001b', detailed);
+        Assert.Contains("Tools 1.7s", detailed);
+        Assert.Contains("Queued 0.4s", detailed);
+        Assert.Contains("First task 2.0s", detailed);
+        Assert.Contains("75%", detailed);
+        Assert.DoesNotContain("read_file", Render(new ChatRenderer(true).Progress(state, false)));
+    }
+
+    [Fact]
+    public void Dashboard_offsets_each_actual_task_and_does_not_invent_missing_spans()
+    {
+        using var language = Lang.Use("en");
+        var state = new ChatThreadState(Guid.NewGuid());
+        var start = new DateTime(2026, 11, 2, 14, 3, 5, DateTimeKind.Utc);
+        var detail = Detail(ThreadStatus.Completed,
+        [
+            TaskOf("T1", ThreadTaskStatus.Succeeded) with { StartedAt = start, CompletedAt = start.AddSeconds(3) },
+            TaskOf("T2", ThreadTaskStatus.Succeeded) with { StartedAt = start.AddSeconds(1), CompletedAt = start.AddSeconds(3) },
+            TaskOf("T3", ThreadTaskStatus.Succeeded, 700)
+        ]);
+        state.Apply(detail with { Summary = detail.Summary with { ExecutionSumMs = 5000, ExecutionWallMs = 3000 } });
+        var standard = Render(new ChatRenderer(true).Progress(state, false));
+        Assert.DoesNotContain("Timeline", standard);
+        var dashboard = Render(new ChatRenderer(true) { Options = new(CliOutputDetail.Compact, CliOutputStyle.Dashboard) }.Progress(state, false));
+        Assert.Contains("Parallelism 1.7×", dashboard);
+        Assert.Contains("Timeline", dashboard);
+        var lines = dashboard.ReplaceLineEndings("\n").Split('\n');
+        var first = lines.Single(line => line.Contains("T1"));
+        var second = lines.Single(line => line.Contains("T2"));
+        Assert.True(first.IndexOf('█') >= 0 && first.IndexOf('█') < second.IndexOf('█'), dashboard);
+        Assert.Contains("2.0s", second);
+        Assert.DoesNotContain("T3", dashboard);
+    }
+
+    [Fact]
+    public void Plain_and_redirected_frames_keep_data_without_terminal_controls_or_visuals()
+    {
+        using var language = Lang.Use("en");
+        var state = new ChatThreadState(Guid.NewGuid());
+        state.Apply(Detail(ThreadStatus.Completed, [TaskOf("T1", ThreadTaskStatus.Succeeded, 400) with { Model = "m\u001b[32m" }], planningMs: 900) with
+        {
+            InputTokens = 1000, OutputTokens = 250, CachedInputTokens = 200,
+            VerificationJson = """{"outcome":"passed","rounds":[{"review":{"approved":true}}]}"""
+        });
+        foreach (var renderer in new[] { new ChatRenderer(true) { Options = new(Style: CliOutputStyle.Plain) }, new ChatRenderer(false) { Options = new(Style: CliOutputStyle.Dashboard) } })
+        {
+            Assert.False(renderer.Rich);
+            var text = Render(renderer.Progress(state, false));
+            Assert.Contains("Code review: passed", text);
+            Assert.Contains("Input 1000 / output 250", text);
+            Assert.Contains("20%", text);
+            Assert.Contains("src/T1.cs", text);
+            Assert.DoesNotContain('\u001b', text);
+            Assert.DoesNotContain('█', text);
+            Assert.DoesNotContain('✓', text);
+            Assert.DoesNotContain("Timeline", text);
+        }
+    }
+
+    [Fact]
+    public void Fix_rounds_keep_the_verification_phase_active_without_reopening_completed_work()
+    {
+        var state = new ChatThreadState(Guid.NewGuid());
+        var task = TaskOf("T1", ThreadTaskStatus.Succeeded, 1200);
+        state.Apply(Detail(ThreadStatus.Verifying, [task]));
+        state.Apply(Detail(ThreadStatus.Executing, [task, TaskOf("V1-1", ThreadTaskStatus.Running)]));
+        Assert.Equal(ChatPhase.Verifying, Assert.Single(state.Phases().Where(p => p.State == PhaseState.Running)).Phase);
+        Assert.Contains("V1-1", Render(new ChatRenderer(true).Progress(state, true)));
+    }
+
+    [Fact]
+    public void Narrow_task_lines_preserve_model_status_and_file_name()
+    {
+        using var language = Lang.Use("en");
+        var state = new ChatThreadState(Guid.NewGuid());
+        state.Apply(Detail(ThreadStatus.Executing, [TaskOf("T1", ThreadTaskStatus.Running) with
+        {
+            FilePath = "src/AIThread.UI/Hosting/Chat/Configuration/Autostart.cs", Model = "my-executor-model"
+        }]));
+        var text = Render(new ChatRenderer(true).Progress(state, true), width: 40);
+        Assert.Contains("Autostart.cs", text);
+        Assert.Contains("my-executor-model", text);
+        Assert.Contains("running", text);
+        Assert.All(text.ReplaceLineEndings("\n").Split('\n'), line => Assert.True(line.Length <= 40, line));
     }
 
     [Fact]

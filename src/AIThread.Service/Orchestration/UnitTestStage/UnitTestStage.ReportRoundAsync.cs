@@ -23,7 +23,8 @@ public sealed partial class UnitTestStage
             parts.Add(Lang.T($"{skipped} dilewati", $"{skipped} skipped"));
         if (items.Count(i => i.Verdict == UnitTestReportItem.Flaky) is > 0 and var flaky) parts.Add(Lang.T($"{flaky} tidak stabil", $"{flaky} flaky"));
         var icon = problems.Count > 0 ? "🔴" : round.Failed > 0 || round.Preexisting.Count > 0 ? "🟡" : "✅";
-        await progress.StepAsync($"{icon} Unit test · {tests.Count} test · {string.Join(", ", parts)} ({round.DurationMs / 1000.0:0.0}s)", cancellationToken, hang: 3);
+        if (!progress.Compact || problems.Count > 0 || round.Failed > 0 || round.Preexisting.Count > 0)
+            await progress.StepAsync($"{icon} Unit test · {tests.Count} test · {string.Join(", ", parts)} ({round.DurationMs / 1000.0:0.0}s)", cancellationToken, hang: 3);
         foreach (var item in problems.Take(MaxProgressFailures))
             await progress.DetailAsync($"{item.Number} {item.Title} — {OneLine(item.Message)}", cancellationToken);
         recorder.Log(problems.Count > 0 ? ActivityLevel.Warning : ActivityLevel.Success,

@@ -107,7 +107,7 @@ public sealed partial class PlannerAgent
 
             // Token counts exist per model turn, not per tool: the turn's badge goes on its first tool line.
             var badgeHolder = result.ToolCalls.FirstOrDefault(c => c.Name is not (PlannerTools.SubmitPlan or PlannerTools.RunBuild));
-            var badge = ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed);
+            var badge = progress.Detailed ? ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed) : null;
             // The turn's tools run in parallel, so the turn takes as long as its slowest tool (often one investigate).
             var toolClock = Stopwatch.StartNew();
             var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, input, run, canPublish, tools, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));

@@ -20,8 +20,9 @@ public sealed partial class PlannerToolRunner
         {
             var result = await databases.QueryAsync(database, sql, maxRows, cancellationToken);
             recorder.Log(ActivityLevel.Debug, $"query_database {database.Name}: {secrets.Redact(Str(shown, "sql") ?? string.Empty)} → {result.Rows.Count} rows");
-            await progress.DetailAsync(Lang.T($"{result.Rows.Count} baris{(result.Truncated ? " (dipotong)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms",
-                $"{result.Rows.Count} rows{(result.Truncated ? " (cut)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms"), cancellationToken, hang: Hang(prefix));
+            if (progress.Detailed)
+                await progress.DetailAsync(Lang.T($"{result.Rows.Count} baris{(result.Truncated ? " (dipotong)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms",
+                    $"{result.Rows.Count} rows{(result.Truncated ? " (cut)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms"), cancellationToken, hang: Hang(prefix));
             return new PlannerToolOutcome(DatabaseToolText.Rows(result, database), null);
         }
         catch (DatabaseToolException ex)

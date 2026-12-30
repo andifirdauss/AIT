@@ -24,7 +24,7 @@ public sealed partial class PlannerAgent
             recorder.Log(AIThread.Common.Enums.ActivityLevel.Info, Lang.T($"Planner menerima {recorder.Lessons.Count} pelajaran regresi terkait.",
                 $"Planner received {recorder.Lessons.Count} relevant regression lesson(s)."));
         ThreadBenchmark.Current?.EndBrief(input, brief, recorder.Thread.GitBaseCommit);
-        await progress.StepAsync(LabelLine(input.CodeMap, relevant, input.LabelsFromSession), cancellationToken, hang: 3);
+        if (!progress.Compact) await progress.StepAsync(LabelLine(input.CodeMap, relevant, input.LabelsFromSession), cancellationToken, hang: 3);
         var canGit = GitTools.IsRepository(input.Scope.Root);
         var groups = await ToolsNodeGroupsAsync(input.Nodes[0], build is not null, canGit, input.Settings.CommandToolEnabled, input.Settings.WebFetchEnabled, cancellationToken);
 

@@ -15,7 +15,7 @@ public class ToolsNodeTests
     [Fact]
     public async Task Planner_asks_a_sub_node_for_delegated_tools_and_only_sees_its_findings()
     {
-        await using var harness = await CreateAsync(addNodes: false);
+        await using var harness = await CreateAsync(addNodes: false, detail: CliOutputDetail.Detailed);
         var planner = await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
         await harness.AddNodeAsync(NodeRole.Wrapper, "wrapper-model");
@@ -62,7 +62,7 @@ public class ToolsNodeTests
     [Fact]
     public async Task Excerpts_a_sub_node_names_reach_the_planner_copied_from_the_file()
     {
-        await using var harness = await CreateAsync(addNodes: false);
+        await using var harness = await CreateAsync(addNodes: false, detail: CliOutputDetail.Detailed);
         var planner = await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
         await harness.AddNodeAsync(NodeRole.Wrapper, "wrapper-model");

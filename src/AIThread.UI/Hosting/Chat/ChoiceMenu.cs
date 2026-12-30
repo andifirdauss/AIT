@@ -2,7 +2,7 @@ namespace AIThread.UI.Hosting.Chat;
 
 // A list of choices drawn below the conversation and redrawn in place, one row per choice (cut to the width) plus a
 // hint row; the chosen row is marked. The caller reads the keys and moves the mark.
-public sealed class ChoiceMenu(IReadOnlyList<string> items, string hint)
+public sealed class ChoiceMenu(IReadOnlyList<string> items, string hint, bool useColor)
 {
     private int _top;
     private int _rows;
@@ -53,9 +53,9 @@ public sealed class ChoiceMenu(IReadOnlyList<string> items, string hint)
             for (var r = 0; r < rows.Count; r++)
             {
                 if (r > 0) Console.Write('\n');
-                Console.ForegroundColor = rows[r].Color;
+                if (useColor) Console.ForegroundColor = rows[r].Color;
                 Console.Write(rows[r].Text);
-                Console.ForegroundColor = previous;
+                if (useColor) Console.ForegroundColor = previous;
             }
 
             // Drawing at the bottom of the buffer scrolls it; the top row is where the first row ended up.

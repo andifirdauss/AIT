@@ -122,6 +122,9 @@ public sealed class ThreadRecorder(
     public void PlannerActivity(string tool, string detail) =>
         eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadOutput, new { kind = "planner.tool", tool, detail }, thread.Id));
 
+    internal void TesterActivity(string tool, string detail) =>
+        eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadOutput, new { kind = "tester.tool", tool, detail }, thread.Id));
+
     public void Log(ActivityLevel level, string message) =>
         activityLog.Write(level, "thread", message, thread.Id, thread.ProjectId);
 

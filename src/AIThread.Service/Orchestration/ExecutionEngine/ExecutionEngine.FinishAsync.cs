@@ -11,10 +11,8 @@ public sealed partial class ExecutionEngine
         ThreadTask entity,
         ExecutorOutcome outcome,
         Stopwatch stopwatch,
-        string? doneBy,
         TaskLine columns,
         ThreadRecorder recorder,
-        ClientProgress progress,
         CancellationToken cancellationToken)
     {
         var status = outcome.Success ? ThreadTaskStatus.Succeeded : ThreadTaskStatus.Failed;
@@ -30,9 +28,7 @@ public sealed partial class ExecutionEngine
             e.DurationMs = stopwatch.ElapsedMilliseconds;
         });
 
-        var seconds = $"{stopwatch.Elapsed.TotalSeconds:0.0}s";
-        await columns.WriteAsync(progress, outcome.Success ? "✅" : "❌", task.Id, seconds, doneBy ?? NoModel,
-            (outcome.Success ? outcome.Summary : outcome.Error) ?? string.Empty, cancellationToken);
+        await columns.WriteAsync(entity, task.Target, cancellationToken);
         recorder.Log(outcome.Success ? ActivityLevel.Success : ActivityLevel.Error,
             $"{task.Id} {task.Target}: {(outcome.Success ? outcome.Summary : outcome.Error)}");
 

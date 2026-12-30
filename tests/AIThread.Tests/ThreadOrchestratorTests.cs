@@ -57,7 +57,10 @@ public class ThreadOrchestratorTests
         Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
         Assert.Contains("public class Farewell", harness.ReadFile(FarewellFile));
         // Progress is a stepper inside a ````text block; the answer is status, wrapper text, changed files, footer.
-        Assert.StartsWith("````text\n🧠 Planner · planner-model\n", observer.Lines[1]);
+        Assert.StartsWith("````text\n01 ━ 🧠 Planner · planner-model\n", observer.Lines[1]);
+        Assert.DoesNotContain(observer.Lines, line => line.Contains("read_file"));
+        Assert.Contains(observer.Lines, line => line.Contains("█████░░░░░ 1/2") && line.Contains("executor-model"));
+        Assert.Contains("Token  ↑ 50  ↓ 50", observer.Final);
         Assert.StartsWith("````\n\n---\n\n✅ **Selesai** · 2/2 tugas\n\n", observer.Final);
         Assert.Contains("Selesai: sapaan jadi Halo dan Farewell ditambahkan.", observer.Final);
         Assert.Contains("| `src/Greeter.cs` | ubah | +1 −1 | T1 |", observer.Final);
@@ -369,9 +372,45 @@ public class ThreadOrchestratorTests
         Assert.NotNull(thread.CompletedAt);
     }
 
-    internal static async Task<OrchestrationHarness> CreateAsync(bool addNodes = true)
+    [Theory]
+    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Plain)]
+    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Visual)]
+    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Dashboard)]
+    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Plain)]
+    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Visual)]
+    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Dashboard)]
+    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Plain)]
+    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Visual)]
+    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Dashboard)]
+    public async Task Proxy_detail_and_style_are_independent(CliOutputDetail detail, CliOutputStyle style)
     {
-        var harness = await OrchestrationHarness.CreateAsync();
+        await using var harness = await OrchestrationHarness.CreateAsync(s => { s.CliOutputDetail = detail; s.CliOutputStyle = style; });
+        harness.Project.Write(GreeterFile, Greeter);
+        await harness.AddStandardNodesAsync();
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadFile, new { path = GreeterFile }) with { CachedTokens = 8 })
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Ubah sapaan.", Tasks = [Step("T1", GreeterFile, "Replace greeting")] }))
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sudah diubah."));
+        var (result, observer) = await harness.RunAsync("Ubah sapaan menjadi Halo", ThreadSource.ClaudeCode);
+        var progress = string.Concat(observer.Lines);
+        Assert.Equal(ThreadStatus.Completed, result.Status);
+        Assert.Equal(detail == CliOutputDetail.Detailed, progress.Contains("read_file"));
+        Assert.Equal(detail != CliOutputDetail.Compact, progress.Contains("executor-model"));
+        Assert.Equal(style != CliOutputStyle.Plain, progress.Contains('█'));
+        Assert.Equal(style == CliOutputStyle.Dashboard || (style == CliOutputStyle.Visual && detail == CliOutputDetail.Detailed), progress.Contains("Linimasa tugas"));
+        Assert.DoesNotContain('\u001b', result.FinalText);
+        Assert.Contains("Sudah diubah.", observer.Final);
+        if (detail != CliOutputDetail.Compact) Assert.Contains("20%", observer.Final);
+        var snapshot = await harness.Service<AIThread.Service.Interfaces.IThreadService>().GetDetailAsync(result.ThreadId);
+        Assert.Equal(40L, snapshot!.InputTokens);
+        Assert.Equal(40L, snapshot.OutputTokens);
+        Assert.Equal(8L, snapshot.CachedInputTokens);
+    }
+
+    internal static async Task<OrchestrationHarness> CreateAsync(bool addNodes = true, CliOutputDetail detail = CliOutputDetail.Standard)
+    {
+        var harness = await OrchestrationHarness.CreateAsync(s => s.CliOutputDetail = detail);
         harness.Project.Write(GreeterFile, Greeter);
         if (addNodes) await harness.AddStandardNodesAsync();
         return harness;

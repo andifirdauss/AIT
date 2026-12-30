@@ -21,7 +21,7 @@ public sealed record PromptInput(string? Text, bool Exit);
 // The input is drawn below the conversation and redrawn as a whole after every key: the lines (wrapped by hand, so the
 // width never depends on the terminal's own wrapping), the attachments and one message or hint line.
 [SupportedOSPlatform("windows")]
-public sealed class PromptEditor(ImageAttachments attachments)
+public sealed class PromptEditor(ImageAttachments attachments, bool useColor)
 {
     private const string FirstPrefix = "› ";
     private const string NextPrefix = "  ";
@@ -474,9 +474,9 @@ public sealed class PromptEditor(ImageAttachments attachments)
             for (var r = 0; r < rows.Count; r++)
             {
                 if (r > 0) Console.Write('\n');
-                if (rows[r].Color is { } color) Console.ForegroundColor = color;
+                if (useColor && rows[r].Color is { } color) Console.ForegroundColor = color;
                 Console.Write(rows[r].Text);
-                Console.ForegroundColor = previous;
+                if (useColor && rows[r].Color.HasValue) Console.ForegroundColor = previous;
             }
 
             // Drawing at the bottom of the buffer scrolls it; the top row is where the first row ended up.

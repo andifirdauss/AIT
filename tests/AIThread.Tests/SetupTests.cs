@@ -209,6 +209,62 @@ public class SetupTests
             profiles.ImportAsync(new SetupProfileImportRequest(memoryFile with { Format = SetupProfileFile.FormatName, Version = 99 })));
     }
 
+    [Fact]
+    public async Task Cli_output_preferences_survive_partial_updates_and_legacy_profiles()
+    {
+        await using var harness = await CreateAsync();
+        var settings = harness.Service<ISettingService>();
+        var profiles = harness.Service<ISetupProfileService>();
+        var initial = await settings.GetAsync(string.Empty);
+        Assert.Equal(CliOutputDetail.Standard, initial.CliOutputDetail);
+        Assert.Equal(CliOutputStyle.Visual, initial.CliOutputStyle);
+
+        var update = new UpdateSystemSettingRequest(initial.NineRouterBaseUrl, null, false, initial.ProxyApiKey, initial.PassthroughModel,
+            initial.OrchestrationEnabled, initial.StreamProgressToClient, initial.PlannerMaxSteps, initial.ExecutorMaxRetries,
+            initial.MaxParallelTasks, initial.RequestTimeoutSeconds);
+        await settings.UpdateAsync(update with { CliOutputDetail = CliOutputDetail.Compact }, string.Empty);
+        await settings.UpdateAsync(update with { CliOutputStyle = CliOutputStyle.Dashboard }, string.Empty);
+        var profile = await profiles.ExportAsync();
+        var output = Assert.IsType<SetupProfileOrchestration>(profile.Orchestration);
+        Assert.Equal(CliOutputDetail.Compact, output.CliOutputDetail);
+        Assert.Equal(CliOutputStyle.Dashboard, output.CliOutputStyle);
+
+        var legacy = output with { CliOutputDetail = null, CliOutputStyle = null, PlannerCanAsk = !output.PlannerCanAsk };
+        var request = new SetupProfileImportRequest(profile, [SetupProfileSection.Orchestration], DryRun: false);
+        await profiles.ImportAsync(request with { Profile = profile with { Orchestration = legacy } });
+        var runtime = await settings.GetRuntimeAsync();
+        Assert.Equal(legacy.PlannerCanAsk, runtime.PlannerCanAsk);
+        Assert.Equal(CliOutputDetail.Compact, runtime.CliOutputDetail);
+        Assert.Equal(CliOutputStyle.Dashboard, runtime.CliOutputStyle);
+
+        await settings.UpdateAsync(update with { CliOutputDetail = CliOutputDetail.Detailed, CliOutputStyle = CliOutputStyle.Plain }, string.Empty);
+        var preview = await profiles.ImportAsync(request with { DryRun = true });
+        Assert.Contains(preview.Changes, change => change.Section == SetupProfileSection.Orchestration);
+        Assert.Equal(CliOutputStyle.Plain, (await settings.GetRuntimeAsync()).CliOutputStyle);
+        await profiles.ImportAsync(request);
+        var restored = await settings.GetAsync(string.Empty);
+        Assert.Equal(CliOutputDetail.Compact, restored.CliOutputDetail);
+        Assert.Equal(CliOutputStyle.Dashboard, restored.CliOutputStyle);
+    }
+
+    [Fact]
+    public async Task Invalid_cli_output_is_rejected_before_saving_or_previewing_a_profile()
+    {
+        await using var harness = await CreateAsync();
+        var settings = harness.Service<ISettingService>();
+        var profiles = harness.Service<ISetupProfileService>();
+        var profile = await profiles.ExportAsync();
+        var current = Assert.IsType<SetupProfileOrchestration>(profile.Orchestration);
+        var invalid = profile with { Orchestration = current with { CliOutputStyle = (CliOutputStyle)99 } };
+        await Assert.ThrowsAsync<AIThread.Service.Models.AppValidationException>(() =>
+            profiles.ImportAsync(new SetupProfileImportRequest(invalid, [SetupProfileSection.Orchestration])));
+
+        var update = new UpdateSystemSettingRequest(profile.Router!.BaseUrl, null, false, null, null, true, true,
+            24, 1, 8, 600, CliOutputDetail: (CliOutputDetail)99, CliOutputStyle: CliOutputStyle.Plain);
+        await Assert.ThrowsAsync<AIThread.Service.Models.AppValidationException>(() => settings.UpdateAsync(update, string.Empty));
+        Assert.Equal(current.CliOutputStyle, (await settings.GetAsync(string.Empty)).CliOutputStyle);
+    }
+
     private static readonly SetupProfileSection[] WithoutRouter =
         [SetupProfileSection.Orchestration, SetupProfileSection.Nodes, SetupProfileSection.Memory, SetupProfileSection.Business, SetupProfileSection.Skills];
 

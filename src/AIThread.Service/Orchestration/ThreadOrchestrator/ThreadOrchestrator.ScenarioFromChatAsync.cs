@@ -13,7 +13,7 @@ public sealed partial class ThreadOrchestrator
     private async Task<ThreadResult> ScenarioFromChatAsync(Guid threadId, int number, ThreadRequest request, IThreadObserver observer, CancellationToken cancellationToken)
     {
         var settings = await settingService.GetRuntimeAsync(cancellationToken);
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         try
         {
             var scenario = await testScenarios.CreateFromFollowUpAsync(threadId, number, cancellationToken);

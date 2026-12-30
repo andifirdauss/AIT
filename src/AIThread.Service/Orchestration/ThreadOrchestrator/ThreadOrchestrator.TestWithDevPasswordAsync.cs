@@ -16,7 +16,7 @@ public sealed partial class ThreadOrchestrator
         CancellationToken cancellationToken)
     {
         var settings = await settingService.GetRuntimeAsync(cancellationToken);
-        var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+        var progress = new ClientProgress(observer, settings);
         var total = Stopwatch.StartNew();
 
         PreparedRetest prepared;
@@ -40,8 +40,8 @@ public sealed partial class ThreadOrchestrator
 
         await progress.FinalAsync(result is null
             ? Lang.T("🟡 Testing ulang berhenti sebelum selesai (lihat aktivitas di detail thread).", "🟡 Testing again stopped before it finished (see the activity in the thread detail).")
-            : FinalReport.Testing(result.Report).TrimStart('\n'), cancellationToken);
-        await progress.FinalAsync(FinalReport.Footer(total.Elapsed, result?.Tokens ?? 0, 0, null, null, request.DashboardUrl, threadId), cancellationToken);
+            : FinalReport.Testing(result.Report, progress.Visual).TrimStart('\n'), cancellationToken);
+        await progress.FinalAsync(FinalReport.Footer(total.Elapsed, result?.Tokens ?? 0, 0, null, null, request.DashboardUrl, threadId, visual: progress.Visual), cancellationToken);
         return new ThreadResult(threadId, ThreadStatus.Completed, progress.Transcript, result?.Tokens ?? 0);
     }
 }

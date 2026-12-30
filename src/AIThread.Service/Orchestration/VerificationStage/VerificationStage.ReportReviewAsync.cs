@@ -16,7 +16,7 @@ public sealed partial class VerificationStage
 
         if (review.Issues.Count == 0)
         {
-            await progress.StepAsync(Lang.T("✅ Review kode: tidak ada temuan.", "✅ Code review: no findings."), cancellationToken, hang: 3);
+            if (!progress.Compact) await progress.StepAsync(Lang.T("✅ Review kode: tidak ada temuan.", "✅ Code review: no findings."), cancellationToken, hang: 3);
             recorder.Log(ActivityLevel.Success, Lang.T($"Reviewer putaran {round}: disetujui. {review.Summary}", $"Reviewer round {round}: approved. {review.Summary}"));
             return;
         }

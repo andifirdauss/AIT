@@ -20,7 +20,7 @@ public sealed partial class ThreadOrchestrator
         catch (AppValidationException ex)
         {
             var settings = await settingService.GetRuntimeAsync(cancellationToken);
-            var progress = new ClientProgress(observer, settings.StreamProgressToClient);
+            var progress = new ClientProgress(observer, settings);
             await progress.FinalAsync(Lang.T($"🔁 Tugas yang gagal tidak bisa diulang: {ex.Message}", $"🔁 The failed tasks cannot be retried: {ex.Message}"), cancellationToken);
             return new ThreadResult(threadId, ThreadStatus.Completed, progress.Transcript, 0);
         }
