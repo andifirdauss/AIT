@@ -32,7 +32,7 @@ public sealed partial class NineRouterService
                     return await cliModels.ChatAsync(cliModel, request,
                         new CliCallLimits(TimeSpan.FromSeconds(Math.Max(30, settings.RequestTimeoutSeconds)), _stallTimeout), trackedDelta, cancellationToken);
                 }
-                return await SendChatAsync(settings, request, trackedDelta, cancellationToken);
+                return await SendChatAsync(settings, request, trackedDelta, cancellationToken, attempt);
             }
             catch (NineRouterException ex) when (ex.IsTransient && !request.HealthTest && attempt < maxAttempts && !emitted && !cancellationToken.IsCancellationRequested
                                                  && !_health.IsBlocked(request.Model) && RetryDelay(ex, attempt) is { } delay)

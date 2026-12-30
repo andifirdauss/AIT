@@ -25,7 +25,8 @@ public sealed partial class NineRouterService(
     ILogger<NineRouterService> logger,
     TimeSpan? stallTimeout = null,
     ICliModelService? cliModels = null,
-    IModelHealth? health = null) : INineRouterService
+    IModelHealth? health = null,
+    IPromptTrace? trace = null) : INineRouterService
 {
     private readonly IModelHealth _health = health ?? new ModelHealth(TimeProvider.System);
     public const string HttpClientName = "NineRouter";

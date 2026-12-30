@@ -44,6 +44,7 @@ public sealed partial class NodeCaller
                 cancellationToken.ThrowIfCancellationRequested();
                 health.ThrowIfBlocked(current.Model);
                 var request = await build(current);
+                request.TraceNodeId = current.Id;
                 using var acquired = reserved is null ? await limiter.AcquireAsync(current, cancellationToken) : null;
                 if (acquired is not null)
                 {

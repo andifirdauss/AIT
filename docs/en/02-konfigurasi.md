@@ -158,6 +158,9 @@ The `/Setting#keamanan` tab controls secret masking. The details are in [Securit
 Blocking credential files (`.pem`, `.pfx`, SSH keys, `.npmrc`, `~/.aws`, …) always applies. Exceptions and extra setting
 names are set per project in `.aithread/project.json` → `"secrets"`. The location of the placeholder key can be changed
 with `AIThread:SecretKeyPath` in `appsettings.json` (default `%LOCALAPPDATA%\AIThread\secret-mask.key`).
+Prompt Inspector revisions are stored encrypted at `AIThread:PromptRevisionsPath` (default
+`%LOCALAPPDATA%\AIThread\prompt-revisions.dat`). A second instance (lab, benchmark) must use its own path: an unreadable
+file stops every node.
 
 ## Node menu
 
@@ -172,6 +175,14 @@ absent.
 The fastest way to fill every role at once: Setup → the *Choose a model for each role* step (just pick a strong model
 and a cheap model) — see the [pipeline preset](05-menu.md#setup). The `AIT …` nodes it creates can be changed here like
 any other node.
+
+### Prompt Inspector
+
+Open **Node → Edit → Prompt Inspector** to preview saved configuration, instruction sources, and estimated tokens per section. The preview is not the payload sent to the model. Conflict warnings help review instructions; they do not grant or revoke tool permissions.
+
+Revisions replace only extra instructions. Activate a revision, return to the node default, or select built-ins without extra instructions. To compare two versions, supply 1–3 synthetic cases with expected answers. AIT asks for consent before sending them to the 9router model without tools.
+
+**Capture real calls** is available on loopback while secret masking is enabled. AIT keeps up to 12 recent thread HTTP calls per node for up to 15 minutes, in memory only. Images, CLI-backed models, and synthetic comparisons are not captured. Disable or clear capture to remove records immediately. Code and personal data can still be visible even when detected secrets are masked.
 
 ### Business memory
 

@@ -14,7 +14,8 @@ public sealed partial class NineRouterService
         RuntimeSettings settings,
         ChatCompletionRequest request,
         Func<string, Task>? onDelta,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int attempt = 1)
     {
         var body = new JsonObject
         {
@@ -48,6 +49,14 @@ public sealed partial class NineRouterService
 
         try
         {
+            stall.Token.ThrowIfCancellationRequested();
+            if (trace is not null && !request.IsolatedComparison && request.TraceNodeId is { } nodeId)
+            {
+                var key = request.PromptCacheKey;
+                var threadId = key is { Length: > 36 } && key.StartsWith("ait:", StringComparison.Ordinal) && key[36] == ':'
+                    && Guid.TryParseExact(key.AsSpan(4, 32), "N", out var id) ? id : Guid.Empty;
+                trace.Record(nodeId, threadId, request.Model, attempt, request.Messages, request.Tools);
+            }
             using var response = await Client().SendAsync(message, HttpCompletionOption.ResponseHeadersRead, stall.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -58,7 +67,7 @@ public sealed partial class NineRouterService
                 {
                     _cacheKeyRejected[request.Model] = true;
                     logger.LogInformation("Provider model {Model} menolak prompt_cache_key; model ini dipanggil tanpa kunci cache.", request.Model);
-                    return await SendChatAsync(settings, request, onDelta, cancellationToken);
+                    return await SendChatAsync(settings, request, onDelta, cancellationToken, attempt);
                 }
                 if (!routerRejected && IsProviderLoginError(error))
                 {

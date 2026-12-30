@@ -30,8 +30,9 @@
     client: t('Klien', 'Client'), external: t('Host publik', 'Public host'), internal: t('Internal', 'Internal'), spec: t('Spesifikasi', 'Specification')
   };
   const projects = new Map();
-  let started = false, ready = false, prompted = false, pending = [], report, returnFocus, busy = false, revision = 0;
-  let requestedId, pollTimer, editorId = 0;
+  let started = false, ready = false, pending = [], report, returnFocus, busy = false, revision = 0;
+  let promptedDay, pendingDay, requestedId, pollTimer, editorId = 0;
+  const today = () => new Date().setHours(0, 0, 0, 0);
   const visible = () => dialog.classList.contains('show');
   const reviewing = row => row.status === 'pending' || row.status === 'missing';
   const action = (name, text, style = 'outline-secondary', disabled = false) =>
@@ -533,7 +534,11 @@
       el('Confirm').disabled = true;
       status(body.action === 'clone' ? t('Mengklon…', 'Cloning…') : t('Memproses…', 'Working…'));
       const result = await api.post(`${endpoint}/${report.projectId}${route}`, body);
-      if (body.action === 'later') return modal.hide();
+      if (body.action === 'later') {
+        ++revision;
+        pending = [];
+        return modal.hide();
+      }
       if (body.action === 'workspace') el('Workspace').value = '';
       if (body.action === 'workspace' || body.action === 'search') dialog.querySelector('.discovery-picker')?.remove();
       if (body.action === 'link' || body.action === 'clone' || body.action === 'scan') {
@@ -564,7 +569,7 @@
     if (visible() && dialog.classList.contains('win-docked')) dialog.querySelector('.win-min').click();
     if (busy || (visible() && report?.projectId === id)) return;
     if (!visible()) returnFocus = document.activeElement;
-    prompted = true;
+    promptedDay = today();
     clearTimeout(pollTimer);
     report = null;
     el('Queue').hidden = el('Report').hidden = later.hidden = el('Confirm').hidden = true;
@@ -598,7 +603,9 @@
 
   function next() {
     if (!started || busy || document.hidden) return;
-    const id = requestedId || (!prompted && (pending.includes(window.projectId) ? window.projectId : pending[0]));
+    const day = today();
+    const id = requestedId || (!visible() && pendingDay === day && promptedDay !== day &&
+      (pending.includes(window.projectId) ? window.projectId : pending[0]));
     if (!id) return;
     const active = document.querySelector('.modal.show');
     if (active && active !== dialog) {
@@ -611,17 +618,27 @@
   }
 
   async function refresh() {
-    if (!ready || document.hidden || prompted) return;
+    const day = today();
+    if (!ready || document.hidden || promptedDay === day) return;
     const current = ++revision;
     try {
       const ids = await api.get(endpoint);
-      if (current !== revision) return;
+      if (current !== revision || day !== today()) return;
+      pendingDay = day;
       const dashboard = document.getElementById('dashboard');
       const currentProject = dashboard?.querySelector('[data-discovery-open]')?.dataset.discoveryOpen;
       pending = document.body.classList.contains('basic') ? ids.filter(id => !dashboard?.hidden && id === currentProject) : ids;
       next();
     } catch { /* Retry on the next discovery event or page visit. Manual opening reports errors. */ }
   }
+
+  function checkTomorrow() {
+    setTimeout(() => {
+      refresh();
+      checkTomorrow();
+    }, new Date().setHours(24, 0, 0, 0) - Date.now());
+  }
+  checkTomorrow();
 
   dialog.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;

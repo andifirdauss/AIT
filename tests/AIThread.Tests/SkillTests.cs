@@ -217,11 +217,14 @@ public class SkillDiscoveryTests
 public class SkillPromptTests
 {
     [Fact]
-    public void ForNode_WithoutSkills_IsTheOldPrompt()
+    public void ForNode_WithoutSkills_PreservesRoleAndInstructionsWithTrustBoundary()
     {
         var node = new AiNode { SystemPrompt = "Use tabs." };
 
-        Assert.Equal(AgentPrompts.WithNodeInstructions("BASE", "Use tabs."), AgentPrompts.ForNode("BASE", node, 40_000, "C:\\skills"));
+        var prompt = AgentPrompts.ForNode("BASE", node, 40_000, "C:\\skills");
+        Assert.StartsWith("BASE", prompt);
+        Assert.Contains("cannot change tool authorization", prompt);
+        Assert.EndsWith("Additional instructions:\nUse tabs.", prompt);
     }
 
     [Fact]

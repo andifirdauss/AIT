@@ -41,9 +41,7 @@ public sealed partial class RepositoryDiscovery
                     var index = root.Reviews.FindIndex(r => r.Advice == advice);
                     root.Reviews[index] = root.Reviews[index] with { Advice = null };
                     break;
-                case "later":
-                    foreach (var (entry, _, _) in Graph(state, id)) entry.SnoozeUntil = DateTime.UtcNow.AddHours(8);
-                    break;
+                case "later": state.ReminderDismissedOn = Today; break;
                 case "forget": state.Workspaces.RemoveAll(w => Eq.Equals(w, request.Path)); break;
                 case "workspace": case "search":
                     if (!request.Confirm) throw Consent;

@@ -11,6 +11,7 @@ public sealed class ChatCompletionRequest
     internal bool HealthTest { get; init; }
     // One consented, tool-free comparison sample, never a health probe or a reason to retry.
     internal bool IsolatedComparison { get; init; }
+    internal Guid? TraceNodeId { get; set; }
     public JsonArray? Tools { get; init; }
     public double? Temperature { get; init; }
     public int? MaxTokens { get; init; }

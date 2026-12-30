@@ -37,6 +37,10 @@ public class AIThreadOptions
     // restarts. Empty = %LOCALAPPDATA%\AIThread\secret-mask.key.
     public string? SecretKeyPath { get; set; }
 
+    // Prompt Inspector revisions (encrypted with Data Protection). Set it per instance: another instance with other keys
+    // cannot read the file, and an unreadable file stops every node (fail closed). Empty = %LOCALAPPDATA%\AIThread\prompt-revisions.dat.
+    public string? PromptRevisionsPath { get; set; }
+
     // Incidents (errors with their stack trace and companion files) for the Log menu. Empty = %LOCALAPPDATA%\AIThread\diagnostics.
     public string? DiagnosticsDirectory { get; set; }
 

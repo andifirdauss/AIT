@@ -34,6 +34,11 @@ internal sealed class MyTasksLocalAttribute : LocalOnlyAttribute
     protected override string DeniedMessage => Lang.T("Tugas pribadi hanya tersedia di komputer ini.", "Personal tasks are only available on this computer.");
 }
 
+internal sealed class PromptTraceLocalAttribute : LocalOnlyAttribute
+{
+    protected override string DeniedMessage => Lang.T("Rekaman prompt hanya tersedia di komputer ini.", "Prompt trace is only available on this computer.");
+}
+
 internal sealed class CliDelegationLocalAttribute : LocalOnlyAttribute
 {
     protected override string DeniedMessage => Lang.T("Delegasi CLI hanya tersedia di komputer ini.", "CLI delegation is only available on this computer.");

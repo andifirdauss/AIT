@@ -15,9 +15,12 @@ namespace AIThread.Service.Discovery;
 
 public sealed partial class RepositoryDiscovery(IDbContextFactory<AIThreadDbContext> factory, RepositoryRegistry registry,
     LongMemoryStore store, IEventBus events, ILogger<RepositoryDiscovery> log, string? directory = null,
-    MemoryReplicaPaths? paths = null, IIntegrationAdvisor? advisor = null, ISidebarActivity? sidebar = null) : IRepositoryDiscovery
+    MemoryReplicaPaths? paths = null, IIntegrationAdvisor? advisor = null, ISidebarActivity? sidebar = null,
+    TimeProvider? clock = null) : IRepositoryDiscovery
 {
     private readonly string _dir = directory ?? paths?.DiscoveryDirectory ?? Path.Combine(AppStorage.Root, "repository-discovery");
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private DateOnly Today => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Channel<Guid> _queue = Channel.CreateUnbounded<Guid>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<Guid, byte> _waiting = new();
@@ -43,6 +46,7 @@ public sealed partial class RepositoryDiscovery(IDbContextFactory<AIThreadDbCont
     {
         public Dictionary<Guid, Entry> Entries { get; set; } = [];
         public List<string> Workspaces { get; set; } = [];
+        public DateOnly? ReminderDismissedOn { get; set; }
     }
     private sealed class Entry(Node owner)
     {
@@ -53,7 +57,6 @@ public sealed partial class RepositoryDiscovery(IDbContextFactory<AIThreadDbCont
         public List<Review> Reviews { get; set; } = [];
         [System.Text.Json.Serialization.JsonIgnore]
         public TeamIntegration[] Team { get; set; } = [];
-        public DateTime SnoozeUntil { get; set; }
         public bool Dirty { get; set; }
     }
 }

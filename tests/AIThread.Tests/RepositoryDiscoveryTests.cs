@@ -17,9 +17,16 @@ namespace AIThread.Tests;
 
 public sealed class RepositoryDiscoveryTests
 {
-    private static RepositoryDiscovery Open(OrchestrationHarness h, TempWorkspace state) => new(
+    private static RepositoryDiscovery Open(OrchestrationHarness h, TempWorkspace state, TimeProvider? clock = null) => new(
         h.Service<IDbContextFactory<AIThreadDbContext>>(), h.Service<RepositoryRegistry>(), h.Service<LongMemoryStore>(),
-        h.Service<IEventBus>(), NullLogger<RepositoryDiscovery>.Instance, state.Root);
+        h.Service<IEventBus>(), NullLogger<RepositoryDiscovery>.Instance, state.Root, clock: clock);
+
+    private sealed class DiscoveryClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("Test UTC+7", TimeSpan.FromHours(7), "UTC+7", "UTC+7");
+    }
 
     private static async Task Seed(OrchestrationHarness h)
     {
@@ -69,6 +76,37 @@ public sealed class RepositoryDiscoveryTests
         var denied = await Act(new("unavailable", root, first.Hint.Name));
         Assert.Equal("unavailable", Assert.Single(denied.Links).Status);
         Assert.Contains("GET /api/payment/process", await service.ContextAsync(root, "shop", null, h.Memory, default));
+    }
+
+    [Fact]
+    public async Task Remind_later_hides_all_automatic_reminders_until_local_midnight()
+    {
+        using var state = new TempWorkspace();
+        using var other = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        await Seed(h);
+        other.Write("client.ts", "fetch('http://orders/api/orders/list');");
+        var project = new Project { ProjectKey = "portal", Name = "Portal", RootPath = other.Root };
+        await using (var db = await h.CreateDbAsync())
+        {
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+        }
+        var clock = new DiscoveryClock(new DateTimeOffset(2026, 12, 31, 1, 0, 0, TimeSpan.Zero));
+        var service = Open(h, state, clock);
+        Assert.True((await service.ReportAsync(h.ProjectId, default)).Pending);
+        Assert.True((await service.ReportAsync(project.Id, default)).Pending);
+        Assert.Equal(2, (await service.PendingAsync(default)).Length);
+        await service.ChangeAsync(h.ProjectId, new("later", h.ProjectId, ""), null, default);
+
+        clock.Now = new DateTimeOffset(2026, 12, 31, 17, 0, 0, TimeSpan.Zero).AddTicks(-1);
+        service = Open(h, state, clock);
+        Assert.Empty(await service.PendingAsync(default));
+        Assert.True((await service.ReportAsync(project.Id, default)).Pending);
+
+        clock.Now = clock.Now.AddTicks(1);
+        Assert.Contains(h.ProjectId, await service.PendingAsync(default));
+        Assert.Contains(project.Id, await service.PendingAsync(default));
     }
 
     [Fact]

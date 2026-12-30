@@ -104,6 +104,17 @@ Aktifkan status otomatis per tugas dengan `PATCH /{id}/metadata` berisi `{ "auto
 | `GET` | `/api/router/models?refresh=true` | model & combo 9router (cache 60 detik) + model CLI resmi yang terpasang (`cli:claude:…`, `cli:codex`, `cli:gemini:…`, `cli:agy:…`) |
 | `GET` | `/api/router/cli?refresh=true` | CLI resmi yang bisa jadi mesin model: Claude Code, Codex, Gemini, Antigravity (terpasang, path, versi) |
 
+### Inspektur prompt
+
+| Method | Path | Body / query |
+|---|---|---|
+| `GET` | `/api/prompt-inspector/{nodeId}` | `revision` opsional. Pratinjau konfigurasi tersimpan, bagian prompt, estimasi token, peringatan dan daftar revisi. |
+| `POST` | `/api/prompt-inspector/{nodeId}/revisions` | `{ label, instructions }`. Maksimal 32 revisi per node. |
+| `PUT` | `/api/prompt-inspector/{nodeId}/active` | `{ revisionId }`: ID revisi, `null` untuk default node, atau UUID nol untuk bawaan tanpa instruksi tambahan. |
+| `DELETE` | `/api/prompt-inspector/{nodeId}/revisions/{revisionId}` | Revisi aktif tidak dapat dihapus. |
+| `POST` | `/api/prompt-inspector/{nodeId}/compare` | `{ revisionA, revisionB, cases: [{ input, expected }], consent: true }`. 1–3 kasus sintetis; bukan untuk model CLI. |
+| `GET`, `PUT`, `DELETE` | `/api/prompt-trace/{nodeId}` | Status dan rekaman (hanya origin loopback yang sama). `PUT`: `{ enabled }`. `DELETE`: hapus dan nonaktifkan. Penyamaran rahasia wajib aktif untuk merekam. |
+
 ### AIT Knowledge Hub
 
 Hanya loopback. Mutasi web memerlukan `X-AIT-Hub-UI: 1`. Lihat [izin dan laporan](05-menu.md#ait-knowledge-hub).
@@ -312,7 +323,7 @@ Semua aksi tulis berikut memakai header `X-AIT-Discovery: 1`. Laporan memuat `pr
 - `GET /api/discovery/{id}/evidence?sourceId=…&name=…&fingerprint=…&index=…`: baris bukti tersanitasi, indeks mulai nol. Tidak menerima jalur bebas.
 - `POST /api/discovery/{id}/confirm`: `{ selections: [{ sourceId, name, targetId, fingerprint }], confirm: true }`. Hanya saran tautan berkeyakinan tinggi. Untuk keputusan per baris, kirim `fingerprint` dan `confirm: true` bersama aksi; `reject` menolak saran tanpa menghubungkan.
 
-Hanya loopback. `GET /api/discovery` mengembalikan ID proyek yang menunggu tinjauan. `GET /api/discovery/{id}` memberi graf, bukti, kandidat dan izin lokal. `POST /api/discovery/{id}` membutuhkan `X-AIT-Discovery: 1`, `{action, sourceId, name}`. Aksi: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Kirim `path`, `targetId` atau `remote` sesuai pilihan. Pencarian, pemberian izin folder, klon, penyambungan dan pemutusan memerlukan `confirm: true`. `shareContext` dan `shareTeam` terpisah dan bawaan mati. Pada `unlink`, `shareTeam: true` juga menghapus metadata tim.
+Hanya loopback. `GET /api/discovery` mengembalikan ID proyek yang menunggu tinjauan. `GET /api/discovery/{id}` memberi graf, bukti, kandidat dan izin lokal. `POST /api/discovery/{id}` membutuhkan `X-AIT-Discovery: 1`, `{action, sourceId, name}`. Aksi: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Kirim `path`, `targetId` atau `remote` sesuai pilihan. Pencarian, pemberian izin folder, klon, penyambungan dan pemutusan memerlukan `confirm: true`. `shareContext` dan `shareTeam` terpisah dan bawaan mati. Pada `unlink`, `shareTeam: true` juga menghapus metadata tim. Aksi `later` mengosongkan daftar pengingat otomatis sampai hari berikutnya menurut waktu lokal; laporan proyek tetap bisa dibuka.
 
 ### Analisis lintas repositori
 

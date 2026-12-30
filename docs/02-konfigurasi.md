@@ -155,6 +155,9 @@ Tab `/Setting#keamanan` mengatur penyamaran secret. Detailnya ada di [Keamanan &
 Blokir file kredensial (`.pem`, `.pfx`, kunci SSH, `.npmrc`, `~/.aws`, …) selalu berlaku. Pengecualian dan nama pengaturan
 tambahan diatur per project di `.aithread/project.json` → `"secrets"`. Lokasi kunci placeholder bisa diubah lewat
 `AIThread:SecretKeyPath` di `appsettings.json` (default `%LOCALAPPDATA%\AIThread\secret-mask.key`).
+Revisi Inspektur prompt disimpan terenkripsi di `AIThread:PromptRevisionsPath` (default
+`%LOCALAPPDATA%\AIThread\prompt-revisions.dat`). Instance kedua (lab, benchmark) wajib memakai path sendiri: file yang
+tidak bisa dibaca menghentikan semua node.
 
 ## Menu Node
 
@@ -167,6 +170,14 @@ kesiapan pipeline beserta catatannya. Node **Reviewer** (lihat
 
 Cara tercepat mengisi semua peran sekaligus: Penyiapan → langkah *Pilih model untuk tiap peran* (cukup pilih model kuat dan
 model murah) — lihat [preset pipeline](05-menu.md#penyiapan). Node `AIT …` yang dibuatnya bisa diubah di sini seperti node lain.
+
+### Inspektur prompt
+
+Buka **Node → Edit → Inspektur prompt** untuk melihat pratinjau konfigurasi tersimpan, sumber instruksi, dan perkiraan token per bagian. Pratinjau bukan payload yang dikirim ke model. Peringatan konflik membantu meninjau instruksi; tidak memberi atau mencabut izin tool.
+
+Revisi hanya mengganti instruksi tambahan. Aktifkan revisi, kembali ke default node, atau pilih bawaan tanpa instruksi tambahan. Untuk membandingkan dua versi, gunakan 1–3 kasus sintetis dengan jawaban yang diharapkan; AIT meminta persetujuan sebelum mengirimnya ke model 9router tanpa tool.
+
+**Rekam panggilan nyata** tersedia dari loopback saat penyamaran rahasia aktif. AIT menyimpan hingga 12 panggilan HTTP thread terakhir per node selama maksimal 15 menit, hanya di memori. Gambar, model CLI, dan perbandingan sintetis tidak direkam. Matikan atau hapus rekaman untuk langsung mengosongkannya. Kode dan data pribadi bisa tetap terlihat meski rahasia yang terdeteksi telah disamarkan.
 
 ### Business memory
 

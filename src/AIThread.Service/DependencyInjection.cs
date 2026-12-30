@@ -198,6 +198,8 @@ public static class DependencyInjection
 
         services.AddSingleton<ISkillPaths, SkillPaths>();
         services.AddSingleton<INodePromptBuilder, NodePromptBuilder>();
+        services.AddSingleton<IPromptInspectorService, PromptInspectorService>();
+        services.AddSingleton<IPromptTrace, PromptTrace>();
         services.AddSingleton<ISkillImportQueue, SkillImportQueue>();
         services.AddSingleton<ISkillImportProgress, SkillImportProgress>();
         services.AddSingleton<ISkillFetcher, SkillFetcher>();

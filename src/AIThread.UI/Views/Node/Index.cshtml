@@ -301,6 +301,87 @@
                             <div class="mt-2" id="nodeSkillSuggestions"></div>
                         </div>
                     </div>
+                    <div class="col-12" id="nodePromptInspector" hidden>
+                        <details class="border rounded p-3" id="promptInspectorPanel">
+                            <summary><strong>@Lang.T("Inspektur prompt", "Prompt inspector")</strong></summary>
+                            <p class="small text-secondary mt-2">@Lang.T("Pratinjau memakai konfigurasi node yang tersimpan, bukan perubahan yang belum disimpan. Simpan node untuk memperbarui konfigurasi. Tindakan revisi dan rekaman di bawah langsung berlaku tanpa tombol Simpan node.", "Preview uses the saved node configuration, not unsaved edits. Save the node to update its configuration. Revision and capture actions below take effect without saving the node form.")</p>
+                            <div id="promptInspectorStatus" class="small" role="status"></div>
+                            <button type="button" id="promptInspectorRefresh" class="btn btn-sm btn-outline-secondary my-2">@Lang.T("Muat ulang pratinjau", "Reload preview")</button>
+                            <fieldset id="promptInspectorControls" disabled>
+                                <label class="form-label small" for="promptVersion">@Lang.T("Versi pratinjau", "Preview version")</label>
+                                <select class="form-select form-select-sm mb-2" id="promptVersion"></select>
+                                <p id="promptPreviewMeta" class="small text-secondary text-break mb-2"></p>
+                                <ul id="promptWarnings" class="small text-warning-emphasis" hidden></ul>
+                                <label class="form-label small" for="promptSection">@Lang.T("Sumber / bagian", "Source / section")</label>
+                                <select class="form-select form-select-sm mb-2" id="promptSection"></select>
+                                <p class="small text-secondary mb-2">@Lang.T("Pratinjau hanya-baca. Pengamanan bawaan AIT tidak dapat diubah melalui revisi. Bagian runtime hanya ilustrasi; pesan, konteks, dan tool sebenarnya terlihat di rekaman panggilan.", "Preview is read-only. Built-in AIT safeguards cannot be changed through revisions. The runtime section is illustrative; see captured calls for the actual messages, context, and tools.")</p>
+                                <textarea class="form-control font-monospace small mb-2" id="promptText" rows="9" readonly aria-label="@Lang.T("Teks pratinjau prompt", "Prompt preview text")"></textarea>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="promptCopy">@Lang.T("Salin teks", "Copy text")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="promptActivate">@Lang.T("Aktifkan versi ini", "Activate this version")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="promptDefault">@Lang.T("Gunakan default node", "Use node default")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" id="promptDeleteRevision">@Lang.T("Hapus revisi ini", "Delete this revision")</button>
+                                </div>
+                                <details class="border rounded p-2 mt-3" id="promptRevisionPanel">
+                                    <summary class="fw-semibold">@Lang.T("Simpan revisi instruksi", "Save instruction revision")</summary>
+                                    <p class="small text-secondary mt-2">@Lang.T("Revisi hanya mengganti instruksi tambahan. Revisi baru tidak otomatis diaktifkan. Maksimum 32 revisi per node; pilih revisi nonaktif di pratinjau untuk menghapusnya.", "A revision only replaces the extra instructions. New revisions are not activated automatically. Each node can have up to 32 revisions; select an inactive revision in the preview to delete it.")</p>
+                                    <label for="promptRevisionLabel" class="form-label small">@Lang.T("Nama revisi", "Revision label")</label>
+                                    <input type="text" id="promptRevisionLabel" class="form-control form-control-sm mb-2" />
+                                    <label for="promptRevisionInstructions" class="form-label small">@Lang.T("Instruksi tambahan revisi", "Revision extra instructions")</label>
+                                    <textarea id="promptRevisionInstructions" class="form-control mb-2" rows="4" maxlength="8000"></textarea>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="promptSaveRevision">@Lang.T("Simpan revisi baru", "Save new revision")</button>
+                                </details>
+                                <details class="border rounded p-2 mt-3" id="promptComparePanel">
+                                    <summary class="fw-semibold">@Lang.T("Bandingkan versi dengan data sintetis", "Compare versions with synthetic data")</summary>
+                                    <p class="small text-secondary mt-2">@Lang.T("Masukkan 1–3 contoh buatan. Kedua versi memakai prompt peran dan bahasa global yang sama. Hanya instruksi tambahan yang berbeda. Input dikirim ke model 9router yang tersimpan pada node, tanpa skill, konteks proyek, atau tool. Jangan masukkan data nyata atau rahasia.", "Enter 1–3 made-up cases. Both versions use the same role prompt and global language. Only extra instructions differ. Input goes to the node’s saved 9router model without skills, project context, or tools. Do not enter real or secret data.")</p>
+                                    <p class="small text-secondary" id="promptCompareAvailability"></p>
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-sm-6">
+                                            <label for="promptCompareA" class="form-label small">@Lang.T("Versi A", "Version A")</label>
+                                            <select id="promptCompareA" class="form-select form-select-sm"></select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label for="promptCompareB" class="form-label small">@Lang.T("Versi B", "Version B")</label>
+                                            <select id="promptCompareB" class="form-select form-select-sm"></select>
+                                        </div>
+                                    </div>
+                                    <label for="promptCaseCount" class="form-label small">@Lang.T("Jumlah kasus", "Number of cases")</label>
+                                    <select id="promptCaseCount" class="form-select form-select-sm w-auto mb-2">
+                                        <option>1</option><option>2</option><option>3</option>
+                                    </select>
+                                    <div id="promptCases">
+                                        @for (var i = 1; i <= 3; i++)
+                                        {
+                                            var inputId = $"promptCaseInput{i}";
+                                            var expectedId = $"promptCaseExpected{i}";
+                                            <fieldset class="border rounded p-2 mb-2" hidden="@(i != 1)">
+                                                <legend class="float-none w-auto px-1 mb-0 small">@Lang.T($"Kasus {i}", $"Case {i}")</legend>
+                                                <label for="@inputId" class="form-label small">@Lang.T("Input sintetis", "Synthetic input")</label>
+                                                <textarea id="@inputId" class="form-control mb-2" rows="2"></textarea>
+                                                <label for="@expectedId" class="form-label small">@Lang.T("Jawaban yang diharapkan (teks persis)", "Expected response (exact text)")</label>
+                                                <textarea id="@expectedId" class="form-control" rows="2"></textarea>
+                                            </fieldset>
+                                        }
+                                    </div>
+                                    <p class="small text-secondary mb-2">@Lang.T("Penilaian mencocokkan teks lengkap yang telah disamarkan, dengan mengabaikan spasi di awal dan akhir. Tampilan hasil bisa dipotong.", "Scoring matches the full masked text exactly, ignoring leading and trailing whitespace. The displayed result may be clipped.")</p>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="promptCompareRun" aria-describedby="promptCompareAvailability">@Lang.T("Jalankan perbandingan", "Run comparison")</button>
+                                    <div id="promptCompareResult" class="small mt-2" aria-live="polite"></div>
+                                </details>
+                            </fieldset>
+                            <details class="border rounded p-2 mt-3" id="promptTracePanel">
+                                <summary class="fw-semibold">@Lang.T("Rekam panggilan nyata", "Capture real calls")</summary>
+                                <p class="small text-warning-emphasis mt-2" id="promptTraceRisk">@Lang.T("Rekaman dapat memuat kode, data pribadi, dan informasi sensitif meski rahasia yang terdeteksi disamarkan. Hanya tersedia dari origin loopback yang sama. Matikan rekaman setelah selesai dan hapus hasilnya.", "Captures may contain code, personal data, and sensitive information even when detected secrets are masked. Available only from the same loopback origin. Disable capture when finished and clear the results.")</p>
+                                <p class="small text-secondary">@Lang.T("Merekam hingga 12 panggilan HTTP 9router terbaru dari thread, bukan model berbasis CLI. Penyamaran rahasia harus aktif. Gambar tidak direkam. Rekaman dihapus saat dimatikan atau setelah 15 menit.", "Captures up to 12 recent HTTP 9router calls from threads, not CLI-backed models. Secret masking must be on. Images are not captured. Captures are cleared when disabled or after 15 minutes.")</p>
+                                <div id="promptTraceStatus" class="small mb-2" role="status"></div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="promptTraceToggle" aria-describedby="promptTraceRisk" disabled>@Lang.T("Aktifkan rekaman", "Enable capture")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="promptTraceRefresh" disabled>@Lang.T("Perbarui daftar", "Refresh list")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" id="promptTraceClear" disabled>@Lang.T("Hapus rekaman", "Clear captures")</button>
+                                </div>
+                                <div id="promptTraceCalls" class="small mt-2"></div>
+                            </details>
+                        </details>
+                    </div>
                     <div class="col-12">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="nodeActive" checked />
@@ -395,6 +476,7 @@
 @section Scripts {
     <script src="~/js/pages/node-groups.js" asp-append-version="true"></script>
     <script src="~/js/pages/workflow-benchmark.js" asp-append-version="true"></script>
+    <script src="~/js/pages/node-prompt-inspector.js" asp-append-version="true"></script>
     <script src="~/js/pages/nodes.js" asp-append-version="true"></script>
     <script src="~/js/pages/executor-routing.js" asp-append-version="true"></script>
 }

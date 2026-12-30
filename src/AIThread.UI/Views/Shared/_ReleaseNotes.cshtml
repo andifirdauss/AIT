@@ -6,6 +6,23 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.6",
+            Lang.T("Inspektur prompt hadir di menu Node. Ingatkan nanti menunda popup Integrasi proyek sampai besok.",
+                "Prompt Inspector is now in the Node menu. Remind me later snoozes Project integrations until tomorrow."),
+            Lang.T("Instruksi dan sumber prompt node belum bisa ditinjau bersama. Pengingat integrasi bisa muncul lagi di hari yang sama.",
+                "Node instructions and prompt sources could not be reviewed together. Integration reminders could return the same day."),
+            Lang.T("Lihat bagian prompt dan perkiraan token, lalu simpan revisi untuk instruksi tambahan. Popup yang ditunda muncul lagi hanya jika masih ada integrasi untuk ditinjau setelah hari berganti.",
+                "See prompt sections and estimated tokens, then save revisions of extra instructions. A snoozed popup can return after the local day changes if integrations still need review."),
+            Lang.T("Buka Node → Edit → Inspektur prompt. Untuk menunda pengingat integrasi, klik Ingatkan nanti; menu Integrasi proyek tetap bisa dibuka manual.",
+                "Open Node → Edit → Prompt Inspector. To snooze the integration reminder, click Remind me later; Project integrations remains available manually."),
+            [
+                Lang.T("Revisi tidak mengganti peran, aturan bawaan atau izin tool. Bandingkan versi dengan data sintetis setelah memberi persetujuan.",
+                    "Revisions do not replace the role, built-in rules, or tool permissions. Compare versions on synthetic inputs after giving consent."),
+                Lang.T("Rekaman prompt 9router bersifat opsional, lokal, dan hanya disimpan di memori selama maksimal 15 menit.",
+                    "9router prompt capture is opt-in, local, and kept in memory for at most 15 minutes.")
+            ],
+            [new(Lang.T("Baca panduan Node", "Read the Node guide"), "/Docs/02-konfigurasi#menu-node"),
+             new(Lang.T("Baca panduan Integrasi proyek", "Read the Project integrations guide"), "/Docs/05-menu")]),
         new("1.32.5",
             Lang.T("Laporan AIT menyebut halaman Business Memory yang dibaca, versi, dan cakupannya.",
                 "AIT reports which Business Memory pages were read, with their versions and scope."),

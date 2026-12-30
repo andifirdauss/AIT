@@ -104,6 +104,17 @@ Enable automatic status per task with `PATCH /{id}/metadata` and `{ "autoStatus"
 | `GET` | `/api/router/models?refresh=true` | 9router models & combos (60-second cache) + models of the installed official CLIs (`cli:claude:…`, `cli:codex`, `cli:gemini:…`, `cli:agy:…`) |
 | `GET` | `/api/router/cli?refresh=true` | official CLIs usable as a model engine: Claude Code, Codex, Gemini, Antigravity (installed, path, version) |
 
+### Prompt Inspector
+
+| Method | Path | Body / query |
+|---|---|---|
+| `GET` | `/api/prompt-inspector/{nodeId}` | Optional `revision`. Returns the saved configuration preview, prompt sections, token estimates, warnings, and revisions. |
+| `POST` | `/api/prompt-inspector/{nodeId}/revisions` | `{ label, instructions }`. Up to 32 revisions per node. |
+| `PUT` | `/api/prompt-inspector/{nodeId}/active` | `{ revisionId }`: revision ID, `null` for the node default, or the zero UUID for built-ins without extra instructions. |
+| `DELETE` | `/api/prompt-inspector/{nodeId}/revisions/{revisionId}` | The active revision cannot be deleted. |
+| `POST` | `/api/prompt-inspector/{nodeId}/compare` | `{ revisionA, revisionB, cases: [{ input, expected }], consent: true }`. 1–3 synthetic cases; unavailable for CLI-backed models. |
+| `GET`, `PUT`, `DELETE` | `/api/prompt-trace/{nodeId}` | Capture status and records (same loopback origin only). `PUT`: `{ enabled }`. `DELETE`: clear and disable. Secret masking must be enabled to capture. |
+
 ### AIT Knowledge Hub
 
 Loopback only. Web writes require `X-AIT-Hub-UI: 1`. See [permissions and reports](05-menu.md#ait-knowledge-hub).
@@ -313,7 +324,7 @@ All writes below require `X-AIT-Discovery: 1`. Reports include `preferences`, `a
 - `GET /api/discovery/{id}/evidence?sourceId=…&name=…&fingerprint=…&index=…`: sanitized evidence line, zero-based index. Does not accept arbitrary paths.
 - `POST /api/discovery/{id}/confirm`: `{ selections: [{ sourceId, name, targetId, fingerprint }], confirm: true }`. Only high-confidence links qualify. For a single recommendation, include its `fingerprint` and `confirm: true` with the action; `reject` dismisses a suggestion without linking.
 
-Loopback only. `GET /api/discovery` returns project IDs awaiting review. `GET /api/discovery/{id}` returns the graph, evidence, candidates and local permissions. `POST /api/discovery/{id}` requires `X-AIT-Discovery: 1` and `{action, sourceId, name}`. Actions: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Supply `path`, `targetId` or `remote` as appropriate. Search, workspace approval, clone, link and unlink require `confirm: true`. `shareContext` and `shareTeam` are independent, defaulting to false. On `unlink`, `shareTeam: true` removes team metadata too.
+Loopback only. `GET /api/discovery` returns project IDs awaiting review. `GET /api/discovery/{id}` returns the graph, evidence, candidates and local permissions. `POST /api/discovery/{id}` requires `X-AIT-Discovery: 1` and `{action, sourceId, name}`. Actions: `scan`, `later`, `workspace`, `forget`, `search`, `link`, `unlink`, `remote`, `clone`, `unavailable`, `external`, `ignore`. Supply `path`, `targetId` or `remote` as appropriate. Search, workspace approval, clone, link and unlink require `confirm: true`. `shareContext` and `shareTeam` are independent, defaulting to false. On `unlink`, `shareTeam: true` removes team metadata too. The `later` action suppresses the automatic reminder list until the next local day; project reports remain available.
 
 ### Cross-repository analysis
 

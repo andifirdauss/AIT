@@ -521,6 +521,7 @@
   async function openModal(node, role = 'Executor') {
     if (!modelsLoaded) await loadModels();
     el('nodeId').value = node?.id || '';
+    window.AIThread.nodePromptInspector(node?.id);
     el('nodeName').value = node?.name || '';
     el('nodeRole').value = node?.role || role;
     el('nodePriority').value = node?.manualPriority ?? node?.priority ?? 100;
@@ -563,6 +564,8 @@
       : t('Tambah node', 'Add node');
     modal.show();
   }
+
+  el('nodeModal').addEventListener('hidden.bs.modal', () => window.AIThread.nodePromptInspector());
 
   // The bulk fallback needs at least one sibling of the role to hand the choice to.
   function updateFallbackAllButton() {

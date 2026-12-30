@@ -5,6 +5,7 @@ using AIThread.Service.CliBackend;
 using AIThread.Service.Implementations;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
+using AIThread.Service.Orchestration;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AIThread.Tests;
@@ -212,6 +213,37 @@ public class NineRouterServiceTests
 
         Assert.Equal("length", result.FinishReason);
         Assert.Equal(text, result.Content);
+    }
+
+    [Fact]
+    public async Task Opted_in_http_calls_record_masked_messages_without_images_or_comparison_runs()
+    {
+        var secrets = TestSecrets.Guard();
+        secrets.Configure(true, true);
+        var trace = new PromptTrace(secrets, TimeProvider.System);
+        var node = Guid.NewGuid();
+        var thread = Guid.NewGuid();
+        var router = new NineRouterService(new StubFactory(new StubHandler(_ => Json(HttpStatusCode.OK,
+            """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}"""))),
+            new StubSettings(GoodKey), secrets, NullLogger<NineRouterService>.Instance, trace: trace);
+        Assert.True(trace.Set(node, true).Enabled);
+        await router.ChatAsync(new ChatCompletionRequest
+        {
+            Model = "test/model", TraceNodeId = node, PromptCacheKey = ChatCompletionRequest.CacheKey(thread, "planner"),
+            Messages = [ChatMessages.User("API_KEY=testPrivate59!", [new("image/png", "dGVzdC1pbWFnZQ==")])]
+        });
+        await router.ChatAsync(new ChatCompletionRequest
+        {
+            Model = "test/model", TraceNodeId = node, IsolatedComparison = true, Messages = [ChatMessages.User("synthetic")]
+        });
+        var call = Assert.Single(trace.Get(node).Calls);
+        Assert.Equal(thread, call.ThreadId);
+        Assert.Contains("AIT_SECRET", call.Messages);
+        Assert.DoesNotContain("testPrivate59!", call.Messages);
+        Assert.DoesNotContain("dGVzdC1pbWFnZQ==", call.Messages);
+        secrets.Configure(false, false);
+        Assert.False(trace.Get(node).Enabled);
+        Assert.False(trace.Set(node, true).Enabled);
     }
 
     [Fact]
