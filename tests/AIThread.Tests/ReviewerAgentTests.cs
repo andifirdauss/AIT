@@ -1,5 +1,6 @@
 using AIThread.Common.Enums;
 using AIThread.Service.Orchestration;
+using AIThread.Service.Workspace;
 
 namespace AIThread.Tests;
 
@@ -48,7 +49,7 @@ public class ReviewerAgentTests
     }
 
     [Fact]
-    public void Input_names_every_task_with_its_diff_and_the_build()
+    public void Input_keeps_current_failures_and_build_without_historical_patches()
     {
         var plan = new ThreadPlan
         {
@@ -58,7 +59,8 @@ public class ReviewerAgentTests
         };
         TaskResult[] results =
         [
-            new("T1", "Views/User/Index.cshtml", ThreadTaskStatus.Succeeded, "Added input.", "+<input id=\"txtDescription\" />\n", null, 100, 10),
+            new("T1", "Views/User/Index.cshtml", ThreadTaskStatus.Failed, null, null, "Superseded failure.", 100, 10),
+            new("T1", "Views/User/Index.cshtml", ThreadTaskStatus.Succeeded, "Superseded summary.", "+<input id=\"txtDescription\" />\n", null, 100, 10),
             new("V1-1", "wwwroot/js/user.js", ThreadTaskStatus.Failed, null, null, "No valid SEARCH/REPLACE block.", 100, 10)
         ];
 
@@ -66,10 +68,45 @@ public class ReviewerAgentTests
 
         Assert.Contains("- UI input id: txtDescription", input);
         Assert.Contains("## T1 · View — Succeeded", input);
-        Assert.Contains("+<input id=\"txtDescription\" />", input);
+        Assert.DoesNotContain("+<input id=\"txtDescription\" />", input);
+        Assert.DoesNotContain("Superseded", input);
         Assert.Contains("## V1-1 · wwwroot/js/user.js — Failed", input);
         Assert.Contains("Error: No valid SEARCH/REPLACE block.", input);
         Assert.Contains("succeeded in 3.0s", input);
-        Assert.Contains("review the diffs only", ReviewerAgent.BuildInput("x", plan, plan.Tasks, results, null));
+    }
+
+    [Fact]
+    public async Task File_evidence_masks_both_versions_before_selecting_changed_lines()
+    {
+        using var workspace = new TempWorkspace();
+        const string file = "config/app.yml";
+        const string before = "Jwt:\n  Key: ReviewerOld-912345\n";
+        const string after = "Jwt:\n  Key: ReviewerNew-978014\n";
+        var fullPath = workspace.Write(file, after);
+        var original = System.Text.Encoding.UTF8.GetBytes(before);
+        var snapshot = new ReviewFileSnapshot(file, true, original, FileJournal.Hash(original), FileJournal.Hash(await File.ReadAllBytesAsync(fullPath)), false);
+        var guard = TestSecrets.Guard();
+        guard.Configure(true, true);
+
+        var evidence = await ReviewFileDiff.ReadAsync(snapshot, new WorkspaceScope(workspace.Root), guard, CancellationToken.None);
+
+        Assert.Contains("-  Key: {{AIT_SECRET:", evidence);
+        Assert.Contains("+  Key: {{AIT_SECRET:", evidence);
+        Assert.DoesNotContain("ReviewerOld-912345", evidence);
+        Assert.DoesNotContain("ReviewerNew-978014", evidence);
+    }
+
+    [Fact]
+    public async Task Missing_current_file_is_not_presented_as_a_journaled_deletion()
+    {
+        using var workspace = new TempWorkspace();
+        var original = "original content"u8.ToArray();
+        var snapshot = new ReviewFileSnapshot("missing.cs", true, original, FileJournal.Hash(original), FileJournal.Hash("last write"u8.ToArray()), false);
+
+        var evidence = await ReviewFileDiff.ReadAsync(snapshot, new WorkspaceScope(workspace.Root), TestSecrets.Guard(), CancellationToken.None);
+
+        Assert.Contains("the workspace no longer matches the journal", evidence);
+        Assert.DoesNotContain("original content", evidence);
+        Assert.DoesNotContain("/dev/null", evidence);
     }
 }

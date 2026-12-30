@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -17,7 +16,6 @@ public sealed partial class ThreadOrchestrator
     {
         var settings = await settingService.GetRuntimeAsync(cancellationToken);
         var progress = new ClientProgress(observer, settings);
-        var total = Stopwatch.StartNew();
 
         PreparedRetest prepared;
         try
@@ -28,20 +26,19 @@ public sealed partial class ThreadOrchestrator
         }
         catch (AppValidationException ex)
         {
-            await progress.FinalAsync(Lang.T($"🔐 Password dev tidak dipakai: {ex.Message}", $"🔐 Dev password not used: {ex.Message}"), cancellationToken);
+            await progress.FinalAsync(Lang.T($"Password dev tidak dipakai: {ex.Message}", $"Dev password not used: {ex.Message}"), cancellationToken);
             return new ThreadResult(threadId, ThreadStatus.Completed, progress.Transcript, 0);
         }
 
-        await progress.AnchorAsync(ThreadAnchor.Line(prepared.Project.Name, threadId), cancellationToken);
+        await progress.AnchorAsync(prepared.Project.Name, threadId, cancellationToken);
         activityLog.Info("thread", Lang.T($"Password dev {prepared.Project.Name} diperbarui dari chat oleh {settings.EffectiveDeveloperName}; testing diulang.", $"Dev password of {prepared.Project.Name} updated from the chat by {settings.EffectiveDeveloperName}; testing again."), threadId,
             prepared.Project.ProjectId);
-        await progress.StepAsync(Lang.T($"🔐 Password dev project disimpan (oleh {settings.EffectiveDeveloperName}); testing diulang", $"🔐 Project dev password saved (by {settings.EffectiveDeveloperName}); testing again"), cancellationToken, hang: 3);
+        await progress.NoticeAsync(Lang.T($"Password dev project disimpan (oleh {settings.EffectiveDeveloperName}); testing diulang", $"Project dev password saved (by {settings.EffectiveDeveloperName}); testing again"), cancellationToken);
         var result = await RetestAsync(prepared, null, progress, canAskLogin: true);
 
         await progress.FinalAsync(result is null
-            ? Lang.T("🟡 Testing ulang berhenti sebelum selesai (lihat aktivitas di detail thread).", "🟡 Testing again stopped before it finished (see the activity in the thread detail).")
-            : FinalReport.Testing(result.Report, progress.Visual).TrimStart('\n'), cancellationToken);
-        await progress.FinalAsync(FinalReport.Footer(total.Elapsed, result?.Tokens ?? 0, 0, null, null, request.DashboardUrl, threadId, visual: progress.Visual), cancellationToken);
+            ? Lang.T("Testing ulang berhenti sebelum selesai (lihat aktivitas di detail thread).", "Testing again stopped before it finished (see the activity in the thread detail).")
+            : FinalReport.Testing(result.Report).TrimStart('\n'), cancellationToken);
         return new ThreadResult(threadId, ThreadStatus.Completed, progress.Transcript, result?.Tokens ?? 0);
     }
 }

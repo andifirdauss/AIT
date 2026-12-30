@@ -7,7 +7,6 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class UnitTestStage
 {
-    // Progress: one line per restored test and the git notes. When executor tasks follow, the caller closes the phase.
     public async Task<IReadOnlyList<PlanTask>> RestoreAsync(UnitTestSession session, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)
     {
         UnitTestRestoreResult result;
@@ -26,12 +25,8 @@ public sealed partial class UnitTestStage
 
         session.Report.Restored.AddRange(result.Items);
         session.Report.Notes.AddRange(result.Notes);
-        await progress.PhaseAsync("🧷", Lang.T($"Pemulihan unit test · {result.Items.Count} test", $"Unit test restore · {result.Items.Count} test(s)"), cancellationToken);
-        foreach (var item in result.Items.Take(MaxRestoreLines))
-            await progress.StepAsync($"{RestoreIcon(item.How)} {item.Number} {item.File} — {RestoreLabel(item)}", cancellationToken, hang: 3);
-        if (result.Items.Count > MaxRestoreLines) await progress.StepAsync(Lang.T($"… {result.Items.Count - MaxRestoreLines} lainnya", $"… {result.Items.Count - MaxRestoreLines} more"), cancellationToken, hang: 3);
-        foreach (var note in result.Notes) await progress.StepAsync($"💡 {note}", cancellationToken, hang: 3);
-        if (result.Tasks.Count == 0) await progress.StepAsync(Lang.T("selesai", "done"), cancellationToken, last: true);
+        if (result.Tasks.Count > 0) recorder.Activity(Lang.T("Memulihkan unit test", "Restoring unit tests"));
+        foreach (var note in result.Notes) await progress.NoticeAsync(note, cancellationToken);
 
         // A restore with notes only (nothing restored) logs the notes, not an empty list.
         if (result.Items.Count > 0)

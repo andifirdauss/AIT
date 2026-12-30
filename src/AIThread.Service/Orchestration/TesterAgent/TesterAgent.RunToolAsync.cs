@@ -7,7 +7,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class TesterAgent
 {
-    private async Task<string> RunToolAsync(ToolCall call, TestRun run, ThreadRecorder recorder, ClientProgress progress, string? badge, CancellationToken cancellationToken)
+    private async Task<string> RunToolAsync(ToolCall call, TestRun run, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)
     {
         var available = TesterTools.Available(run.Test.Level, canSwitchUser: CanSwitchUser(run), databases: run.Databases.Count > 0);
         if (!available.Contains(call.Name))
@@ -25,17 +25,19 @@ public sealed partial class TesterAgent
         // A token the app returned earlier reached the model as a placeholder; the request gets the real one.
         if (!PlannerTools.DatabaseReads.Contains(call.Name)) secrets.RestoreJson(args);
         recorder.Log(ActivityLevel.Debug, $"Tester → {call.Name} {detail}");
-        if (progress.Detailed)
-            await progress.StepAsync(PlannerToolRunner.Lead(string.Empty, call.Name) + ClientProgress.BadgeSlot(badge) + detail, cancellationToken,
-                hang: PlannerToolRunner.LeadColumn + ClientProgress.SlotWidth);
-        else if (!progress.Compact && call.Name == TesterTools.SwitchUser)
-            await progress.StepAsync(detail, cancellationToken);
+        recorder.Activity(call.Name switch
+        {
+            TesterTools.SwitchUser => Lang.T("Mengganti akun uji", "Switching test accounts"),
+            TesterTools.HttpRequest => Lang.T("Menguji API", "Testing the API"),
+            _ when TesterTools.Browser.Contains(call.Name) => Lang.T("Menguji antarmuka", "Testing the interface"),
+            _ => Lang.T("Memeriksa hasil pengujian", "Checking test results")
+        });
 
         try
         {
             return run.Mask(call.Name switch
             {
-                TesterTools.HttpRequest => await HttpRequestAsync(args, run, recorder, progress, cancellationToken),
+                TesterTools.HttpRequest => await HttpRequestAsync(args, run, recorder, cancellationToken),
                 TesterTools.SwitchUser => await SwitchUserAsync(args, run, recorder),
                 TesterTools.Remember => Remember(args, run, recorder),
                 PlannerTools.ListDatabases or PlannerTools.ListDatabaseTables or PlannerTools.DescribeTable or PlannerTools.ProfileDatabaseColumn or PlannerTools.QueryDatabase

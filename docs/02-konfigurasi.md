@@ -64,9 +64,7 @@ maks paralel, dan timeout permintaan. **Batas waktu perintah** tetap di bagian *
 | Field | Default | Rentang | Keterangan |
 |---|---|---|---|
 | Orkestrasi aktif | aktif | — | Jika dimatikan, semua request CLI diteruskan ke 9router dengan *model passthrough* — CLI bekerja sebagai agen biasa. |
-| Tampilkan progres di CLI | aktif | — | Menampilkan progres di CLI melalui proxy. Jika mati, anchor dan jawaban akhir tetap tampil. |
-| Output CLI → Tingkat detail | Standar | — | Ringkas, Standar, atau Terperinci. Berlaku untuk proxy dan `aithread chat` interaktif. |
-| Output CLI → Gaya tampilan | Visual | — | Teks biasa, Visual, atau Dasbor. Lihat [contoh output](04-penggunaan.md#membaca-output-di-cli). |
+| Tampilkan progres di CLI | aktif | — | [Progres otomatis](04-penggunaan.md#membaca-output-di-cli) di chat dan CLI. Bila mati, identitas dan jawaban akhir tetap tampil. |
 | Mode senyap | mati | — | Tidak menampilkan notifikasi hasil ekstraksi memory, baik di web maupun di desktop Windows. Hasilnya tetap tercatat di log aktivitas. |
 | Eksekusi selama planning | aktif | — | Untuk perubahan besar planner mengirim tugas yang sudah pasti per batch (`commit_tasks`) dan executor langsung mengerjakannya selagi planner menyusun sisanya; planner melihat hasilnya dan bisa menambah tugas perbaikan. Mati: batch menunggu rencana akhir. Lihat [Eksekusi selama planning](07-cara-kerja.md#eksekusi-selama-planning). |
 | Planner boleh bertanya | aktif | — | Planner boleh menghentikan thread dengan satu pertanyaan bernomor bila permintaan benar-benar ambigu, perubahannya berisiko dan tidak diminta, atau ada fakta yang tidak bisa ditemukan di kode/memory. Bukan konfirmasi tiap prompt. Lihat [Pertanyaan dari planner](07-cara-kerja.md#pertanyaan-dari-planner). |

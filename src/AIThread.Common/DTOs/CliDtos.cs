@@ -10,7 +10,10 @@ public record CliInfoDto(
     string Description,
     string GlobalPath,
     string? ProjectFile,
-    string? Note);
+    string? Note)
+{
+    public string? Adapter { get; init; }
+}
 
 public record CliListDto(string ProxyBaseUrl, IReadOnlyList<CliInfoDto> Clis);
 
@@ -23,7 +26,15 @@ public record CliStatusDto(
     bool FileExists,
     bool Enabled,
     string? CurrentBaseUrl,
-    string Preview);
+    string Preview)
+{
+    public CliAdapterStatusDto? Adapter { get; init; }
+}
+
+public record CliAdapterStatusDto(string State, string? Variant, string Message)
+{
+    public bool Ready => State is "installed" or "current" or "updated";
+}
 
 public record ProjectCliStatusDto(Guid ProjectId, bool Enabled, string? CurrentBaseUrl, string Path, string? Error);
 

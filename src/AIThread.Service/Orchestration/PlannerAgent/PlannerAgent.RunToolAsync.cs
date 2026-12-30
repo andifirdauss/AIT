@@ -13,7 +13,6 @@ public sealed partial class PlannerAgent
         WorkspaceTools tools,
         ThreadRecorder recorder,
         ClientProgress progress,
-        string? badge,
         CancellationToken cancellationToken)
     {
         var args = PlannerToolRunner.ParseArguments(call.Arguments, out var error);
@@ -29,16 +28,17 @@ public sealed partial class PlannerAgent
         if (holder is not null && Interlocked.Read(ref run.DirectReadChars) >= run.DirectReadLimit)
             return new PlannerToolOutcome($"Error: your direct reading budget is used up ({run.DirectReadLimit} characters). Call investigate with your question instead.", null, true);
 
-        // investigate numbers its own line, commit_tasks writes its own; submit_plan has none.
-        if (call.Name is not (PlannerTools.SubmitPlan or PlannerTools.Investigate or PlannerTools.CommitTasks))
-            await PlannerToolRunner.AnnounceAsync(call.Name, args, "Planner", string.Empty, recorder, progress, cancellationToken, badge);
+        if (call.Name == PlannerTools.SubmitPlan)
+            recorder.PlannerActivity(AIThread.Common.Localization.Lang.T("Memeriksa rencana", "Checking the plan"));
+        else if (call.Name is not (PlannerTools.Investigate or PlannerTools.CommitTasks))
+            PlannerToolRunner.Announce(call.Name, args, "Planner", string.Empty, recorder);
 
         var outcome = call.Name switch
         {
-            PlannerTools.Investigate => await InvestigateAsync(args, input, run, tools, recorder, progress, badge, cancellationToken),
-            PlannerTools.AskUser => AskUser(args, input, run),
+            PlannerTools.Investigate => await InvestigateAsync(args, input, run, tools, recorder, progress, cancellationToken),
+            PlannerTools.AskUser => AskUser(args, input, run, recorder, cancellationToken),
             PlannerTools.SubmitPlan => await SubmitPlanAsync(call.Arguments, input, canPublish, recorder, cancellationToken),
-            PlannerTools.CommitTasks => await CommitTasksAsync(call.Arguments, input, recorder, progress, cancellationToken),
+            PlannerTools.CommitTasks => await CommitTasksAsync(call.Arguments, input, recorder, cancellationToken),
             _ => await runner.RunAsync(call.Name, args, input, tools, run.MemoriesRead, string.Empty, recorder, progress, cancellationToken)
         };
         if (holder is not null) Interlocked.Add(ref run.DirectReadChars, outcome.Output.Length);

@@ -1,5 +1,3 @@
-using AIThread.Common.Enums;
-
 namespace AIThread.Common.Entities;
 
 // Single-row table holding the runtime configuration edited from the Setting menu.
@@ -22,8 +20,6 @@ public class SystemSetting : BaseEntity
     public Guid? ActiveNodeGroupId { get; set; }
     public bool OrchestrationEnabled { get; set; } = true;
     public bool StreamProgressToClient { get; set; } = true;
-    public CliOutputDetail CliOutputDetail { get; set; } = CliOutputDetail.Standard;
-    public CliOutputStyle CliOutputStyle { get; set; } = CliOutputStyle.Visual;
     public int PlannerMaxSteps { get; set; } = 24;
     public int ExecutorMaxRetries { get; set; } = 1;
     public int MaxParallelTasks { get; set; } = 8;

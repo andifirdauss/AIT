@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 
@@ -11,8 +12,9 @@ public sealed partial class ExecutionEngine
         var feed = request.Feed ?? ExecutionFeed.Of(request.Plan, request.TaskEntities);
         var benchmark = request.Nested || recorder.Thread.RetryCount != 0 ? null : ThreadBenchmark.Current;
         // One snapshot for every early and final batch. Fixes, restores and manual retries stay on capacity.
-        var snapshot = request.Nested || recorder.Thread.RetryCount != 0 ? null
-            : await routing.PrepareAsync(recorder.Thread.ProjectId, request.Executors, request.Settings, cancellationToken);
+        var automatic = optimizer.Automatic;
+        var snapshot = request.Nested || recorder.Thread.RetryCount != 0 || recorder.Workflow.UsePlannerForEdits ? null
+            : await routing.PrepareAsync(recorder.Thread.ProjectId, request.Executors, request.Settings, automatic, cancellationToken);
         if (snapshot is not null) benchmark?.StartExecutors(snapshot.Scope);
         var results = feed.Seeded.ToDictionary(r => r.TaskKey, StringComparer.OrdinalIgnoreCase);
         foreach (var result in feed.Seeded) recorder.Workflow.Completed(result);
@@ -22,10 +24,9 @@ public sealed partial class ExecutionEngine
         var running = new List<(ScheduledTask[] Steps, Task<TaskResult[]> Run)>();
         var criticalEnds = benchmark is null ? null : new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var slotLimit = optimizer.Limit(request.Settings.MaxParallelTasks);
-        var window = new DispatchWindow(slotLimit, snapshot?.Mode == AIThread.Common.DTOs.ExecutorRoutingMode.Adaptive || optimizer.Automatic);
+        var window = new DispatchWindow(slotLimit, snapshot?.Mode == ExecutorRoutingMode.Adaptive || automatic);
         benchmark?.ScheduleLimit(slotLimit);
         var occupiedSlots = 0;
-        var columns = new TaskLine(request, progress, feed.Seeded.Count);
         var wall = Stopwatch.StartNew();
         long? slotChangeAt = null;
         long idleTicks = 0, idleTicksThroughLastCompletion = 0;
@@ -44,14 +45,21 @@ public sealed partial class ExecutionEngine
                         var byKey = batch.Entities.ToDictionary(e => e.TaskKey, StringComparer.OrdinalIgnoreCase);
                         foreach (var task in batch.Tasks)
                         {
-                            pending.Add(new ScheduledTask(task, byKey[task.Id], batch.Plan, order.Count) { Released = benchmark?.Now });
+                            var kind = snapshot is null || task.IsFileOperation ? null : ExecutorEvidence.Kind(task.File);
+                            var evidence = kind is null ? null : ExecutorEvidence.ForTask(snapshot, task, kind);
+                            pending.Add(new ScheduledTask(task, byKey[task.Id], batch.Plan, order.Count)
+                            {
+                                Released = benchmark?.Now, Kind = kind,
+                                // Automatic scheduling in capacity mode may change order, never recommend a node.
+                                Evidence = snapshot?.Mode == ExecutorRoutingMode.Capacity ? null : evidence,
+                                EstimateMs = window.Adaptive && task.Transform is null ? Estimate(evidence, snapshot?.Mode) : null
+                            });
                             order.Add(task.Id);
                             added = true;
                         }
                     }
                     if (added) Prioritize(pending);
                     more = open ? feed.Reader.WaitToReadAsync(cancellationToken).AsTask() : null;
-                    if (more is null) columns.SetTotal(order.Count);
                     if (more is { IsCompleted: true }) continue;
                 }
 
@@ -77,6 +85,8 @@ public sealed partial class ExecutionEngine
                 }
 
                 var index = -1;
+                var freeSlots = window.Limit - occupiedSlots;
+                bool? modelAvailable = null;
                 List<string>? failed = null;
                 for (var i = 0; i < pending.Count; i++)
                 {
@@ -87,8 +97,14 @@ public sealed partial class ExecutionEngine
                         if (results[dependency].Status != ThreadTaskStatus.Succeeded) (failed ??= []).Add(dependency);
                     if (benchmark is not null)
                         pending[i].ReadyAt ??= Math.Max(pending[i].Released ?? 0, Prerequisites(task).Select(id => completedAt.GetValueOrDefault(id)).DefaultIfEmpty().Max());
-                    if (failed is null && !task.IsFileOperation && (occupiedSlots >= window.Limit ||
-                        window.Adaptive && occupiedSlots > 0 && !HasCapacity(request.Executors))) continue;
+                    if (failed is null && !task.IsFileOperation)
+                    {
+                        if (freeSlots <= 0) continue;
+                        // Keep scanning for independent local work when all model slots are occupied. A transform
+                        // that cannot apply locally still takes the normal node reservation on fallback.
+                        if (window.Adaptive && occupiedSlots > 0 && task.Transform is null &&
+                            !(modelAvailable ??= HasCapacity(request.Executors))) continue;
+                    }
                     index = i;
                     break;
                 }
@@ -101,7 +117,7 @@ public sealed partial class ExecutionEngine
                     {
                         var ids = string.Join(", ", failed);
                         Complete(step, await SkipAsync(task, step.Entity, Lang.T($"Dependency tidak berhasil: {ids}", $"Dependency did not succeed: {ids}"),
-                            columns, recorder, cancellationToken));
+                            recorder));
                     }
                     else
                     {
@@ -111,7 +127,7 @@ public sealed partial class ExecutionEngine
                             UpdateSlotTime();
                             occupiedSlots++;
                         }
-                        running.Add((steps, RunGroupAsync(steps, request, snapshot, columns, recorder, progress, cancellationToken)));
+                        running.Add((steps, RunGroupAsync(steps, request, snapshot, recorder, progress, cancellationToken)));
                     }
                     continue;
                 }
@@ -121,7 +137,7 @@ public sealed partial class ExecutionEngine
                     // Unreachable after validation (cycles are rejected), but never spin forever.
                     foreach (var step in pending)
                         Complete(step, await SkipAsync(step.Task, step.Entity, Lang.T("Dependency tidak dapat diselesaikan.", "Dependency cannot be resolved."),
-                            columns, recorder, cancellationToken));
+                            recorder));
                     break;
                 }
 
@@ -145,7 +161,6 @@ public sealed partial class ExecutionEngine
         }
 
         wall.Stop();
-        await columns.TimelineAsync(cancellationToken);
         if (criticalEnds is { Count: > 0 })
             benchmark!.ExecutionSchedule(criticalEnds.Values.Max(), idleTicksThroughLastCompletion / TimeSpan.TicksPerMillisecond);
         var ordered = order.Select(id => results[id]).ToList();

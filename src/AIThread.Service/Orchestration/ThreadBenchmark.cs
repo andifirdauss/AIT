@@ -40,6 +40,12 @@ internal sealed class ThreadBenchmark : IDisposable
     private readonly List<WorkflowStepDto> _steps = [];
     private int? _slots;
     private long? _verificationMs;
+    private HashSet<(string PathKey, string Content, int? First, int? Last)>? _readRanges;
+    private int _fileReads, _repeatedFileReads;
+    private Dictionary<Guid, string?>? _written;
+    private int _revision, _builds, _repeatedBuilds;
+    private int? _lastBuildRevision;
+    private long? _reviewWaitMs, _fixMs;
     public long Now => ActiveMs;
 
     private ThreadTokenUsage? MeasuredUsage => _hasFullUsage && (_tokens.Input > 0 || _tokens.Output > 0) ? _tokens : null;
@@ -75,6 +81,12 @@ internal sealed class ThreadBenchmark : IDisposable
             _firstExecutionMs = Nonnegative(workflow.FirstExecutionMs);
             _criticalPathMs = Nonnegative(workflow.CriticalPathMs);
             _idleSlotMs = Nonnegative(workflow.IdleSlotMs);
+            // No file identity crosses a pause. Continue counting, but never infer a match across segments.
+            if (workflow.Performance is { } performance)
+            {
+                _fileReads = performance.FileReads;
+                _repeatedFileReads = performance.RepeatedFileReads;
+            }
         }
         foreach (var row in _sample.Usage) _usage[(row.Role, row.Model)] = row;
         if (_sample.ExecutorEvidence is { Tasks: not null } saved)
@@ -154,6 +166,44 @@ internal sealed class ThreadBenchmark : IDisposable
         }
     }
 
+    // A request, not a disk read: a cache hit can be a different range or originate in another thread.
+    internal void FileRead(string pathKey, string content, int? first, int? last)
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            _fileReads++;
+            if (!(_readRanges ??= []).Add((pathKey, content, first, last))) _repeatedFileReads++;
+        }
+    }
+
+    internal void Written(Guid snapshotId, string? hash)
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            _written ??= [];
+            if (_written.TryGetValue(snapshotId, out var prior) && prior == hash) return;
+            _written[snapshotId] = hash;
+            _revision++;
+        }
+    }
+
+    // Verification uses one fixed build command across rounds. This cannot observe external writes.
+    internal void Built()
+    {
+        lock (_gate)
+        {
+            if (_closed) return;
+            _builds++;
+            if (_lastBuildRevision == _revision) _repeatedBuilds++;
+            _lastBuildRevision = _revision;
+        }
+    }
+
+    internal void ReviewWait(long ms) => _reviewWaitMs = (_reviewWaitMs ?? 0) + ms;
+    internal void FixTime(long ms) => _fixMs = (_fixMs ?? 0) + ms;
+
     public void ContextReused(int characters)
     {
         if (characters <= 0) return;
@@ -170,7 +220,7 @@ internal sealed class ThreadBenchmark : IDisposable
 
     private long ActiveMs => _priorActiveMs + _clock.ElapsedMilliseconds;
 
-    private static string? KnownPath(string? key) => key is "fast" or "standard" or "deep" ? key : null;
+    private static string? KnownPath(string? key) => key is "direct" or "fast" or "standard" or "deep" ? key : null;
     private static long? Nonnegative(long? value) => value is >= 0 ? value : null;
 
     public void BeginBrief() => _briefStart = Stopwatch.GetTimestamp();
@@ -312,18 +362,23 @@ internal sealed class ThreadBenchmark : IDisposable
     private ModelUsageDto Row(AiNode node) => _usage.TryGetValue((node.Role, node.Model), out var row)
         ? row : new ModelUsageDto(node.Role, node.Model, 0, 0, 0, 0, 0, 0, 0);
 
-    public string Save(long? answerMs)
+    public string Save(long? answerMs, long? testingMs = null)
     {
         lock (_gate)
         {
             _closed = true;
+            _readRanges = null;
+            _written = null;
             // A clarified request has further input beyond its first brief. Never pair it with an uninterrupted run.
             return JsonSerializer.Serialize(_sample with { AnswerMs = answerMs, CaseKey = answerMs is null ? null : _sample.CaseKey,
                 Usage = _usage.Values.OrderBy(r => r.Role).ThenBy(r => r.Model, StringComparer.Ordinal).ToList(),
                 TokenUsage = MeasuredUsage,
                 Workflow = new WorkflowMetricsDto(_path, _toolReads, _reusedToolReads, _reusedContextChars,
                     _firstExecutionMs, _criticalPathMs, _idleSlotMs, answerMs is null && _firstExecutionClockKnown ? ActiveMs : null,
-                    _slots, _steps.Count == 0 ? null : _steps.OrderBy(s => s.StartMs).ToArray(), _verificationMs),
+                    _slots, _steps.Count == 0 ? null : _steps.OrderBy(s => s.StartMs).ToArray(), _verificationMs)
+                {
+                    Performance = new(_fileReads, _repeatedFileReads, _builds, _repeatedBuilds, _reviewWaitMs, _fixMs, testingMs)
+                },
                 ExecutorEvidence = _scope is not null && _answers.Count > 0
                     ? new ExecutorEvidenceDto(_scope, _answers.Values.OrderBy(t => t.TaskKey, StringComparer.Ordinal).ToList()) : null });
         }

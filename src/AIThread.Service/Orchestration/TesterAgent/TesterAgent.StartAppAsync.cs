@@ -17,7 +17,7 @@ public sealed partial class TesterAgent
         if (AppLaunchResolver.Resolve(project.RootPath, project.Modules, baseUrl, out var unknown) is not { } command)
             return $"{unreachable} {unknown}";
 
-        await progress.StepAsync(Lang.T($"🚀 Aplikasi belum jalan, AIT menjalankannya: `{command.Display}`", $"🚀 The application is not running yet, AIT starts it: `{command.Display}`"), cancellationToken);
+        recorder.Activity(Lang.T("Menjalankan aplikasi untuk pengujian", "Starting the app for testing"));
         recorder.Log(ActivityLevel.Info, Lang.T($"Testing: aplikasi belum jalan di {baseUrl}, dijalankan dengan {command.Display}", $"Testing: the application was not running at {baseUrl}, started with {command.Display}"));
         var started = await apps.StartAsync(command, baseUrl, cancellationToken);
         if (started.Error is not null)
@@ -32,7 +32,7 @@ public sealed partial class TesterAgent
         {
             run.App = app;
             run.Report.AppStarted = command.Display;
-            await progress.StepAsync(Lang.T($"🟢 Aplikasi menjawab di {baseUrl}; dihentikan lagi setelah testing", $"🟢 The application answers at {baseUrl}; it is stopped again after testing"), cancellationToken);
+            recorder.Activity(Lang.T("Menguji aplikasi", "Testing the app"));
         }
         return null;
     }

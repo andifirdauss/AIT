@@ -35,6 +35,8 @@ public sealed class UnitTestSession
     public ConcurrentDictionary<Guid, TestVerdict> Baseline { get; } = new();
     public ConcurrentDictionary<Guid, bool> Cached { get; } = new();
     public Task? BaselineRun { get; set; }
+    internal SemaphoreSlim BaselineGate { get; } = new(1);
+    internal ConcurrentDictionary<Guid, string> Requested { get; } = new();
 
     private FileJournal? _journal;
     private bool _closedInEarlierRun;
@@ -226,9 +228,7 @@ public sealed partial class UnitTestStage(
 
     private const int MaxBriefTests = 30;
     private const int MaxBriefTestFiles = 10;
-    private const int MaxRestoreLines = 8;
     private const int MaxOneLineChars = 140;
-    private const int MaxProgressFailures = 5;
     private const int MaxMessageChars = 600;
     private const int MaxSourceChars = 2_500;
 }

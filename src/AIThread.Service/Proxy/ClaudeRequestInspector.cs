@@ -87,6 +87,8 @@ public static partial class ClaudeRequestInspector
             : hasToolResult ? (false, "tool_result turn")
             : prompt.Length == 0 ? (false, "empty prompt")
             : SideRequest().IsMatch(prompt) ? (false, "Claude Code side request (session title / recap)")
+            : sessionId?.Contains(":side:", StringComparison.Ordinal) == true && prompt.StartsWith("<composer-prediction>", StringComparison.Ordinal)
+                ? (false, "omp composer prediction")
             : (true, "main agent turn");
 
         return new ClaudeRequestInfo(

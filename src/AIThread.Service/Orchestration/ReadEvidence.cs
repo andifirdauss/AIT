@@ -56,8 +56,7 @@ internal readonly record struct EvidenceFile(string Full, string Display, string
             !CallSiteSearch.IsReadable(scope, full) || SecretPaths.IsProtected(full, null, null)) return null;
         try
         {
-            var config = Path.Combine(scope.Root, ProjectKeyResolver.OverrideFile);
-            var policy = File.Exists(config) ? Digest(config, WorkspaceTools.MaxReadFileBytes) : string.Empty;
+            var policy = PolicyStamp(scope);
             if (policy is null || (policy.Length != 0 && SecretPaths.IsProtected(full, scope.Root, SecretPolicy.Load(scope.Root)))) return null;
             if (Digest(full, maxBytes) is not { } digest) return null;
             return new(full, display, PathKey(full), new(digest, policy, security?.Identity, security?.KnownVersion ?? 0));
@@ -65,17 +64,33 @@ internal readonly record struct EvidenceFile(string Full, string Display, string
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
     }
 
-    private static string? Digest(string path, long maxBytes)
+    internal static string? PolicyStamp(WorkspaceScope scope)
+    {
+        var config = Path.Combine(scope.Root, ProjectKeyResolver.OverrideFile);
+        try
+        {
+            if (!File.Exists(config)) return string.Empty;
+            if ((File.GetAttributes(config) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(Path.GetDirectoryName(config)!) & FileAttributes.ReparsePoint) != 0) return null;
+            return Digest(config, WorkspaceTools.MaxReadFileBytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { return null; }
+    }
+
+    internal static string? Digest(string path, long maxBytes) => Digest(path, ref maxBytes);
+
+    internal static string? Digest(string path, ref long remaining)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length > maxBytes) return null;
+        remaining -= stream.Length;
+        if (remaining < 0) return null;
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 }
 
 // The recorder owns a private store unless an explicit session, workspace, project and vault match.
 // Sharing stops after idle expiry or eviction. No conversations, arguments, absolute paths or vaults are retained.
-internal sealed class EvidenceStore
+internal sealed partial class EvidenceStore
 {
     private const int MaxSessions = 16, MaxEntries = 96, MaxEvidenceChars = 240_000;
     private static readonly TimeSpan Idle = TimeSpan.FromMinutes(15);
@@ -90,17 +105,20 @@ internal sealed class EvidenceStore
 
     private sealed record Entry(string Key, EvidenceVersion Version, ReadEvidence Slice);
 
-    internal static EvidenceStore ForSession(Guid project, ThreadSource source, string session, string key, string root, object vault)
+    private string? _repository;
+
+    internal static EvidenceStore ForSession(Guid project, ThreadSource source, string session, string key, string root, string workspace,
+        object vault, string repository)
     {
-        var partition = (project, source, EvidenceFile.Hash($"{session.Length}:{session}{key.Length}:{key}{EvidenceFile.PathKey(root)}"), vault);
+        var partition = (project, source, EvidenceFile.Hash($"{session.Length}:{session}{key.Length}:{key}{EvidenceFile.PathKey(root)}{EvidenceFile.PathKey(workspace)}"), vault);
         lock (SessionsGate)
         {
             var now = DateTime.UtcNow;
             foreach (var expired in Sessions.Where(s => now - s.Value._lastUsed >= Idle).Select(s => s.Key).ToArray()) Sessions.Remove(expired);
-            if (!Sessions.TryGetValue(partition, out var cache))
+            if (!Sessions.TryGetValue(partition, out var cache) || cache._repository != repository)
             {
-                if (Sessions.Count >= MaxSessions) Sessions.Remove(Sessions.MinBy(s => s.Value._lastUsed).Key);
-                Sessions.Add(partition, cache = new());
+                if (cache is null && Sessions.Count >= MaxSessions) Sessions.Remove(Sessions.MinBy(s => s.Value._lastUsed).Key);
+                Sessions[partition] = cache = new() { _repository = repository };
             }
             cache._lastUsed = now;
             return cache;
@@ -165,6 +183,36 @@ internal sealed class EvidenceStore
             _entries.AddLast(new Entry(file.Key, file.Version, slice));
             _characters += slice.Cost;
         }
+    }
+
+    internal string? Preview(EvidenceFile file, int? first, int? last, int budget)
+    {
+        if (budget < file.Display.Length + 120) return null;
+        lock (_gate)
+        {
+            for (var node = _entries.Last; node is not null; node = node.Previous)
+            {
+                var entry = node.Value;
+                if (entry.Key != file.Key || entry.Version != file.Version) continue;
+                var slice = entry.Slice;
+                if (slice.Total == 0) return WorkspaceTools.FormatRead(file.Display, false, 0, 1, []);
+                var (from, to) = WorkspaceTools.ReadRange(slice.Total, first, last);
+                if (slice.First > from || slice.Last < from) continue;
+                var lines = slice.Lines.AsSpan(from - slice.First, Math.Min(to, slice.Last) - from + 1);
+                var count = 0;
+                var cost = file.Display.Length + 120; // Header, line-range numbers and continuation notice.
+                foreach (var line in lines)
+                {
+                    cost += line.Length + 12;
+                    if (count == 24 || cost > budget) break;
+                    count++;
+                }
+                if (count == 0) continue;
+                var text = WorkspaceTools.FormatRead(file.Display, slice.Extracted, slice.Total, from, lines[..count]);
+                if (text.Length <= budget) return text;
+            }
+        }
+        return null;
     }
 
     // Only plan a gap for one contiguous hole. More holes would cost multiple whole-file masking passes.

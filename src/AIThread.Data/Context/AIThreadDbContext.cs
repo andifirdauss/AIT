@@ -1,5 +1,4 @@
 using AIThread.Common.Entities;
-using AIThread.Common.Enums;
 using AIThread.Data.Memory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -84,8 +83,6 @@ public class AIThreadDbContext(DbContextOptions<AIThreadDbContext> options) : Db
             e.HasOne<NodeGroup>().WithMany().HasForeignKey(x => x.ActiveNodeGroupId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.NineRouterBaseUrl).HasMaxLength(500).IsRequired();
             e.Property(x => x.UiLanguage).HasMaxLength(10).IsRequired().HasDefaultValue("id");
-            e.Property(x => x.CliOutputDetail).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CliOutputDetail.Standard);
-            e.Property(x => x.CliOutputStyle).HasConversion<string>().HasMaxLength(20).HasDefaultValue(CliOutputStyle.Visual);
             e.Property(x => x.ProxyApiKey).HasMaxLength(200);
             e.Property(x => x.PassthroughModel).HasMaxLength(200);
             e.Property(x => x.SkillOrchestratorModel).HasMaxLength(200);

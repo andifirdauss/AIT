@@ -1,4 +1,3 @@
-using AIThread.Common.Enums;
 using AIThread.Service.Workspace;
 
 namespace AIThread.Service.Models;
@@ -32,9 +31,7 @@ public sealed record RuntimeSettings(
     bool GitPublishEnabled = true,
     bool WebFetchEnabled = true,
     bool SilentNotifications = false,
-    bool EarlyExecution = true,
-    CliOutputDetail CliOutputDetail = CliOutputDetail.Standard,
-    CliOutputStyle CliOutputStyle = CliOutputStyle.Visual)
+    bool EarlyExecution = true)
 {
     // Recorded on business pages and revisions so the team sees who (or whose AIThread) wrote what: the name saved in
     // the Setting menu, else the global git user.name, else the Windows user.

@@ -21,20 +21,53 @@ public sealed partial class UnitTestStage
             return ("Error: no active test of the catalog matches. Give numbers from \"# Unit tests\" (e.g. \"UT-0012\"), a registered test file, or all.",
                 Lang.T("🟡 tidak ada test katalog yang cocok", "🟡 no matching catalog test"));
 
-        var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, selected, session.Timeout, retryFailures: false, cancellationToken);
-        // run_tests also works during early execution, but only a run completed before writes can seed the baseline.
-        var baseline = !session.BaselineClosed;
-        if (baseline)
-            foreach (var (id, verdict) in execution.Verdicts) session.Baseline.TryAdd(id, verdict);
+        if (session.BaselineRun is { } running) await running.WaitAsync(cancellationToken);
+        var verdicts = new Dictionary<Guid, TestVerdict>();
+        IReadOnlyList<SuiteRun> suites = [];
+        long durationMs = 0;
+        bool baseline;
+        var reused = 0;
+        await session.BaselineGate.WaitAsync(cancellationToken);
+        try
+        {
+            var toRun = new List<UnitTestCase>();
+            foreach (var test in selected)
+            {
+                // A cached historical baseline is not a new execution requested by the developer.
+                if (!session.BaselineClosed && !session.Cached.ContainsKey(test.Id) && session.Baseline.TryGetValue(test.Id, out var verdict))
+                {
+                    verdicts[test.Id] = verdict;
+                    reused++;
+                }
+                else toRun.Add(test);
+            }
+            if (toRun.Count > 0)
+            {
+                var execution = await executor.RunAsync(session.Project.RootPath, session.Suites, toRun, session.Timeout, retryFailures: false, cancellationToken);
+                foreach (var (id, verdict) in execution.Verdicts) verdicts[id] = verdict;
+                suites = execution.Suites;
+                durationMs = execution.DurationMs;
+                if (!session.BaselineClosed)
+                    foreach (var (id, verdict) in execution.Verdicts)
+                    {
+                        session.Cached.TryRemove(id, out _);
+                        session.Baseline[id] = verdict;
+                    }
+            }
+            baseline = !session.BaselineClosed;
+        }
+        finally { session.BaselineGate.Release(); }
 
         var builder = new StringBuilder();
-        var passed = selected.Count(t => execution.Verdicts[t.Id].Result == UnitTestResult.Passed);
-        var failed = selected.Count(t => execution.Verdicts[t.Id].IsFailure);
+        var passed = selected.Count(t => verdicts[t.Id].Result == UnitTestResult.Passed);
+        var failed = selected.Count(t => verdicts[t.Id].IsFailure);
         if (!baseline) builder.Append("Changes already started; these results are not a before-change baseline.\n");
-        builder.Append($"Ran {selected.Count} test(s) with {string.Join(", ", execution.Suites.Select(s => $"`{s.Display}`"))}: {passed} passed, {failed} failed, {selected.Count - passed - failed} skipped.\n");
+        if (reused > 0) builder.Append($"Reused {reused} result(s) from this thread's before-change test runs.\n");
+        if (suites.Count > 0) builder.Append($"Runner: {string.Join(", ", suites.Select(s => $"`{s.Display}`"))}.\n");
+        builder.Append($"{selected.Count} test result(s): {passed} passed, {failed} failed, {selected.Count - passed - failed} skipped.\n");
         foreach (var test in selected)
         {
-            var verdict = execution.Verdicts[test.Id];
+            var verdict = verdicts[test.Id];
             builder.Append($"- {test.DisplayNumber} \"{test.Title}\" ({test.TestFile}, {test.MethodName}): {verdict.Result.ToString().ToUpperInvariant()}");
             if (verdict.SkipReason is not null) builder.Append($" — {verdict.SkipReason}");
             builder.Append('\n');
@@ -42,7 +75,9 @@ public sealed partial class UnitTestStage
         }
         var skipped = selected.Count - passed - failed;
         var headline = (failed > 0 ? "🔴" : "✅") + Lang.T($" {selected.Count} test · {passed} lolos", $" {selected.Count} tests · {passed} passed") + (failed > 0 ? Lang.T($", {failed} gagal", $", {failed} failed") : string.Empty)
-                       + (skipped > 0 ? Lang.T($", {skipped} dilewati", $", {skipped} skipped") : string.Empty) + $" ({execution.DurationMs / 1000.0:0.0}s)";
+                       + (skipped > 0 ? Lang.T($", {skipped} dilewati", $", {skipped} skipped") : string.Empty)
+                       + (reused > 0 ? Lang.T($" · {reused} dari baseline", $" · {reused} from baseline") : string.Empty)
+                       + (suites.Count > 0 ? $" ({durationMs / 1000.0:0.0}s)" : string.Empty);
         return (builder.ToString(), headline);
     }
 }

@@ -17,6 +17,7 @@ condition holds:
 - the prompt text is not empty after `<system-reminder>` blocks are removed;
 - the prompt is not a Claude Code side request: `<title-request>` (naming the session) and `<recap>` (a summary when the
   developer comes back) are sent by Claude Code with `tools`, but they are not tasks for the planner;
+- the request is not an omp next-message prediction (`<composer-prediction>` in a side session). Predictions do not create threads or replace `/progress` history;
 - **the session comes from a project**, i.e. a folder with `.git` or a build file (see section 2).
 
 Text attached as a text-sourced `document` block (a paste or an attached text file) becomes part of the prompt, wrapped
@@ -761,11 +762,10 @@ When `baseUrl` does not answer, AIT starts the application itself for that testi
 When the application asks for a login and the tester has no account, **the tester asks you in the chat**:
 
 1. The tester calls `ask_login` (e.g. *`/User` redirects to the login page*). Testing stops there; scenarios not checked
-   yet become *could not be checked — Login needed*. The thread still **completes** as usual (wrapper, changed files,
-   footer), and the *Testing* part at the end of the answer closes with:
+   yet become *could not be checked — Login needed*. The thread still **completes** as usual, and the *Testing* part at the end of the answer closes with:
 
    ```
-   🔐 Tester needs a login — /User redirects to the login page (`/Account/Login`)
+   Tester needs a login — /User redirects to the login page (`/Account/Login`)
 
    Reply to this message with `login <username> <password>` (a test account) to run the testing again with that account. …
    ```
@@ -938,11 +938,7 @@ The wrapper gets your request, the plan summary, the contract, the result of eve
 error, at most 60 diff lines per task), the verification summary per round (including unit tests), and the testing
 result, then writes the part of the answer that needs explaining, in the language of your request: 1–3 sentences on what
 was done, advice for failed tasks or remaining verification problems, and follow-up steps when needed. The other facts
-are written by AIT itself from the results, not by a model: the status line (tasks, build, reviewer, unit tests,
-testing) and the *Needs attention* list before the wrapper's text, the *Changed files* table, the *Unit test* and
-*Testing* parts, and the footer (duration, tokens, memory, wiki, the providers' quota left, the thread link) after it —
-see [Reading the output in the CLI](04-penggunaan.md#reading-the-output-in-the-cli). The wrapper's text is streamed to
-the CLI.
+are written by AIT from the results, not by a model: a technical summary and any outstanding issues. The wrapper streams its answer to the CLI. See [Reading the output in the CLI](04-penggunaan.md#reading-the-output-in-the-cli).
 
 A small change that passed every check (at most 2 tasks, all succeeded, verification passed without a fix round, testing
 and unit tests did not fail, and a prompt with no question mark that does not ask for an explanation such as *why* or
@@ -954,8 +950,7 @@ as the thread's answer (Dashboard, Telegram) is an automatic summary (✅/❌/�
 
 After that memory extraction runs in the background without being waited for (`AIThread:MemoryWaitSeconds`, default `0`).
 When it ends, the Dashboard and the thread page show a notification, and while AIT runs in the tray Windows also shows a
-desktop notification; when that limit is raised and the extraction finished
-in time, the footer also names the number of new memories.
+desktop notification.
 
 ## 8. After the thread
 
@@ -966,8 +961,7 @@ in time, the footer also names the number of new memories.
   triage, wrapper), and every task are stored in the database and shown in the Dashboard.
 - Unit test results, new tests and obsolete decisions are recorded in the project catalog — see
   [When the thread finishes](#when-the-thread-finishes).
-- Memory extraction is waited for before the answer's footer (at most 30 seconds, then it continues in the background) —
-  see [Memory](06-memory.md).
+- Memory extraction follows the configured time limit — see [Memory](06-memory.md).
 - A *Completed* thread waits to be summarized into the project's business wiki by the wiki writer (periodically, by
   default every 6 hours) — see [Business memory](06-memory.md#business-memory-business-wiki). Images attached to the
   prompt are kept until then, so screenshots can make it into their module's page.

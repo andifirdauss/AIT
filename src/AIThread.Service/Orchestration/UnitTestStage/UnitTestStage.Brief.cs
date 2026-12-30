@@ -12,6 +12,7 @@ public sealed partial class UnitTestStage
     public static string Brief(UnitTestSession session, IReadOnlyCollection<string> files, IReadOnlyCollection<string> modules, bool autoTesting = false)
     {
         var builder = new StringBuilder("# Unit tests (the project's catalog: AIT runs the related ones before and after your change)\n");
+        builder.Append("Use the catalog or the plan for testing. Do not use run_command to repeat a check already scheduled in the pipeline.\n");
         foreach (var suite in session.Suites)
             builder.Append($"- Suite: {suite.Framework} · {suite.Manifest}").Append(suite.CanRun ? string.Empty : $" (cannot run on this machine: {suite.Problem})").Append('\n');
         if (session.Suites.Count == 0)

@@ -16,9 +16,9 @@ public sealed partial class WrapperAgent
         {
             var icon = result.Status switch
             {
-                ThreadTaskStatus.Succeeded => "✅",
-                ThreadTaskStatus.Skipped => "⏭️",
-                _ => "❌"
+                ThreadTaskStatus.Succeeded => "OK:",
+                ThreadTaskStatus.Skipped => Lang.T("Dilewati:", "Skipped:"),
+                _ => Lang.T("Gagal:", "Failed:")
             };
             builder.Append($"- {icon} **{result.TaskKey}** `{result.File}` — {(result.Status == ThreadTaskStatus.Succeeded ? result.Summary : result.Error)}\n");
         }
@@ -27,9 +27,9 @@ public sealed partial class WrapperAgent
         {
             var outcome = verification.Outcome switch
             {
-                VerificationReport.Passed => Lang.T("✅ lolos", "✅ passed"),
-                VerificationReport.Failed => Lang.T("⚠️ masih ada masalah", "⚠️ issues remain"),
-                _ => Lang.T("❔ tidak dapat dipastikan", "❔ could not be determined")
+                VerificationReport.Passed => Lang.T("lolos", "passed"),
+                VerificationReport.Failed => Lang.T("masih ada masalah", "issues remain"),
+                _ => Lang.T("tidak dapat dipastikan", "could not be determined")
             };
             builder.Append(Lang.T($"\n**Verifikasi:** {outcome}", $"\n**Verification:** {outcome}"));
             if (last.Build is { } build) builder.Append($" — {build.Headline}");

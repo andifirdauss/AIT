@@ -23,7 +23,8 @@ public sealed partial class OpenCodeIntegration(ISettingService settingService, 
         Lang.T($"Menambah provider \"{ProviderId}\" di opencode.json global. Pilih model {ProviderId}/{ModelId} lewat /models (atau --model {ProviderId}/{ModelId}); provider lain tetap bisa dipakai.", $"Adds the provider \"{ProviderId}\" to the global opencode.json. Choose the model {ProviderId}/{ModelId} with /models (or --model {ProviderId}/{ModelId}); other providers can still be used."),
         _configPath,
         null,
-        Lang.T("Berlaku untuk sesi opencode berikutnya. Project terdeteksi dari folder tempat opencode dijalankan.", "Takes effect for the next opencode session. The project is detected from the folder opencode runs in."));
+        Lang.T("AIT juga memasang adapter sesuai versi OpenCode tanpa mengubah preferensi delegasi otomatis. Buka ulang OpenCode setelah aktivasi.", "AIT also installs the matching OpenCode adapter without changing automatic delegation preferences. Reopen OpenCode after activation."))
+        { Adapter = "opencode" };
 
     private string FileName => Path.GetFileName(_configPath);
 }

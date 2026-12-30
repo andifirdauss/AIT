@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
+using AIThread.Common.Localization;
 
 namespace AIThread.Service.Orchestration;
 
@@ -11,13 +12,11 @@ public sealed partial class ExecutionEngine
         PlanTask task,
         ThreadTask entity,
         ExecutionRequest request,
-        TaskLine columns,
         ThreadRecorder recorder,
         CancellationToken cancellationToken)
     {
         if (!request.Nested && recorder.Thread.RetryCount == 0) ThreadBenchmark.Current?.ExecutionStarted();
         var stopwatch = Stopwatch.StartNew();
-        columns.Started();
         await recorder.UpdateTaskAsync(entity, e =>
         {
             e.Status = ThreadTaskStatus.Running;
@@ -28,7 +27,9 @@ public sealed partial class ExecutionEngine
         ExecutorOutcome outcome;
         try
         {
-            outcome = await fileOperations.RunAsync(task, request.Scope, request.Journal, cancellationToken);
+            outcome = recorder.Workflow.DocumentationOnly
+                ? new ExecutorOutcome(false, null, null, Lang.T("Permintaan dokumentasi tidak mengizinkan operasi berkas.", "A documentation-only request does not allow file operations."), 0, 0)
+                : await fileOperations.RunAsync(task, request.Scope, request.Journal, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -36,6 +37,6 @@ public sealed partial class ExecutionEngine
         }
 
         stopwatch.Stop();
-        return await FinishAsync(task, entity, outcome, stopwatch, columns, recorder, cancellationToken);
+        return await FinishAsync(task, entity, outcome, stopwatch, recorder);
     }
 }

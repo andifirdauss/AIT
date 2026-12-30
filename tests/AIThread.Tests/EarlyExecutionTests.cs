@@ -78,7 +78,9 @@ public class EarlyExecutionTests
         Assert.Contains("T1 (src/Greeter.cs) succeeded: Sapaan diganti.", Messages(calls[submit]));
         // Its executor saw the contract as committed with its batch.
         Assert.Contains("Halo", Messages(calls[greeterRun]));
-        Assert.Contains(observer.Lines, l => l.Contains("📦 batch 1 · 1 tugas langsung dijalankan"));
+        Assert.Contains("2 tugas", Assert.Single(observer.Lines, line => line.Contains("Planner")));
+        Assert.Contains("2/2 berhasil", Assert.Single(observer.Lines, line => line.Contains("Eksekusi")));
+        Assert.DoesNotContain(observer.Lines, line => line.Contains("batch"));
 
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal(["T1", "T2"], thread.Tasks.OrderBy(t => t.Order).Select(t => t.TaskKey));
@@ -115,7 +117,7 @@ public class EarlyExecutionTests
         Assert.Equal(0, executorsBeforeSubmit);
         Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
         Assert.Contains(FarewellLine, harness.ReadFile(FarewellFile));
-        Assert.Contains(observer.Lines, l => l.Contains("📦 batch 1 · 1 tugas menunggu rencana akhir"));
+        Assert.Contains("2 tugas", Assert.Single(observer.Lines, line => line.Contains("Planner")));
         // The batch's summary stays the plan's when the final one leaves it out.
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal("Ganti sapaan dan tambah Farewell.", thread.PlanSummary);
@@ -300,7 +302,8 @@ public class EarlyExecutionTests
         Assert.Equal(first.ThreadId, second.ThreadId);
         Assert.Equal(ThreadStatus.Completed, second.Status);
         Assert.Contains(FarewellLine, harness.ReadFile(FarewellFile));
-        Assert.Contains("2/2 tugas", secondObserver.Final);
+        Assert.Contains("2 file berubah", secondObserver.Final);
+        Assert.Contains(secondObserver.Lines, l => l.Contains("2/2 berhasil") && l.Contains("Greeter.cs") && l.Contains("Farewell.cs"));
         Assert.Single(router.CallsTo(ScriptedAgent.Executor), c => Messages(c).Contains(GreeterFile) && !Messages(c).Contains(FarewellFile));
 
         var thread = await harness.LoadThreadAsync(first.ThreadId);

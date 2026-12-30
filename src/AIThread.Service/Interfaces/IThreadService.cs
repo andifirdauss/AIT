@@ -11,5 +11,7 @@ public interface IThreadService
 
     Task<ThreadDetailDto?> GetDetailAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<ThreadProgressDto?> GetProgressAsync(Guid id, CancellationToken cancellationToken = default, bool history = false);
+
     bool Cancel(Guid id);
 }

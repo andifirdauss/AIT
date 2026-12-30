@@ -102,10 +102,10 @@ public sealed partial class PlannerToolRunner
                     return new PlannerToolOutcome(await new GitTools(tools.Scope).BlameAsync(Str(args, "path") ?? string.Empty, Int(args, "startLine"), Int(args, "endLine"), cancellationToken), null);
 
                 case PlannerTools.RunBuild:
-                    return await RunBuildAsync(input, Str(args, "target"), prefix, recorder, progress, cancellationToken);
+                    return await RunBuildAsync(input, Str(args, "target"), recorder, cancellationToken);
 
                 case PlannerTools.RunTests:
-                    return await RunTestsAsync(input, args, prefix, recorder, progress, cancellationToken);
+                    return await RunTestsAsync(input, args, recorder, cancellationToken);
 
                 case PlannerTools.RunCommand:
                     return await RunCommandAsync(input, args, prefix, recorder, progress, cancellationToken);
@@ -117,22 +117,22 @@ public sealed partial class PlannerToolRunner
                     return ReadProcess(input, args, recorder);
 
                 case PlannerTools.StopProcess:
-                    return await StopProcessAsync(input, args, prefix, recorder, progress, cancellationToken);
+                    return StopProcess(input, args, recorder);
 
                 case PlannerTools.WebFetch:
                     return await WebFetchAsync(input, args, prefix, recorder, progress, cancellationToken);
 
                 case PlannerTools.ListDatabases:
-                    return await ListDatabasesAsync(input, prefix, recorder, progress, cancellationToken);
+                    return new PlannerToolOutcome(AIThread.Service.Databases.DatabaseToolText.Databases(input.Databases ?? []), null);
 
                 case PlannerTools.ListDatabaseTables or PlannerTools.ProfileDatabaseColumn:
                     return await AnalyzeDatabaseAsync(tool, input, args, cancellationToken);
 
                 case PlannerTools.DescribeTable:
-                    return await DescribeTableAsync(input, args, prefix, recorder, progress, cancellationToken);
+                    return await DescribeTableAsync(input, args, cancellationToken);
 
                 case PlannerTools.QueryDatabase:
-                    return await QueryDatabaseAsync(input, args, shown, prefix, recorder, progress, cancellationToken);
+                    return await QueryDatabaseAsync(input, args, shown, recorder, cancellationToken);
 
                 case PlannerTools.ChangeDatabase:
                     return await ChangeDatabaseAsync(input, args, shown, prefix, recorder, progress, cancellationToken);

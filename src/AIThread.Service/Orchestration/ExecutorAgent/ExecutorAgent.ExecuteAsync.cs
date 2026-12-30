@@ -13,6 +13,8 @@ public sealed partial class ExecutorAgent
         cancellationToken.ThrowIfCancellationRequested();
         if (!job.Scope.TryResolveForWrite(job.Task.File, out var fullPath, out var pathError))
             return new ExecutorOutcome(false, null, null, pathError, 0, 0);
+        if (job.Plan.Direct && !CallSiteSearch.IsReadable(job.Scope, fullPath))
+            return new ExecutorOutcome(false, null, null, Lang.T("Target edit langsung tidak lagi tersedia di proyek.", "The direct edit target is no longer available in the project."), 0, 0);
 
         // Prepared work has no model budget of its own. Never trust a stale snapshot, partial parse or unknown
         // placeholder. An unsuccessful preparation does not become model feedback or consume a correction.

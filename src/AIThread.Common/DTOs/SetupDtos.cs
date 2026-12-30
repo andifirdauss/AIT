@@ -56,9 +56,7 @@ public record SetupProfileOrchestration(
     int RequestTimeoutSeconds,
     bool BuildEnabled,
     int BuildTimeoutSeconds,
-    int MaxFixRounds,
-    CliOutputDetail? CliOutputDetail = null,
-    CliOutputStyle? CliOutputStyle = null);
+    int MaxFixRounds);
 
 // Nodes refer to each other by name: Fallback and ToolsNode are node names in the same file.
 public record SetupProfileNode(

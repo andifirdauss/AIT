@@ -9,167 +9,260 @@ using Spectre.Console;
 namespace AIThread.UI.Hosting.Chat;
 
 // Detail: the thread when it reached a final status (null when the developer detached with Esc).
-public sealed record FollowResult(ThreadDetailDto? Detail, bool Detached);
+public sealed record FollowResult(ThreadDetailDto? Detail, bool Detached)
+{
+    // A command typed across the transition into permission input must never become a one-key approval.
+    internal ChatThreadState? CommandInProgress { get; init; }
+}
 
-// Follows one thread until it ends: the SSE feed of the thread drives the progress, and GET /api/threads/{id} is read
-// at the start and every few seconds, so events missed before the feed opened (or a dropped feed) never leave the chat
-// waiting. Interactive: Ctrl+C twice cancels the thread, Esc detaches, v shows the task output.
+// SSE supplies complete, thread-scoped snapshots. A disconnect falls back to the authoritative detail endpoint.
+// All terminal interaction stays on the reader side: a slow connection cannot block Esc or freeze local timers.
 public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
 {
-    private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan CancelWindow = TimeSpan.FromSeconds(3);
+    private sealed record Update(ThreadProgressDto? Progress, ThreadDetailDto? Detail = null);
 
-    // Set from outside (Ctrl+C under -p): cancel the thread once and keep following until it stops.
     public volatile bool CancelRequested;
 
-    // restarted: the thread had a final status and runs again (retry); its old status does not end the follow until
-    // the thread moved, or after a short wait.
-    // Tujuan: mengikuti satu thread sampai selesai sambil menjaga progress tetap sinkron dengan SSE dan snapshot API.
-    // Proses: ambil detail awal, konsumsi event, polling berkala, lalu menunggu approval bila thread memintanya.
-    // Edge case: stream terputus tetap dipulihkan lewat snapshot detail; Esc dapat melepas UI tanpa membatalkan thread.
-    public async Task<FollowResult> FollowAsync(Guid threadId, bool interactive, bool restarted, CancellationToken cancellationToken)
-    {
-        var state = new ChatThreadState(threadId);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var events = Channel.CreateUnbounded<AppEvent>();
-        var feed = Task.Run(async () =>
-        {
-            try
-            {
-                await foreach (var evt in api.StreamAsync(threadId, stop.Token)) events.Writer.TryWrite(evt);
-            }
-            catch (Exception ex) when (ex is OperationCanceledException or ChatApiException or HttpRequestException or IOException) { }
-            finally
-            {
-                events.Writer.TryComplete();
-            }
-        }, CancellationToken.None);
+    public Task<FollowResult> FollowAsync(Guid threadId, bool interactive, bool restarted, CancellationToken cancellationToken) =>
+        WatchAsync(new ChatThreadState(threadId), interactive, restarted, cancellationToken);
 
+    // The prompt is idle (or a resumed/detached thread is still running). Read-only, even on Ctrl+C.
+    public Task HistoryAsync(Guid threadId, CancellationToken cancellationToken) =>
+        WatchAsync(new ChatThreadState(threadId, history: true), interactive: true, restarted: false, cancellationToken);
+
+    private async Task<FollowResult> WatchAsync(ChatThreadState state, bool interactive, bool restarted, CancellationToken cancellationToken)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var events = Channel.CreateUnbounded<Update>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        var feed = MonitorAsync(state.ThreadId, restarted, state.History, events.Writer, stop.Token);
+        var treatControlC = interactive && Console.TreatControlCAsInput;
+        if (interactive) Console.TreatControlCAsInput = true;
         try
         {
-            return renderer.Rich
-                ? await FollowLiveAsync(state, interactive, restarted, events.Reader, stop.Token)
-                : await LoopAsync(state, interactive, restarted, events.Reader, () => { }, stop.Token);
+            if (!renderer.Rich) return await LoopAsync(state, interactive, events.Reader, null, stop.Token);
+            FollowResult? result = null;
+            await AnsiConsole.Live(new Text(string.Empty)).AutoClear(true).Overflow(VerticalOverflow.Ellipsis)
+                .Cropping(VerticalOverflowCropping.Top).StartAsync(async context =>
+                {
+                    result = await LoopAsync(state, interactive, events.Reader, context, stop.Token);
+                });
+            return result!;
         }
         finally
         {
+            if (interactive) Console.TreatControlCAsInput = treatControlC;
             await stop.CancelAsync();
             await feed;
         }
     }
 
-    private async Task<FollowResult> FollowLiveAsync(ChatThreadState state, bool interactive, bool restarted, ChannelReader<AppEvent> events, CancellationToken cancellationToken)
+    private async Task MonitorAsync(Guid id, bool restarted, bool history, ChannelWriter<Update> writer, CancellationToken token)
     {
-        // A final report may be taller than the console. Clear the cropped live frame and print it once unconstrained.
-        FollowResult? result = null;
-        await AnsiConsole.Live(renderer.Progress(state, interactive))
-            .AutoClear(true)
-            .Overflow(VerticalOverflow.Ellipsis)
-            .Cropping(VerticalOverflowCropping.Top)
-            .StartAsync(async context =>
-            {
-                result = await LoopAsync(state, interactive, restarted, events, () =>
-                {
-                    context.UpdateTarget(renderer.Progress(state, interactive));
-                    context.Refresh();
-                }, cancellationToken);
-            });
-        state.Notice = null;
-        AnsiConsole.Write(renderer.Progress(state, interactive: false));
-        return result!;
-    }
-
-    private async Task<FollowResult> LoopAsync(ChatThreadState state, bool interactive, bool restarted, ChannelReader<AppEvent> events, Action draw,
-        CancellationToken cancellationToken)
-    {
-        var treatControlC = interactive && Console.TreatControlCAsInput;
-        if (interactive) Console.TreatControlCAsInput = true;
+        var clock = Stopwatch.StartNew();
+        var failures = 0;
         try
         {
-            var poll = Stopwatch.StartNew();
-            var started = Stopwatch.StartNew();
-            DateTime? cancelArmed = null;
-            var cancelSent = false;
+            while (!token.IsCancellationRequested)
+            {
+                var terminal = false;
+                try
+                {
+                    await foreach (var progress in api.StreamAsync(id, token))
+                    {
+                        if (ChatThreadState.IsFinalStatus(progress.Status))
+                        {
+                            if (history)
+                            {
+                                writer.TryWrite(new(await HistorySnapshotAsync(progress, token)));
+                                return;
+                            }
+                            terminal = true;
+                            break;
+                        }
+                        restarted = false;
+                        failures = 0;
+                        writer.TryWrite(new(progress));
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException)
+                {
+                    if (token.IsCancellationRequested) return;
+                }
+                if (!terminal) writer.TryWrite(new(Progress: null));
+                try
+                {
+                    // A terminal event may race an approval/retry in the same thread. Wait for the new run, not
+                    // the old answer. Fresh details are also the fallback for servers without the progress stream.
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    var detail = await api.GetThreadAsync(id, timeout.Token);
+                    var p = ChatThreadState.Snapshot(detail);
+                    if (p.ThreadId != id) throw new ChatApiException(Lang.T("ID thread tidak cocok.", "Thread ID mismatch."));
+                    failures = 0;
+                    if (!ChatThreadState.IsFinalStatus(p.Status))
+                    {
+                        restarted = false;
+                        writer.TryWrite(new(p));
+                    }
+                    else if (!restarted || p.Status != ThreadStatus.AwaitingInput || clock.Elapsed >= TimeSpan.FromSeconds(15))
+                    {
+                        writer.TryWrite(history ? new(await HistorySnapshotAsync(p, token)) : new(p, detail));
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is ChatApiException or HttpRequestException or IOException or OperationCanceledException)
+                {
+                    if (token.IsCancellationRequested) return;
+                    writer.TryWrite(new(Progress: null));
+                    if (++failures >= 3)
+                    {
+                        var message = Lang.T("Pemantau terputus. Status pekerjaan belum dapat dipastikan.", "Monitor disconnected. The work status is unknown.");
+                        writer.TryComplete(new ChatApiException($"{message} {api.ThreadUrl(id)}"));
+                        return;
+                    }
+                }
+                await Task.Delay(restarted ? 300 : 1000, token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { writer.TryComplete(); }
+    }
 
-            await Snapshot(state, cancellationToken);
+    // Fetch once at the end of an explicit /progress, never on live updates. Keep the safe snapshot offline.
+    private async Task<ThreadProgressDto> HistorySnapshotAsync(ThreadProgressDto snapshot, CancellationToken token)
+    {
+        if (snapshot.Status == ThreadStatus.AwaitingInput) return snapshot;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var history = await api.GetHistoryAsync(snapshot.ThreadId, timeout.Token);
+            if (history.ThreadId == snapshot.ThreadId && history.Status == snapshot.Status && history.CompletedAt == snapshot.CompletedAt)
+                return history;
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested && ex is ChatApiException or OperationCanceledException or HttpRequestException) { }
+        return snapshot;
+    }
+
+    private async Task<FollowResult> LoopAsync(ChatThreadState state, bool interactive, ChannelReader<Update> events,
+        LiveDisplayContext? live, CancellationToken token)
+    {
+        string? lastNotice = null;
+        DateTime? cancelArmed = null;
+        var cancelSent = false;
+        var printed = new HashSet<ThreadStatus>();
+        var overlay = interactive && live is null ? new ChoiceMenu([], string.Empty, useColor: false) : null;
+        var size = (Width: 0, Height: 0);
+        try
+        {
             while (true)
             {
-                while (events.TryRead(out var evt))
-                    if (state.Apply(evt) is { } change && !renderer.Rich) renderer.Plain(change);
-
-                // A retried thread still shows its old final status until the retry starts it again.
-                var waitingForRestart = restarted && !state.Moved && started.Elapsed < TimeSpan.FromSeconds(15);
-                if (state.IsFinal && !waitingForRestart)
+                while (events.TryRead(out var update))
                 {
-                    // The final status can come before the last task events; one read settles the details.
-                    var detail = await api.GetThreadAsync(state.ThreadId, cancellationToken);
-                    state.Apply(detail);
-                    return new FollowResult(detail, Detached: false);
+                    if (update.Progress is not { } progress)
+                    {
+                        state.Disconnect();
+                        continue;
+                    }
+                    if (!state.Apply(progress, DateTime.UtcNow)) continue;
+                    if (!state.History && !state.IsFinal && progress.Enabled && progress.Activity is { Urgent: true } activity)
+                    {
+                        // A recovered fallback is transient. Do not append it again after the answer.
+                        if (live is not null) Draw();
+                        else
+                        {
+                            var notice = activity.Detail is { Length: > 0 } detail ? $"{activity.Text} · {detail}" : activity.Text;
+                            if (notice != lastNotice)
+                            {
+                                overlay?.Close(null);
+                                renderer.Warning(notice);
+                                lastNotice = notice;
+                            }
+                        }
+                    }
+                    if (live is null && !state.History)
+                    {
+                        var width = Console.IsOutputRedirected ? 78 : Math.Max(1, Console.BufferWidth - 1);
+                        foreach (var line in ChatRenderer.StaticProgress(progress, printed, width))
+                        {
+                            overlay?.Close(null);
+                            renderer.Info(line);
+                        }
+                    }
+                    if (!state.History && update.Detail is { } result)
+                        return new(result, Detached: false) { CommandInProgress = state.Input.Length > 0 ? state : null };
                 }
-
-                if (CancelRequested && !cancelSent)
+                if (events.Completion.IsCompleted)
+                {
+                    await events.Completion;
+                    if (!state.History) throw new ChatApiException(ChatRenderer.DisconnectedMessage);
+                }
+                if (CancelRequested && !cancelSent && !state.History)
                 {
                     cancelSent = true;
-                    await CancelAsync(state, cancellationToken);
+                    await CancelAsync(state, token);
                 }
-
                 if (interactive)
                     while (Console.KeyAvailable)
                     {
                         var key = Console.ReadKey(intercept: true);
-                        if (key.Key == ConsoleKey.C && (key.Modifiers & ConsoleModifiers.Control) != 0)
+                        if (state.HandleKey(key)) continue;
+                        if (key.Key == ConsoleKey.Escape) return new(null, Detached: !state.History);
+                        if (key.Key != ConsoleKey.C || !key.Modifiers.HasFlag(ConsoleModifiers.Control)) continue;
+                        if (state.History) return new(null, Detached: false);
+                        if (state.Overlay)
                         {
-                            if (cancelArmed is { } armed && DateTime.UtcNow - armed < CancelWindow)
-                            {
-                                cancelArmed = null;
-                                await CancelAsync(state, cancellationToken);
-                            }
-                            else
-                            {
-                                cancelArmed = DateTime.UtcNow;
-                                state.Notice = Lang.T("Tekan Ctrl+C sekali lagi untuk membatalkan thread.", "Press Ctrl+C once more to cancel the thread.");
-                                if (!renderer.Rich) renderer.Info(state.Notice);
-                            }
+                            state.CloseOverlay();
+                            cancelArmed = null;
+                            state.Notice = null;
+                            continue;
                         }
-                        else if (key.Key == ConsoleKey.Escape)
+                        if (cancelArmed is { } armed && DateTime.UtcNow - armed < CancelWindow)
                         {
-                            draw();
-                            return new FollowResult(null, Detached: true);
+                            cancelArmed = null;
+                            await CancelAsync(state, token);
                         }
-                        else if (key.KeyChar is 'v' or 'V')
+                        else
                         {
-                            renderer.Verbose = !renderer.Verbose;
-                            state.Notice = renderer.Verbose ? Lang.T("Output tugas ditampilkan.", "Task output shown.") : Lang.T("Output tugas disembunyikan.", "Task output hidden.");
-                            if (!renderer.Rich) renderer.Info(state.Notice);
+                            cancelArmed = DateTime.UtcNow;
+                            state.Notice = Lang.T("Tekan Ctrl+C sekali lagi untuk membatalkan thread.", "Press Ctrl+C once more to cancel the thread.");
+                            if (live is null) renderer.Info(state.Notice);
                         }
                     }
-
-                if (cancelArmed is { } since && DateTime.UtcNow - since >= CancelWindow && state.Notice is not null)
+                if (cancelArmed is { } since && DateTime.UtcNow - since >= CancelWindow)
                 {
                     cancelArmed = null;
                     state.Notice = null;
                 }
-
-                if (poll.Elapsed >= PollEvery || events.Completion.IsCompleted && poll.Elapsed >= TimeSpan.FromSeconds(1))
-                {
-                    poll.Restart();
-                    await Snapshot(state, cancellationToken);
-                }
-
-                draw();
-                await Task.Delay(renderer.Rich ? 100 : 200, cancellationToken);
+                if (interactive) Draw();
+                await Task.Delay(interactive ? 70 : 150, token);
             }
         }
-        finally
+        finally { overlay?.Close(null); }
+
+        void Draw()
         {
-            if (interactive) Console.TreatControlCAsInput = treatControlC;
+            var now = DateTime.UtcNow;
+            var width = Math.Max(1, (live is null ? Console.BufferWidth : AnsiConsole.Profile.Width) - 1);
+            var height = Math.Max(2, Console.WindowHeight - 1);
+            if (!state.ShouldDraw(now) && size == (width, height)) return;
+            size = (width, height);
+            if (live is not null)
+            {
+                live.UpdateTarget(renderer.Progress(state, now, width, height));
+            }
+            else if (state.Overlay || state.Input.Length > 0 || state.Disconnected)
+                overlay?.Show(renderer.HistoryLines(state, now, width, height));
+            else overlay?.Close(null);
         }
     }
 
     // What the ended thread waits for the developer to allow, or null. A paused planner is recorded as AwaitingInput
     // just before its request is registered; a commit/push is asked after the thread completed and its memory was
     // written, so a plan with "publish" is waited for a while (Esc stops waiting when interactive).
-    public async Task<PendingApprovalDto?> PendingApprovalAsync(ThreadDetailDto detail, bool interactive, CancellationToken cancellationToken)
+    public async Task<PendingApprovalDto?> PendingApprovalAsync(ThreadDetailDto detail, bool interactive, CancellationToken cancellationToken,
+        ChatThreadState? command = null)
     {
         var publish = detail.Summary.Status == ThreadStatus.Completed && PlanAsksPublish(detail.PlanJson);
         var wait = detail.Summary.Status == ThreadStatus.AwaitingInput ? TimeSpan.FromSeconds(3) : publish ? TimeSpan.FromSeconds(60) : TimeSpan.Zero;
@@ -180,7 +273,20 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
         {
             if (await api.GetApprovalAsync(detail.Summary.Id, cancellationToken) is { } approval) return approval;
             if (clock.Elapsed >= wait) return null;
-            if (interactive && Console.KeyAvailable && Console.ReadKey(intercept: true).Key == ConsoleKey.Escape) return null;
+            while (interactive && Console.KeyAvailable)
+            {
+                var key = Console.ReadKey(intercept: true);
+                if (command?.HandleKey(key) == true)
+                {
+                    if (command.Overlay)
+                    {
+                        await HistoryAsync(detail.Summary.Id, cancellationToken);
+                        command.CloseOverlay();
+                    }
+                    continue;
+                }
+                if (key.Key == ConsoleKey.Escape) return null;
+            }
             await Task.Delay(publish ? 1000 : 300, cancellationToken);
         }
     }
@@ -205,19 +311,6 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
         catch (JsonException)
         {
             return false;
-        }
-    }
-
-    private async Task Snapshot(ChatThreadState state, CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (state.Apply(await api.GetThreadAsync(state.ThreadId, cancellationToken)) is { } change && !renderer.Rich) renderer.Plain(change);
-        }
-        catch (ChatApiException ex)
-        {
-            state.Notice = ex.Message;
-            if (!renderer.Rich) renderer.Error(ex.Message);
         }
     }
 

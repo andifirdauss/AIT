@@ -128,6 +128,21 @@ public class ClaudeRequestInspectorTests
     }
 
     [Fact]
+    public void Composer_prediction_is_not_a_new_AIT_task_or_history_entry()
+    {
+        var body = MainAgentRequest([
+            new JsonObject { ["role"] = "assistant", ["content"] = ThreadAnchor.Line("Demo", Guid.NewGuid()) },
+            new JsonObject { ["role"] = "user", ["content"] = "<composer-prediction>\nPredict the user's next message.\n</composer-prediction>" }
+        ]);
+        body["metadata"] = new JsonObject { ["session_id"] = "main:side:1234" };
+        var prediction = ClaudeRequestInspector.Inspect(body, NoHeaders, 500);
+        Assert.False(prediction.IsOrchestratable);
+        Assert.Empty(prediction.Anchors);
+        body["metadata"]!["session_id"] = "main";
+        Assert.True(ClaudeRequestInspector.Inspect(body, NoHeaders, 500).IsOrchestratable);
+    }
+
+    [Fact]
     public void Text_document_attached_to_the_turn_is_part_of_the_prompt()
     {
         var body = MainAgentRequest(

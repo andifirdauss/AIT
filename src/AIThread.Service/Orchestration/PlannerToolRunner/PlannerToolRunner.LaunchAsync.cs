@@ -7,15 +7,14 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class PlannerToolRunner
 {
     // Starts the (allowed) background process, waits as asked, and tells the planner its id, state and output so far.
-    private async Task<string> LaunchAsync(string command, string workingDirectory, BackgroundWait wait, PlannerInput input, string prefix, ThreadRecorder recorder,
-        ClientProgress progress, CancellationToken cancellationToken)
+    private async Task<string> LaunchAsync(string command, string workingDirectory, BackgroundWait wait, PlannerInput input, ThreadRecorder recorder,
+        CancellationToken cancellationToken)
     {
         var started = await processes.StartAsync(recorder.Thread.Id, command, workingDirectory, wait, cancellationToken);
         var masked = secrets.Redact(command);
         if (started.Id is not { } id)
         {
             recorder.Log(ActivityLevel.Warning, Lang.T($"Planner → start_process `{masked}` gagal: {started.Error}", $"Planner → start_process `{masked}` failed: {started.Error}"));
-            await progress.DetailAsync($"❌ {started.Error}", cancellationToken, hang: Hang(prefix));
             return $"Error: {started.Error}.";
         }
 
@@ -25,7 +24,6 @@ public sealed partial class PlannerToolRunner
             : $"🟡 {id} " + Lang.T("berjalan, belum siap", "running, not ready yet") + $" · {seconds}";
         recorder.Log(started.Exited ? ActivityLevel.Warning : ActivityLevel.Info,
             Lang.T($"Planner → start_process `{masked}` di latar belakang: {headline}", $"Planner → start_process `{masked}` in the background: {headline}"));
-        await progress.DetailAsync(headline, cancellationToken, hang: Hang(prefix));
 
         var place = $"({started.Shell}, in {input.Scope.ToDisplay(workingDirectory)})";
         var awaited = wait.Url is not null ? $"{wait.Url} answering" : !string.IsNullOrEmpty(wait.Text) ? $"the text \"{wait.Text}\"" : null;

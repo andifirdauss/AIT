@@ -11,7 +11,7 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class ExecutorRouting
 {
     public async Task<ExecutorRoutingSnapshot> PrepareAsync(Guid? projectId, IReadOnlyList<AiNode> executors,
-        RuntimeSettings settings, CancellationToken cancellationToken)
+        RuntimeSettings settings, bool automaticScheduling, CancellationToken cancellationToken)
     {
         var scope = Scope(executors, settings);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -19,7 +19,7 @@ public sealed partial class ExecutorRouting
         try
         {
             await using var db = await dbFactory.CreateDbContextAsync(limit.Token);
-            return await LoadAsync(db, projectId, executors, scope, false, limit.Token);
+            return await LoadAsync(db, projectId, executors, scope, false, automaticScheduling, limit.Token);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is DbException or TimeoutException or OperationCanceledException)
         {

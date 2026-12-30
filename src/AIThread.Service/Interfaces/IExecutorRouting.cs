@@ -9,5 +9,5 @@ public interface IExecutorRouting
     Task<ExecutorRoutingReportDto> GetAsync(Guid? projectId = null, CancellationToken cancellationToken = default);
     Task SetModeAsync(string mode, CancellationToken cancellationToken = default);
     Task<ExecutorRoutingSnapshot> PrepareAsync(Guid? projectId, IReadOnlyList<AiNode> executors, RuntimeSettings settings,
-        CancellationToken cancellationToken);
+        bool automaticScheduling, CancellationToken cancellationToken);
 }

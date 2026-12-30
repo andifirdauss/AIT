@@ -15,10 +15,8 @@ public sealed partial class TesterAgent
         {
             try
             {
-                run.Browser = await browsers.LaunchAsync(text => progress.DetailAsync(text, cancellationToken), cancellationToken, run.Profile);
+                run.Browser = await browsers.LaunchAsync(text => progress.NoticeAsync(text, cancellationToken), cancellationToken, run.Profile);
                 run.Report.Browser = run.Browser.Name;
-                await progress.DetailAsync(Lang.T($"🌐 {run.Browser.Name} dibuka (non-headless)", $"🌐 {run.Browser.Name} opened (non-headless)") + (run.Account is { } account ? Lang.T($" · profil {account.Username}", $" · profile {account.Username}") : string.Empty),
-                    cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

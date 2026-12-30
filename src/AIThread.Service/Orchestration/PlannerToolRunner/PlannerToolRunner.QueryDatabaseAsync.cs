@@ -8,8 +8,8 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class PlannerToolRunner
 {
     // Only tokenized results leave the tool. Log the model's SQL, not arguments restored for local execution.
-    private async Task<PlannerToolOutcome> QueryDatabaseAsync(PlannerInput input, JsonObject args, JsonObject shown, string prefix, ThreadRecorder recorder,
-        ClientProgress progress, CancellationToken cancellationToken)
+    private async Task<PlannerToolOutcome> QueryDatabaseAsync(PlannerInput input, JsonObject args, JsonObject shown, ThreadRecorder recorder,
+        CancellationToken cancellationToken)
     {
         var database = FindDatabase(input, args, out var error);
         if (database is null) return new PlannerToolOutcome(error!, null, true);
@@ -20,9 +20,6 @@ public sealed partial class PlannerToolRunner
         {
             var result = await databases.QueryAsync(database, sql, maxRows, cancellationToken);
             recorder.Log(ActivityLevel.Debug, $"query_database {database.Name}: {secrets.Redact(Str(shown, "sql") ?? string.Empty)} → {result.Rows.Count} rows");
-            if (progress.Detailed)
-                await progress.DetailAsync(Lang.T($"{result.Rows.Count} baris{(result.Truncated ? " (dipotong)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms",
-                    $"{result.Rows.Count} rows{(result.Truncated ? " (cut)" : string.Empty)} · {result.Elapsed.TotalMilliseconds:0} ms"), cancellationToken, hang: Hang(prefix));
             return new PlannerToolOutcome(DatabaseToolText.Rows(result, database), null);
         }
         catch (DatabaseToolException ex)

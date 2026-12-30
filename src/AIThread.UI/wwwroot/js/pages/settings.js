@@ -16,8 +16,6 @@
     el('proxyKey').value = s.proxyApiKey || '';
     el('orchestrationEnabled').checked = s.orchestrationEnabled;
     el('streamProgress').checked = s.streamProgressToClient;
-    el('cliOutputDetail').value = s.cliOutputDetail ?? 'Standard';
-    el('cliOutputStyle').value = s.cliOutputStyle ?? 'Visual';
     el('plannerCanAsk').checked = s.plannerCanAsk;
     el('commandToolEnabled').checked = s.commandToolEnabled;
     el('commandTimeout').value = s.commandTimeoutSeconds;
@@ -184,8 +182,6 @@
       passthroughModel: el('passthroughModel').value || null,
       orchestrationEnabled: el('orchestrationEnabled').checked,
       streamProgressToClient: el('streamProgress').checked,
-      cliOutputDetail: el('cliOutputDetail').value,
-      cliOutputStyle: el('cliOutputStyle').value,
       plannerCanAsk: el('plannerCanAsk').checked,
       plannerMaxSteps: Number(el('plannerMaxSteps').value),
       executorMaxRetries: Number(el('executorMaxRetries').value),

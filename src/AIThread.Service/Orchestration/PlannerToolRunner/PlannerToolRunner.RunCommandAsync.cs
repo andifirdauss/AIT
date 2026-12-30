@@ -13,10 +13,8 @@ public sealed partial class PlannerToolRunner
     private async Task<PlannerToolOutcome> RunCommandAsync(PlannerInput input, JsonObject args, string prefix, ThreadRecorder recorder, ClientProgress progress,
         CancellationToken cancellationToken)
     {
-        var hang = Hang(prefix);
         if (!input.Settings.CommandToolEnabled)
         {
-            await progress.DetailAsync(Lang.T("🟡 run_command dimatikan di pengaturan", "🟡 run_command turned off in the settings"), cancellationToken, hang: hang);
             return new PlannerToolOutcome("Error: running commands is disabled in the AIT settings.", null, true);
         }
 
@@ -48,11 +46,20 @@ public sealed partial class PlannerToolRunner
             if (outputs.Count > 0 && check.Verdict != CommandVerdict.NeedsApproval)
                 return new PlannerToolOutcome("Error: output_files is only for commands that create deliverables and require permission.", null, true);
         }
+        if (check.Verdict != CommandVerdict.Refused)
+        {
+            if (ThreadTestPolicy.Skip(input.Request.Prompt) && ThreadTestPolicy.IsTestCommand(command))
+                return new PlannerToolOutcome($"Error: {ThreadTestPolicy.Skipped}", null, true);
+            if (outputs is not { Count: > 0 } && ThreadTestPolicy.TryDeferCommand(input.UnitTests, command, workingDirectory))
+            {
+                return new PlannerToolOutcome("AIT scheduled this package's test suite in the pipeline. It has not run yet. Do not run this command again or report a result before verification.", null);
+            }
+        }
         switch (check.Verdict)
         {
             case CommandVerdict.Refused:
                 recorder.Log(ActivityLevel.Warning, Lang.T($"Planner → run_command ditolak: {check.Reason}", $"Planner → run_command refused: {check.Reason}"));
-                await progress.DetailAsync($"⛔ {check.Reason}", cancellationToken, hang: hang);
+                await progress.NoticeAsync(Lang.T("Perintah ditolak oleh kebijakan AIT.", "AIT policy blocked the command."), cancellationToken);
                 return new PlannerToolOutcome($"Error: the command was refused: {check.Reason}.", null, true);
 
             case CommandVerdict.NeedsApproval:
@@ -67,20 +74,18 @@ public sealed partial class PlannerToolRunner
                     if (prefix.Length > 0)
                     {
                         recorder.Log(ActivityLevel.Info, Lang.T($"Tools node → run_command butuh izin, diserahkan ke planner: {items[0].Target}", $"Tools node → run_command needs permission, left to the planner: {items[0].Target}"));
-                        await progress.DetailAsync(Lang.T("🔒 butuh izin developer — diserahkan ke planner", "🔒 needs the developer's permission — left to the planner"), cancellationToken, hang: hang);
                         return new PlannerToolOutcome($"Error: this command needs the developer's permission ({check.Reason}), which a sub agent cannot ask for. Do without it, or name the command in report_findings so the planner can run it.", null, true);
                     }
 
                     if (!input.CanApprove)
                     {
-                        await progress.DetailAsync(Lang.T("🔒 butuh izin developer, tidak bisa ditanyakan di sini", "🔒 needs the developer's permission, which cannot be asked here"), cancellationToken, hang: hang);
                         return new PlannerToolOutcome($"Error: this command needs the developer's permission ({check.Reason}), and they cannot be asked from here. Do without it, or tell them in the summary which command to run themselves.", null, true);
                     }
 
                     var reason = Str(args, "reason");
                     var text = Lang.T("Planner ingin menjalankan perintah", "The planner wants to run a command") + (reason is null ? "." : $": {reason}") +
                                $"\n\n`{input.Scope.ToDisplay(workingDirectory)}` · " + Lang.T($"butuh izin karena: {check.Reason}", $"needs permission because: {check.Reason}");
-                    await progress.DetailAsync(Lang.T("🔐 menunggu izin developer", "🔐 waiting for the developer's permission"), cancellationToken, hang: hang);
+                    recorder.Activity(Lang.T("Menunggu persetujuan", "Waiting for approval"), urgent: true);
                     recorder.Log(ActivityLevel.Info, Lang.T($"Planner minta izin menjalankan: {items[0].Target}", $"The planner asks permission to run: {items[0].Target}"));
                     if (outputs is { Count: > 0 }) text += Lang.T("\nCadangan lokal hasil: ", "\nLocal output backup: ") +
                         secrets.Redact(string.Join(", ", outputs.Select(input.Scope.ToRelative)));
@@ -90,6 +95,6 @@ public sealed partial class PlannerToolRunner
                 break;
         }
 
-        return new PlannerToolOutcome(await ExecuteAsync(command, workingDirectory, input, prefix, recorder, progress, outputs, cancellationToken), null);
+        return new PlannerToolOutcome(await ExecuteAsync(command, workingDirectory, input, recorder, outputs, cancellationToken), null);
     }
 }

@@ -20,7 +20,7 @@ public sealed partial class ThreadOrchestrator
         {
             var files = await codeMapper.ResolveReferencesAsync(project, request.Prompt, cancellationToken);
             if (files.Count == 0 && Memory.CodeMapHeuristics.References(request.Prompt).Paths.Count == 0
-                && await LastSessionThreadAsync(request.Session, recorder.Thread.Id, cancellationToken) is { } last)
+                && await LastSessionThreadAsync(request, recorder.Thread.Id, cancellationToken) is { } last)
                 files = last.Files.Take(MaxSessionLabelFiles).ToList();
             input = input with { Files = files };
             var stored = await codeMapper.StoredAsync(project.Key, files, cancellationToken);

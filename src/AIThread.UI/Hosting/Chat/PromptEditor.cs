@@ -46,10 +46,10 @@ public sealed class PromptEditor(ImageAttachments attachments, bool useColor)
     // The prompt as it is sent: paste markers replaced by their text.
     public string ExpandPastes(string text) => _pastes.Expand(text);
 
-    public PromptInput Read()
+    public PromptInput Read(string initialText = "")
     {
-        _text = new StringBuilder();
-        _cursor = 0;
+        _text = new StringBuilder(initialText);
+        _cursor = initialText.Length;
         _historyIndex = _history.Count;
         _draft = null;
         _message = null;

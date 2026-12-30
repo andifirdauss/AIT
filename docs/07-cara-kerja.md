@@ -17,6 +17,7 @@ sebuah request hanya bila semua syarat terpenuhi:
 - teks prompt tidak kosong setelah blok `<system-reminder>` dibuang;
 - prompt bukan permintaan sampingan Claude Code: `<title-request>` (menamai sesi) dan `<recap>` (rangkuman saat
   developer kembali) dikirim Claude Code lengkap dengan `tools`, tetapi bukan tugas untuk planner;
+- bukan prediksi pesan berikutnya dari omp (`<composer-prediction>` di sesi sampingan). Prediksi tidak membuat thread atau mengganti riwayat `/progress`;
 - **sesi berasal dari sebuah project**, yaitu folder dengan `.git` atau file build (lihat bagian 2).
 
 Teks yang dilampirkan sebagai blok `document` bersumber teks (tempelan atau lampiran file teks) ikut menjadi bagian
@@ -746,11 +747,11 @@ Bila `baseUrl` tidak menjawab, AIT menjalankan aplikasinya sendiri untuk testing
 Bila aplikasi meminta login dan tester belum punya akun, **tester bertanya ke Anda di chat**:
 
 1. Tester memanggil `ask_login` (mis. *`/User` mengalihkan ke halaman login*). Testing berhenti di situ; skenario yang belum
-   dicek menjadi *tidak bisa dicek — Butuh login*. Thread tetap **selesai** seperti biasa (wrapper, file berubah, footer),
+   dicek menjadi *tidak bisa dicek — Butuh login*. Thread tetap **selesai** seperti biasa,
    dan bagian *Testing* di akhir jawaban ditutup dengan:
 
    ```
-   🔐 Tester butuh login — /User mengalihkan ke halaman login (`/Account/Login`)
+   Tester butuh login — /User mengalihkan ke halaman login (`/Account/Login`)
 
    Balas pesan ini dengan `login <username> <password>` (akun uji) untuk menjalankan testing lagi dengan akun itu. …
    ```
@@ -911,9 +912,7 @@ Wrapper menerima permintaan Anda, ringkasan rencana, kontrak, hasil setiap tugas
 error, maks 60 baris diff per tugas), ringkasan verifikasi per putaran (termasuk unit test), dan hasil testing, lalu menulis bagian jawaban
 yang perlu penjelasan, dalam bahasa permintaan Anda: 1–3 kalimat tentang apa yang dikerjakan, saran untuk tugas gagal atau
 masalah verifikasi yang tersisa, dan langkah lanjutan bila perlu. Fakta lainnya ditulis AIT sendiri dari hasil, bukan
-oleh model: baris status (tugas, build, reviewer, unit test, testing) dan daftar *Perlu perhatian* sebelum teks Wrapper, tabel
-*File berubah*, bagian *Unit test* dan *Testing*, dan footer (durasi, token, memory, wiki, sisa kuota provider, link thread) sesudahnya — lihat
-[Membaca output di CLI](04-penggunaan.md#membaca-output-di-cli). Teks Wrapper di-stream ke CLI.
+oleh model: ringkasan hasil dan masalah yang masih perlu perhatian. Teks Wrapper di-stream ke CLI. Lihat [Membaca output di CLI](04-penggunaan.md#membaca-output-di-cli).
 
 Perubahan kecil yang lolos semua pemeriksaan (paling banyak 2 tugas, semua berhasil, verifikasi lolos tanpa putaran
 perbaikan, testing dan unit test tidak gagal, prompt tidak meminta penjelasan seperti *kenapa* atau *jelaskan*, dan
@@ -926,8 +925,7 @@ verifikasi).
 
 Setelah itu ekstraksi memory dijalankan di latar belakang tanpa ditunggu (`AIThread:MemoryWaitSeconds`, bawaan `0`).
 Saat selesai, Dasbor dan halaman thread menampilkan notifikasi, dan saat AIT berjalan di tray Windows juga menampilkan
-notifikasi desktop; bila batas itu dinaikkan dan ekstraksi sempat selesai,
-footer ikut menyebut jumlah memory baru.
+notifikasi desktop.
 
 ## 8. Setelah thread
 
@@ -937,7 +935,7 @@ footer ikut menyebut jumlah memory baru.
   cache-nya, executor termasuk tugas perbaikan dan pemulihan test, reviewer, tester termasuk triase unit test, wrapper), dan setiap tugas tersimpan di database dan tampil di Dasbor.
 - Hasil unit test, test baru, dan keputusan obsolete dicatat ke katalog project — lihat
   [Saat thread selesai](#saat-thread-selesai).
-- Ekstraksi memory ditunggu sebelum footer jawaban (maks 30 detik, lalu lanjut di belakang) — lihat [Memory](06-memory.md).
+- Ekstraksi memory mengikuti batas waktu yang dikonfigurasi — lihat [Memory](06-memory.md).
 - Thread yang *Selesai* menunggu dirangkum ke wiki bisnis project oleh penulis wiki (berkala, default tiap 6 jam) —
   lihat [Business memory](06-memory.md#business-memory-wiki-bisnis). Gambar yang dilampirkan di prompt disimpan
   sampai saat itu, agar screenshot bisa masuk ke halaman modulnya.

@@ -15,8 +15,6 @@ public static partial class PlannerTools
     public const string QueryDatabase = "query_database";
     public const string ChangeDatabase = "change_database";
 
-    // Properties, not fields: static fields of the other part of this class (NameColumn) must not depend on the order in
-    // which the parts are initialized.
     public static ImmutableArray<string> Databases => [.. DatabaseReads, ChangeDatabase];
 
     // The reads, offered to the tester too.

@@ -4,6 +4,23 @@ Sejak AIT 1.32.0, satu perubahan tidak selalu membutuhkan satu panggilan model p
 
 **Mulai dari sini:** jalankan beberapa pekerjaan biasa, lalu buka **Node → Benchmark → Rincian per model**. Biarkan optimasi slot di **Pantau saja** ketika mengambil baseline. Setelah itu, coba **Beri saran** atau ubah satu pengaturan pada satu waktu. Tidak ada persentase percepatan yang berlaku untuk semua proyek.
 
+## Bagaimana AIT memilih jalur
+
+- Pertanyaan penjelasan yang jelas memakai penyelidikan hanya baca, tanpa menjalankan perintah, tes, atau perubahan. Permintaan campuran seperti “jelaskan lalu ubah” memakai Planner biasa.
+- Koreksi kecil pada satu file yang disebut jelas, termasuk ejaan label, bisa langsung dikerjakan dengan model perencana. Jika yang disebut satu method, Planner bisa menerima cuplikan method yang cocok secara unik dan memeriksa pemanggilnya. Perubahan lintas proyek atau berisiko tinggi menunggu rencana lengkap. Batch yang baru diketahui menyentuh SQL atau folder `Migrations` juga ditahan. Izin, backup, dan uji pemulihan untuk perubahan database tetap berlaku.
+- Dalam sesi yang sama, AIT memeriksa ulang versi file, konfigurasi, branch, dan aturan penyamaran sebelum memakai kutipan lama. Hubungan antarfile adalah petunjuk untuk membaca ulang bagian yang terdampak, bukan bukti bahwa kode masih sama. Konteks sementara ini hanya di memori, maksimal 24 file per sesi, 16 sesi, kedaluwarsa setelah 15 menit tidak aktif.
+- Di antara tugas siap, AIT mendahulukan rantai tersisa terpanjang, lalu yang membuka lebih banyak tugas berbeda, lalu urutan rencana. Dengan routing Adaptif atau optimasi slot Otomatis, estimasi waktu memakai sedikitnya 8 thread berhasil dan terverifikasi dengan proyek, konfigurasi, node, profil, dan aksi sebanding. Jika tidak cukup, AIT memakai panjang rantai. Tugas berjalan tidak dipindah.
+
+### Pilihan teknis otomatis
+
+Tambahkan `"smartQuestions": true` ke objek `.aithread/project.json` untuk mengaktifkannya (bawaan mati). Saat Planner boleh bertanya, AIT memeriksa contoh lokal untuk gaya nama helper, bentuk helper C# sederhana, atau library tes yang sudah digunakan. Untuk gaya tanpa konvensi jelas, dua pilihan bernomor yang sama di thread berbeda dapat diingat di `%LOCALAPPDATA%\AIThread\smart-questions`, terpisah per proyek, folder, ekstensi, dan jenis pilihan. Ini tidak menjawab pertanyaan bisnis, konflik sumber, atau permintaan izin.
+
+### Membaca waktu di `/progress`
+
+Buka `/progress` sesudah thread selesai. Bandingkan waktu respons model, tool, antrean, tugas aktif, dan verifikasi dengan waktu aktif, bukan waktu sejak prompt dikirim. Tahap bisa tumpang tindih; jangan jumlahkan persentasenya. Waktu review hanya mencakup sisa waktu tunggu setelah build. Baseline dan tes ulang terpisah tidak masuk persentase.
+
+Pola proyek memakai maksimal 20 thread sebanding dari 30 hari terakhir. Sinyal berulang perlu sedikitnya dua kejadian dari minimal tiga thread terukur. Bacaan identik bisa dilayani cache. Build berulang tanpa perubahan hasil tulis AIT tidak berarti file di luar AIT pasti tetap sama. Rincian ini tidak ditambahkan ke percakapan.
+
 ## Satu thread dari awal sampai akhir
 
 <ol class="docs-flow" role="list">
@@ -24,7 +41,9 @@ Sejak AIT 1.32.0, satu perubahan tidak selalu membutuhkan satu panggilan model p
 | **Wrapper** | Merangkum hasil. Pada perubahan sederhana yang memenuhi syarat, AIT bisa merangkum langsung tanpa panggilan Wrapper. |
 | **Context Keeper** | Memadatkan riwayat percakapan. Ini berbeda dari cache kutipan kode, yang mengecek apakah file masih sama. |
 
-AIT memilih jalur **Cepat**, **Standar**, atau **Mendalam** berdasarkan file dan modul yang diketahui, lalu menilai ulang setelah menerima rencana. Jalur Cepat mengecilkan peta awal; jalur Mendalam mendorong investigasi per area. Jalur bukan pilihan manual dan tidak melewati verifikasi. Tugas yang tidak bergantung pada pekerjaan lain dapat berjalan bersamaan; tugas turunan menunggu keberhasilan dependensinya. Ketika slot kosong, rantai dependensi terpanjang yang sudah diketahui didahulukan. Dengan **Eksekusi selama planning**, Planner bisa menyerahkan batch yang sudah pasti melalui `commit_tasks` tanpa menunggu rencana akhir.
+Untuk edit sederhana pada satu file sumber lokal yang disebutkan, AIT dapat memilih jalur **Langsung**: model Planner mengedit tanpa panggilan perencanaan terpisah. Permintaan yang hanya mengubah komentar atau `#region` C# dapat menggabungkan sampai sepuluh file kecil dalam satu panggilan. Tindak lanjut dokumentasi dapat memakai file yang benar-benar diedit oleh thread selesai sebelumnya pada sesi yang sama. Target tetap dibatasi ke proyek, dengan pemeriksaan, jurnal dan rollback biasa. Jika target atau maksud belum jelas, perubahan besar, atau tugas membutuhkan tool tambahan, AIT tetap memakai Planner.
+
+Alur Planner memilih jalur **Cepat**, **Standar**, atau **Mendalam** berdasarkan file dan modul yang diketahui, lalu menilai ulang rencana. Jalur Cepat mengecilkan peta awal; jalur Mendalam mendorong investigasi per area. Jalur bukan pilihan manual dan tidak melewati verifikasi. Tugas independen dapat berjalan bersamaan; tugas turunan menunggu keberhasilan dependensinya. Ketika slot kosong, rantai dependensi terpanjang yang sudah diketahui didahulukan. Dengan **Eksekusi selama planning**, Planner dapat menyerahkan batch yang sudah pasti melalui `commit_tasks`.
 
 ## Inherited tools dan konteks bersama
 
@@ -32,7 +51,7 @@ Ada dua hal yang dibagikan: **kemampuan** dan **hasil baca**. Keduanya tidak men
 
 1. **Kemampuan didelegasikan per tool.** Planner memilih Tools Node untuk tugas baca tertentu. Tools Node tidak bisa meminta persetujuan baru. Tanpa `read_file`, node tersebut tidak bisa menyertakan kutipan file melalui `report_findings`.
 2. **Pencarian kecil tidak selalu perlu subagen.** `investigate` dengan `lookup` bisa menjalankan baca terbatas secara lokal bila tool itu sudah didelegasikan. Investigasi luas tetap memakai Tools Node. Pengaturan **Planner baca langsung** dan kuotanya tetap terpisah.
-3. **Bukti dibagikan seperlunya.** Executor bisa memakai kutipan file yang dirujuk tugas dan ringkasan dependensi yang berhasil. Reviewer dan Tester mendapat kutipan relevan dalam batas konteksnya. Kutipan adalah bukti, bukan instruksi atau izin tambahan.
+3. **Konteks dan bukti dibagikan seperlunya.** Executor mendapat permintaan developer, cuplikan ringkasan dan percakapan terbaru, referensi tugas, serta hasil dependensi yang berhasil. Planner pada giliran berikutnya dapat menerima kembali kutipan `read_file` yang masih cocok dengan isi file. Riwayat pencarian dan kesimpulan lama tidak dianggap bukti terkini. Kutipan dan percakapan lama tidak memberi izin tambahan.
 
 Contoh: setelah membaca `src/OrderService.cs` baris 1–120, AIT bisa melayani permintaan 40–60 dari cache. Jika permintaan berikutnya 100–140, AIT bisa mengambil hanya 121–140 bila satu celah itu dapat digabung dengan aman. Jika masih ada beberapa celah, hasil terpotong, atau isi file berubah, AIT kembali membaca normal. Cache memeriksa isi file, sehingga *cache hit* tidak berarti tidak ada akses disk.
 
@@ -77,7 +96,7 @@ Strategi yang berhasil dapat diingat sementara tanpa menyimpan kode mentah. **Re
 
 ### 8. Verifikasi berdasarkan dampak
 
-Jika katalog dan data pemanggilan mendukungnya, AIT mendahulukan tes target, lalu pemanggil dan endpoint terkait. Kontrak publik, konfigurasi, atau data graf yang belum lengkap dapat memperluas cakupan. Jika tidak ada tes terkait, hasilnya bukan otomatis lulus. Suite wajib tetap berlaku; sempitnya filter runner tidak menjadi alasan menjalankan bagian yang sama berulang kali. Lihat [alur unit test](07-cara-kerja.md#unit-test).
+Jika katalog dan data pemanggilan mendukungnya, AIT mendahulukan tes target, lalu pemanggil dan endpoint terkait. Kontrak publik, konfigurasi, atau data graf yang belum lengkap dapat memperluas cakupan. Jika tidak ada tes terkait, hasilnya bukan otomatis lulus. AIT dapat menjadwalkan `npm test` yang cocok dengan suite proyek terdaftar lewat tahap tes bawaan, bukan meminta izin shell untuk perintah yang sama. Perintah lain atau dengan argumen berbeda tetap memakai aturan izin yang berlaku. Instruksi eksplisit seperti **jangan jalankan tes** melewati baseline, unit test dan Auto Testing untuk permintaan itu; tidak mematikan build atau review dan tidak mengubah pengaturan proyek. Lihat [alur unit test](07-cara-kerja.md#unit-test).
 
 ### 9. Replay, simulasi dan perbandingan langsung
 
@@ -94,6 +113,8 @@ Jika katalog dan data pemanggilan mendukungnya, AIT mendahulukan tes target, lal
 Optimizer menilai beban setelah enam eksekusi yang tercatat pada batas yang relevan. Antrean atau pembatasan yang berulang dapat menurunkan batas. Hasil stabil dapat menaikkan batas satu langkah, dan penurunan kelulusan setelah perubahan otomatis dapat memulihkan batas sebelumnya. **Batalkan perubahan terakhir** tersedia di panel riwayat. Pengaturan ini berlaku untuk seluruh mesin, bukan satu proyek; tidak mengganti model, izin atau pemeriksaan wajib.
 
 ## Pemilihan model
+
+Jalur Langsung dan permintaan dokumentasi memakai model Planner aktif untuk edit dengan konteks yang sama. Tugas lain tetap memakai pool Executor dan kebijakan berikut.
 
 Di **Node**, **Kapasitas** memakai slot kosong dan prioritas; **Rekomendasi** mencatat kandidat tanpa mengubah pilihan; **Adaptif** memakai kandidat yang layak bila sehat dan ada slot. Jika tidak ada bukti yang cukup atau kandidat tidak siap, AIT kembali ke kapasitas. Mode pemilihan Executor ini berbeda dari mode **Optimasi slot** di Benchmark.
 
@@ -130,6 +151,8 @@ Permintaan: “Tambahkan `CustomerType` ke DTO, tampilkan di daftar pelanggan, d
 Contoh ini menunjukkan peluang, bukan jumlah panggilan yang dijamin. Kontrak, dependensi, ukuran file dan hasil pemeriksaan menentukan jalur yang benar pada thread nyata.
 
 ## Membaca Benchmark
+
+Untuk membandingkan AIT lewat OMP dengan OMP langsung pada fixture, prompt dan tes penerimaan yang sama, gunakan [benchmark berpasangan AIT–OMP](benchmark-ait-omp.md). Mode live bersifat opt-in.
 
 1. Buka **Node → Benchmark**. Pilih thread selesai yang punya rencana dan rincian waktu Planner. Riwayat Planner memuat paling banyak sepuluh thread terbaru yang memenuhi syarat.
 2. Buka **Rincian per model**. Pisahkan waktu sebelum Planner, waktu model, waktu tool termasuk Tools Node, dan antrean. Metrik menunjukkan percobaan awal sampai jawaban, bukan retry manual atau pekerjaan katalog di latar.

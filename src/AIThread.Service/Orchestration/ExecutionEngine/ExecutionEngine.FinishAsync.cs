@@ -11,9 +11,7 @@ public sealed partial class ExecutionEngine
         ThreadTask entity,
         ExecutorOutcome outcome,
         Stopwatch stopwatch,
-        TaskLine columns,
-        ThreadRecorder recorder,
-        CancellationToken cancellationToken)
+        ThreadRecorder recorder)
     {
         var status = outcome.Success ? ThreadTaskStatus.Succeeded : ThreadTaskStatus.Failed;
         await recorder.UpdateTaskAsync(entity, e =>
@@ -28,10 +26,12 @@ public sealed partial class ExecutionEngine
             e.DurationMs = stopwatch.ElapsedMilliseconds;
         });
 
-        await columns.WriteAsync(entity, task.Target, cancellationToken);
         recorder.Log(outcome.Success ? ActivityLevel.Success : ActivityLevel.Error,
             $"{task.Id} {task.Target}: {(outcome.Success ? outcome.Summary : outcome.Error)}");
 
-        return new TaskResult(task.Id, task.File, status, outcome.Summary, outcome.Diff, outcome.Error, stopwatch.ElapsedMilliseconds, outcome.Tokens);
+        return new TaskResult(task.Id, task.File, status, outcome.Summary, outcome.Diff, outcome.Error, stopwatch.ElapsedMilliseconds, outcome.Tokens)
+        {
+            StartedAt = entity.StartedAt, CompletedAt = entity.CompletedAt
+        };
     }
 }

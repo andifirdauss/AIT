@@ -12,6 +12,9 @@ public sealed class ThreadPlan
     public List<ContractItem> Contract { get; set; } = [];
     public List<PlanTask> Tasks { get; set; } = [];
 
+    [JsonIgnore]
+    internal bool Direct { get; init; }
+
     // Only while the planner node has Auto Testing on: how the tester node can check the change on the running app.
     public TestPlan? Test { get; set; }
 

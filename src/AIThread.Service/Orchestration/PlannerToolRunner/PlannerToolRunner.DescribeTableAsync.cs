@@ -6,8 +6,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class PlannerToolRunner
 {
-    private async Task<PlannerToolOutcome> DescribeTableAsync(PlannerInput input, JsonObject args, string prefix, ThreadRecorder recorder, ClientProgress progress,
-        CancellationToken cancellationToken)
+    private async Task<PlannerToolOutcome> DescribeTableAsync(PlannerInput input, JsonObject args, CancellationToken cancellationToken)
     {
         var database = FindDatabase(input, args, out var error);
         if (database is null) return new PlannerToolOutcome(error!, null, true);
@@ -19,9 +18,6 @@ public sealed partial class PlannerToolRunner
         try
         {
             var description = await databases.DescribeTableAsync(database, table, cancellationToken);
-            if (progress.Detailed)
-                await progress.DetailAsync(Lang.T($"{description.Columns.Count} kolom · {description.RowCount} baris", $"{description.Columns.Count} columns · {description.RowCount} rows"),
-                    cancellationToken, hang: Hang(prefix));
             return new PlannerToolOutcome(DatabaseToolText.Describe(description, database), null);
         }
         catch (DatabaseToolException ex)

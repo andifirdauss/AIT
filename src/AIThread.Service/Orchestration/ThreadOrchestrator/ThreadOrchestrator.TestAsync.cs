@@ -9,7 +9,7 @@ public sealed partial class ThreadOrchestrator
 {
     // Auto Testing: after verification the tester node checks the change on the running app the way the plan's test
     // section says. Null when it does not run (off, no Tester node, nothing changed). testOnly: nothing was meant to
-    // change; the tester checks the existing behaviour. A crash in here only costs the test.
+    // change; the tester checks the existing behaviour. An interrupted check is reported as blocked.
     private async Task<TestingResult?> TestAsync(
         Pipeline pipeline,
         ThreadPlan plan,
@@ -29,8 +29,6 @@ public sealed partial class ThreadOrchestrator
         if (skip is not null)
         {
             var skipped = new TestingReport { Outcome = TestingReport.Skipped, Level = test.Level, BaseUrl = test.BaseUrl, Summary = skip };
-            await progress.PhaseAsync("🧪", Lang.T("Testing · dilewati", "Testing · skipped"), cancellationToken);
-            await progress.StepAsync(skip, cancellationToken, last: true);
             recorder.Log(ActivityLevel.Info, Lang.T($"Testing dilewati: {skip}", $"Testing skipped: {skip}"));
             await recorder.UpdateThreadAsync(t => t.TestingJson = skipped.ToJson());
             return new TestingResult(skipped, 0, TesterAgent.ForModels(skipped), tester);
@@ -45,8 +43,6 @@ public sealed partial class ThreadOrchestrator
         var request = pipeline.Request;
         var login = testLogins.Recall(request.SessionId, pipeline.Project.ProjectId);
         var canAskLogin = request.Source == ThreadSource.ClaudeCode && !string.IsNullOrEmpty(request.SessionId);
-        await progress.PhaseAsync("🧪", $"Testing · {(test.Level == TestPlan.Ui ? "UI" : "API")} · {test.BaseUrl} · {tester.Model}" +
-                                       (login is null ? string.Empty : $" · login {login.Username}"), cancellationToken);
 
         var clock = Stopwatch.StartNew();
         try
@@ -63,17 +59,25 @@ public sealed partial class ThreadOrchestrator
             });
             var closing = TestingClosing(result.Report);
             recorder.Log(result.Report.Outcome == TestingReport.Passed ? ActivityLevel.Success : ActivityLevel.Warning, $"Testing: {closing}.");
-            await progress.StepAsync($"{closing} · {FinalReport.Duration(clock.Elapsed)}", cancellationToken, last: true);
+            await progress.StageAsync("Testing", closing, clock.ElapsedMilliseconds, cancellationToken);
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Testing of thread {ThreadId} crashed", recorder.Thread.Id);
             recorder.Log(ActivityLevel.Error, Lang.T($"Testing gagal: {ex.Message}", $"Testing failed: {ex.Message}"));
-            await progress.StepAsync(Lang.T($"🟡 Testing gagal: {ex.Message}", $"🟡 Testing failed: {ex.Message}"), cancellationToken, hang: 3);
-            await progress.StepAsync(Lang.T("testing dihentikan", "testing stopped"), cancellationToken, last: true);
-            await recorder.UpdateThreadAsync(t => t.TestingMs = (t.TestingMs ?? 0) + clock.ElapsedMilliseconds);
-            return null;
+            var blocked = new TestingReport
+            {
+                Outcome = TestingReport.Blocked, Level = test.Level, BaseUrl = test.BaseUrl,
+                Error = Lang.T("Pengujian terhenti karena kesalahan internal. Lihat log thread.", "Testing stopped because of an internal error. See the thread log.")
+            };
+            await recorder.UpdateThreadAsync(t =>
+            {
+                t.TestingMs = (t.TestingMs ?? 0) + clock.ElapsedMilliseconds;
+                t.TestingJson = blocked.ToJson();
+            });
+            await progress.StageAsync("Testing", Lang.T("terhenti", "stopped"), clock.ElapsedMilliseconds, cancellationToken);
+            return new TestingResult(blocked, 0, TesterAgent.ForModels(blocked), tester);
         }
     }
 }

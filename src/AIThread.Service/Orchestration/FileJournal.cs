@@ -25,9 +25,12 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
     internal bool WriteStarted => _writeStarted;
     internal string? BackupWarning => _backupWarning;
     internal WorkflowContext? Workflow { get; init; }
+    internal RecoveryCheckpoint? Recovery { get; init; }
 
     public async Task BeforeWriteAsync(string fullPath)
     {
+        // Under the same lock as the write: the developer may have edited the file during model generation.
+        if (Recovery is not null) await Recovery.BeforeWriteAsync(scope, fullPath);
         _writeStarted = true;
         Workflow?.WorkspaceChanged(fullPath);
         // Relative inside the root; absolute for a file outside it the developer allowed.
@@ -78,11 +81,15 @@ public sealed class FileJournal(IDbContextFactory<AIThreadDbContext> dbFactory, 
         }
         var blob = removed ? null : await BlobAsync(fullPath);
         await using var db = await dbFactory.CreateDbContextAsync();
+        // Use the same clock as ThreadTask.CompletedAt, not the database server's clock.
+        var writtenAt = DateTime.UtcNow;
         await db.ThreadFileSnapshots.Where(s => s.Id == id).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.AfterHash, hash)
             .SetProperty(x => x.AfterBlob, blob)
             .SetProperty(x => x.Removed, removed)
-            .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
+            .SetProperty(x => x.UpdatedAt, writtenAt));
+        ThreadBenchmark.Current?.Written(id, hash);
+        Recovery?.Written(fullPath, hash);
     }
 
     // git hash-object with the repository's filters (.gitattributes, autocrlf), as a commit would store the file; null

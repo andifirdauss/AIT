@@ -32,11 +32,11 @@ public class ImpactOrchestrationTests
     }
 
     [Theory]
-    [InlineData("Ubah perhitungan payroll di src/Greeter.cs", true)]
-    [InlineData("Analisis dampak src/Greeter.cs lalu ubah sapaan", true)]
-    [InlineData("Analyze the impact of src/Greeter.cs and implement the fix", true)]
-    [InlineData("Ganti sapaan di src/Greeter.cs", false)]
-    public async Task Only_requested_or_risky_changes_supply_impact_before_the_first_planner_turn(string prompt, bool expected)
+    [InlineData("Ubah perhitungan payroll di src/Greeter.cs", true, false)]
+    [InlineData("Analisis dampak src/Greeter.cs lalu ubah sapaan", true, true)]
+    [InlineData("Analyze the impact of src/Greeter.cs and implement the fix", true, true)]
+    [InlineData("Ganti sapaan di src/Greeter.cs", false, false)]
+    public async Task Only_requested_or_risky_changes_supply_impact_before_the_first_planner_turn(string prompt, bool expected, bool requested)
     {
         await using var h = await CreateAsync();
         var router = h.Router;
@@ -47,9 +47,9 @@ public class ImpactOrchestrationTests
           .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("OK"));
         var (result, observer) = await h.RunAsync(prompt);
         Assert.Equal(ThreadStatus.Completed, result.Status);
-        var brief = Assert.Single(router.CallsTo(ScriptedAgent.Planner)).LastUser;
-        Assert.Equal(expected, brief.Contains("# Pre-change impact analysis"));
-        Assert.Equal(expected, observer.Lines.Any(l => l.Contains("Analisis dampak") || l.Contains("Impact analysis")));
+        if (expected) Assert.Contains("# Pre-change impact analysis", Assert.Single(router.CallsTo(ScriptedAgent.Planner)).LastUser);
+        else Assert.Empty(router.CallsTo(ScriptedAgent.Planner));
+        Assert.Equal(requested, observer.Lines.Any(l => l.Contains("Analisis dampak") || l.Contains("Impact analysis")));
         Assert.Contains(HalloLine, h.ReadFile(GreeterFile));
     }
 }

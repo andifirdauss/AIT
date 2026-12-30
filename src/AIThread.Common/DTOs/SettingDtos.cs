@@ -25,9 +25,7 @@ public record SystemSettingDto(
     bool GitPublishEnabled = true,
     bool WebFetchEnabled = true,
     bool SilentNotifications = false,
-    bool EarlyExecution = true,
-    CliOutputDetail CliOutputDetail = CliOutputDetail.Standard,
-    CliOutputStyle CliOutputStyle = CliOutputStyle.Visual);
+    bool EarlyExecution = true);
 
 public record UpdateLanguageRequest(string Language);
 
@@ -52,9 +50,7 @@ public record UpdateSystemSettingRequest(
     bool GitPublishEnabled = true,
     bool WebFetchEnabled = true,
     bool SilentNotifications = false,
-    bool EarlyExecution = true,
-    CliOutputDetail? CliOutputDetail = null,
-    CliOutputStyle? CliOutputStyle = null);
+    bool EarlyExecution = true);
 
 public record ClaudeSettingsStatusDto(
     ClaudeSettingsScope Scope,

@@ -14,6 +14,25 @@ public sealed partial class UnitTestStage
     {
         try
         {
+            await session.BaselineGate.WaitAsync(cancellationToken);
+            try
+            {
+                await RunBaselineAsync();
+            }
+            finally { session.BaselineGate.Release(); }
+        }
+        catch (OperationCanceledException)
+        {
+            // The thread was cancelled; it reports that itself.
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The unit test baseline of {Project} failed.", session.Project.Name);
+            recorder.Log(ActivityLevel.Warning, Lang.T($"Baseline unit test gagal: {ex.Message}", $"Unit test baseline failed: {ex.Message}"));
+        }
+
+        async Task RunBaselineAsync()
+        {
             var toRun = new List<UnitTestCase>();
             foreach (var test in tests)
             {
@@ -45,15 +64,6 @@ public sealed partial class UnitTestStage
                 session.Report.BaselineMs += execution.DurationMs;
             }
             recorder.Log(ActivityLevel.Info, Lang.T($"Baseline unit test: {toRun.Count} test dijalankan sebelum perubahan ({execution.DurationMs / 1000.0:0.0}s).", $"Unit test baseline: {toRun.Count} tests run before the change ({execution.DurationMs / 1000.0:0.0}s)."));
-        }
-        catch (OperationCanceledException)
-        {
-            // The thread was cancelled; it reports that itself.
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "The unit test baseline of {Project} failed.", session.Project.Name);
-            recorder.Log(ActivityLevel.Warning, Lang.T($"Baseline unit test gagal: {ex.Message}", $"Unit test baseline failed: {ex.Message}"));
         }
     }
 }

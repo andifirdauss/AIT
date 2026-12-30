@@ -20,7 +20,11 @@ public sealed partial class ThreadService
         var files = await db.ThreadFileSnapshots.AsNoTracking()
             .Where(s => s.ThreadRunId == id)
             .OrderBy(s => s.FilePath)
-            .Select(s => new ThreadGitFileDto(s.FilePath, s.GitState, s.GitCommit, s.GitEdited))
+            .Select(s => new
+            {
+                Git = new ThreadGitFileDto(s.FilePath, s.GitState, s.GitCommit, s.GitEdited),
+                Changed = s.Removed ? s.Existed : s.AfterHash != null && s.AfterHash != s.OriginalHash
+            })
             .ToListAsync(cancellationToken);
 
         var firstStarted = tasks.Min(t => t.FirstStartedAt ?? t.StartedAt);
@@ -28,9 +32,9 @@ public sealed partial class ThreadService
 
         // Manual retries deliberately keep the original benchmark, not a running token breakdown.
         var usage = thread.RetryCount == 0 ? registry.TokenUsage(id) ?? ThreadBenchmark.Read(thread.BenchmarkJson)?.TokenUsage : null;
-        return new ThreadDetailDto(
+        var detail = new ThreadDetailDto(
             summary with { Prompt = thread.Prompt },
-            thread.PlanJson,
+            RecoveryCheckpoint.PublicPlan(thread.PlanJson),
             thread.FinalResponse,
             thread.Error,
             thread.PlannerModel,
@@ -58,7 +62,7 @@ public sealed partial class ThreadService
             thread.TestingJson,
             thread.UnitTestMs,
             thread.UnitTestJson,
-            ToGitDto(thread, files),
+            ToGitDto(thread, files.Select(f => f.Git).ToArray()),
             thread.PlanningModelMs,
             thread.PlanningToolMs,
             thread.PlanningQueueMs,
@@ -66,5 +70,7 @@ public sealed partial class ThreadService
             usage?.Input,
             usage?.Output,
             usage?.Cached);
+        var enabled = (await settings.GetRuntimeAsync(cancellationToken)).StreamProgressToClient;
+        return detail with { Progress = ThreadProgress.FromDetail(detail, registry.Progress(id), enabled, files.Count(f => f.Changed)) };
     }
 }

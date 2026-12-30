@@ -6,7 +6,7 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class ExecutorAgent
 {
     // Secrets in the file are shown as placeholders.
-    private string FileSection(PlanTask task, TextFileState file, WorkspaceScope scope, RecoveryContext context)
+    private string FileSection(PlanTask task, TextFileState file, WorkspaceScope scope, RecoveryContext context, bool direct)
     {
         var language = LanguageOf(task.File);
         if (!file.Exists)
@@ -26,7 +26,7 @@ public sealed partial class ExecutorAgent
             fullMax += 2 * ExcerptMargin;
             margin *= 2;
         }
-        if (lines.Length <= fullMax)
+        if (lines.Length <= fullMax || direct && context != RecoveryContext.Compact && content.Length <= DirectEdit.MaxSourceBytes)
             return $"## Current content of {task.File}\n```{language}\n{content.TrimEnd('\n')}\n```\n";
 
         // Large file: show the planner's focus ranges with a margin, marking what is hidden.

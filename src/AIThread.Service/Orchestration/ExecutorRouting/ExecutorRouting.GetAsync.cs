@@ -18,7 +18,7 @@ public sealed partial class ExecutorRouting
         projectId ??= projects.FirstOrDefault()?.Id;
         var pool = await nodes.GetActiveAsync(NodeRole.Executor, cancellationToken);
         var runtime = await settings.GetRuntimeAsync(cancellationToken);
-        var snapshot = await LoadAsync(db, projectId, pool, Scope(pool, runtime), true, cancellationToken);
+        var snapshot = await LoadAsync(db, projectId, pool, Scope(pool, runtime), true, false, cancellationToken);
         return new ExecutorRoutingReportDto(snapshot, projectId, projects, Days, HistoryLimit, MinimumSamples, AdvantagePoints);
     }
 }

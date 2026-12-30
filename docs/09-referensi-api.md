@@ -79,7 +79,7 @@ Aktifkan status otomatis per tugas dengan `PATCH /{id}/metadata` berisi `{ "auto
 
 ### Pengaturan & 9router
 
-`GET` dan `PUT /api/settings`: `cliOutputDetail` (`Compact`, `Standard`, `Detailed`) dan `cliOutputStyle` (`Plain`, `Visual`, `Dashboard`). Bawaan `Standard` + `Visual`. Saat `PUT`, nilai yang tidak dikirim tetap seperti semula.
+`streamProgressToClient` mengatur pengiriman progres otomatis. Format tetap; profil lama dengan pilihan tingkat detail atau gaya tetap bisa diimpor.
 
 | Method | Path | Body / query |
 |---|---|---|
@@ -166,7 +166,7 @@ yang lain `projectFile` di daftar CLI bernilai `null`, `/projects` mengembalikan
 | `GET` | `/api/cli` | daftar CLI (`id`, `name`, `description`, `globalPath`, `projectFile`, `note`) dan `proxyBaseUrl` default |
 | `GET` | `/api/cli/{id}/status?scope=&projectId=&proxyBaseUrl=` | status file: `path`, `fileExists`, `enabled`, `currentBaseUrl`, `preview` |
 | `GET` | `/api/cli/{id}/projects?proxyBaseUrl=` | status `enabled`/`currentBaseUrl`/`path`/`error` tiap project terdaftar |
-| `PUT` | `/api/cli/{id}/toggle` | `{ "scope": "Project", "projectId": "...", "enabled": true, "proxyBaseUrl"?: "..." }` — `enabled: false` menghapus yang ditulis AIT |
+| `PUT` | `/api/cli/{id}/toggle` | `{ "scope": "Project", "projectId": "...", "enabled": true, "proxyBaseUrl"?: "..." }` — `enabled: false` melepas konfigurasi provider. Aktivasi `Global` untuk `oh-my-pi-provider` dan `opencode` hanya lokal, memasang adapter setelah provider tersimpan. `enabled` menandai provider; `adapter` memuat `ready`, `state`, `variant`, `message`, juga pada GET status lokal saat aktif. `ready: false` tidak membatalkan provider. |
 
 ### Node
 
@@ -376,6 +376,12 @@ disimpan per project key.
 
 `GET /api/threads/{id}` menyertakan `inputTokens`, `outputTokens`, dan `cachedInputTokens` bila terukur. Token cache sudah termasuk dalam masukan. Nilai `null` berarti data tidak tersedia.
 
+Progres CLI (hanya loopback):
+- `GET /api/threads/{id}/progress`: status, waktu tahap, tugas, putaran perbaikan, ringkasan hasil, dan aktivitas terakhir. Objek yang sama ada di `progress` pada detail thread. Waktu yang tidak tersedia bernilai `null`.
+- `GET /api/threads/{id}/progress?history=true&language=id`: tambahkan `performance` untuk thread selesai. Gunakan `language=en` untuk bahasa Inggris. Permintaan biasa dan SSE tidak memuat riwayat performa.
+- `GET /api/threads/{id}/progress/stream`: SSE `progress` berisi objek langsung, dimulai dengan kondisi terkini. `ping` bukan aktivitas pekerjaan. Sambungkan ulang untuk mengambil kondisi terkini.
+- `GET /api/progress/requests/{requestId}`: ID thread lengkap untuk UUID permintaan adapter (`metadata.aithread_progress` atau header `X-AIThread-Progress`). Hasil `null` bila belum ada kaitan atau telah kedaluwarsa. ID ini tidak diteruskan ke model.
+
 `TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). Tanpa izin permanen.
 
 | Method | Path | Body / query |
@@ -474,6 +480,7 @@ Event `ping` dikirim tiap 15 detik saat sepi.
 | `router.status` | status 9router (dikirim tiap interval monitor; juga saat koneksi dibuka tanpa `threadId`) |
 | `thread.created` | `id`, `projectId`, `status` |
 | `thread.updated` | `id`, `status`, `planSummary`, `totalMs`, `error` |
+| `thread.progress` | Aktivitas singkat: `stageStartedAt`, `at`, `text`, `detail`, `urgent` |
 | `thread.git` | `threadId`, `projectId`, `state` (`Uncommitted`/`Staged`/`Committed`/`Pushed`/`ModifiedOutside`/`Stashed`/`OnOtherBranch`/`Discarded`/`Lost`), `commits[]` — status git perubahan thread berubah |
 | `approval.requested` | `threadId`, `projectId` — thread menunggu izin developer (`GET /api/threads/{id}/approval`) |
 | `approval.changed` | `projectId` — izin *selalu* ditambah atau dicabut; atau `threadId`, `projectId`, `nextThreadId` — permintaan izin thread dijawab (`nextThreadId` = thread yang lanjut: biasanya thread itu sendiri, baik setelah commit/push maupun saat planner yang dijeda dilanjutkan; thread baru hanya bila planner tidak bisa dilanjutkan) |

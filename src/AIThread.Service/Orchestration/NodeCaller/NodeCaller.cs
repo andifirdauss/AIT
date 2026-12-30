@@ -27,11 +27,18 @@ public sealed record NodeSwitch(AiNode From, AiNode To, NineRouterException? Err
             var message = Lang.T($"{agent}: {Reason}; koreksi dari '{From.Name}' (`{From.Model}`) dialihkan ke node cadangan '{To.Name}' (`{To.Model}`).",
                 $"{agent}: {Reason}; correction switched from '{From.Name}' (`{From.Model}`) to fallback node '{To.Name}' (`{To.Model}`).");
             recorder.Log(ActivityLevel.Warning, message);
-            await progress.StepAsync(message, cancellationToken, hang: 3);
-            return;
         }
-        recorder.Log(ActivityLevel.Warning, Lang.T($"{agent} `{From.Model}` gagal ({Error.Message}); dialihkan ke node cadangan '{To.Name}' (`{To.Model}`).", $"{agent} `{From.Model}` failed ({Error.Message}); switched to the fallback node '{To.Name}' (`{To.Model}`)."));
-        await progress.StepAsync(Lang.T($"🟡 {agent} {From.Model} tidak tersedia ({Reason}) → pindah ke {To.Model}", $"🟡 {agent} {From.Model} not available ({Reason}) → switching to {To.Model}"), cancellationToken, hang: 3);
+        else recorder.Log(ActivityLevel.Warning, Lang.T($"{agent} `{From.Model}` gagal ({Error.Message}); dialihkan ke node cadangan '{To.Name}' (`{To.Model}`).", $"{agent} `{From.Model}` failed ({Error.Message}); switched to the fallback node '{To.Name}' (`{To.Model}`)."));
+        var action = Lang.T("Beralih ke model cadangan", "Switching to a fallback model");
+        var why = Error switch
+        {
+            null => Lang.T("Koreksi", "Correction"),
+            { IsRateLimited: true } => Lang.T("Batas penggunaan tercapai", "Usage limit reached"),
+            { IsTimeLimit: true } => Lang.T("Batas waktu tercapai", "Time limit reached"),
+            _ => Lang.T("Model sebelumnya tidak tersedia", "Previous model unavailable")
+        };
+        recorder.Activity(action, why, urgent: true);
+        await progress.TransientAsync($"{action} · {why}", cancellationToken);
     }
 }
 

@@ -8,7 +8,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class PlannerToolRunner
 {
-    private async Task<string> ExecuteAsync(string command, string workingDirectory, PlannerInput input, string prefix, ThreadRecorder recorder, ClientProgress progress,
+    private async Task<string> ExecuteAsync(string command, string workingDirectory, PlannerInput input, ThreadRecorder recorder,
         IReadOnlyList<string>? outputs, CancellationToken cancellationToken)
     {
         var before = outputs is { Count: > 0 } ? new Dictionary<string, string?>() : null;
@@ -41,7 +41,6 @@ public sealed partial class PlannerToolRunner
             : result.TimedOut ? Lang.T($"⏱️ dihentikan setelah {input.Settings.CommandTimeoutSeconds} detik", $"⏱️ stopped after {input.Settings.CommandTimeoutSeconds} seconds")
             : $"{(result.ExitCode == 0 ? "✅" : "⚠️")} exit {result.ExitCode} · {seconds}";
         recorder.Log(result.Succeeded ? ActivityLevel.Info : ActivityLevel.Warning, $"Planner → run_command `{secrets.Redact(command)}`: {headline}");
-        if (progress.Detailed || !result.Succeeded) await progress.DetailAsync(headline, cancellationToken, hang: Hang(prefix));
 
         if (result.StartError is not null) return $"Error: {result.StartError}";
         var status = result.TimedOut

@@ -137,7 +137,7 @@ public class ImpactVerificationTests
         var thread = new ThreadRun { ProjectId = project.ProjectId };
         var recorder = new ThreadRecorder(harness.Service<IDbContextFactory<AIThreadDbContext>>(), harness.Service<IEventBus>(),
             harness.Service<IActivityLogService>(), thread);
-        var progress = new ClientProgress(new RecordingObserver(), false);
+        var progress = new ClientProgress(new RecordingObserver(), true);
         var session = Session(project, UnitTestMode.Relevant, Test(1, "Wider", Caller), Test(2, "Direct", Target));
         var plan = new ThreadPlan { Tasks = [new() { File = Target }] };
         stage.StartBaseline(session, [Target], [], recorder, default);
@@ -153,6 +153,7 @@ public class ImpactVerificationTests
         var second = await stage.CheckAsync(session, input with { ChangedFiles = [Target, Caller], Round = 2 }, recorder, progress, default);
         Assert.Equal(2, second.Round.Passed);
         Assert.Equal(["Direct", "Wider", "Direct", "Wider", "Wider,Direct"], runner.Calls);
+        Assert.Empty(progress.Transcript); // Intermediate checks stay out of the append-only transcript.
     }
 
     [Fact]

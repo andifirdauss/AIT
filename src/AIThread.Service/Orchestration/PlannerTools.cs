@@ -56,9 +56,6 @@ public static partial class PlannerTools
     // Background processes (BackgroundProcesses): offered with run_command, never delegated (start_process may pause).
     public static readonly ImmutableArray<string> Processes = [StartProcess, ProcessOutput, StopProcess];
 
-    // Column the arguments of a tool call start at in the progress (longest tool name plus two spaces).
-    public static readonly int NameColumn = Delegable.Concat(Skeleton).Append(Investigate).Append(AskUser).Append(RunTests).Append(RunCommand)
-        .Concat(Processes).Append(ChangeDatabase).Max(n => n.Length) + 2;
 
     // canBuild: build verification is enabled and the project has a build command AIThread can run.
     // canAsk: the developer can answer a question (setting on, and the prompt came from a session that can reply).
@@ -561,12 +558,14 @@ public static partial class PlannerTools
 
     private static JsonObject AskUserDefinition() =>
         ChatMessages.Function(AskUser,
-            "Ask the developer one clarifying question and pause until they answer; their reply comes back as this tool's result. Only for a genuine ambiguity, a risky change they did not clearly ask for, or a fact the code and memory cannot tell you. Investigate first. Never ask to confirm a clear request.",
+            "Ask the developer one clarifying question and pause until they answer. Investigate first. Only for genuine ambiguity, risk or missing facts; never confirm a clear request. Exception: the project brief may enable exact Smart Question lookups for equivalent internal styles or reuse of the existing test library. A lookup is never approval or a business decision.",
             Schema("""
             {
               "type": "object",
               "properties": {
-                "question": { "type": "string", "description": "One specific question in the developer's language, with the context needed to answer it (what you found and why it matters)." },
+                "question": { "type": "string", "description": "One specific question in the developer's language, with context. For a Smart Question lookup only, use the exact lookup ID instead of prose." },
+                "evidence": { "type": "string", "description": "Smart Question only: one current project-relative source or manifest path as documented in the brief." },
+                "recommended": { "type": "string", "enum": ["PascalCase", "camelCase", "snake_case", "expression", "block", "xunit", "nunit", "mstest", "jest", "vitest", "mocha"], "description": "Smart Question only: the existing convention or test library you verified. Omit options." },
                 "options": {
                   "type": "array",
                   "description": "2-4 concrete answers, your recommended one first. The developer may also answer in their own words.",

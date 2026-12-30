@@ -2,6 +2,8 @@ using AIThread.API;
 using AIThread.Common.Localization;
 using AIThread.Data;
 using AIThread.Service;
+using AIThread.Service.Interfaces;
+using AIThread.UI.Hosting.Agent;
 using Microsoft.Extensions.Logging.Console;
 
 namespace AIThread.UI.Hosting;
@@ -54,6 +56,8 @@ public sealed class ServerHost : IAsyncDisposable
         builder.Services.AddDataLayer(builder.Configuration);
         builder.Services.AddServiceLayer(builder.Configuration);
         builder.Services.AddControllersWithViews().AddApiControllers();
+        builder.Services.AddSingleton<ICliAdapterInstaller>(_ => SkillInstaller.CurrentUser());
+        builder.Services.AddHostedService<AdapterRefreshWorker>();
 
         var app = builder.Build();
 

@@ -11,7 +11,8 @@ public sealed partial class PlannerToolRunner
         error = null;
         try
         {
-            return JsonNode.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments) as JsonObject ?? [];
+            return JsonNode.Parse(string.IsNullOrWhiteSpace(arguments) ? "{}" : arguments,
+                documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject ?? [];
         }
         catch (JsonException ex)
         {

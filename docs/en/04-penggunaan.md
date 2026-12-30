@@ -12,137 +12,26 @@
 
 ## Reading the output in the CLI
 
-In **Setting → CLI output**, choose detail and display style independently. Default: **Standard + Visual**.
-The selection applies to new proxy threads and when starting an interactive `aithread chat` session.
+AIT uses one format. The project and thread appear once. The interactive panel appears after 2 seconds so quick answers do not flash a panel. After 5 seconds it adds one detail line if there is activity to show. After 30 seconds without new work, that line shows the age of the last activity. A ping is not evidence of work. Permission requests and fallback switches appear immediately.
 
-| Detail level | What you see |
-|---|---|
-| Compact | Stages, results, and issues that need attention. |
-| Standard | Also the plan, tasks, models, checks, and statistics. |
-| Detailed | Also tool calls, argument descriptions, recorded queue times, and task details. |
+Example during verification:
 
-**Plain** omits charts. **Visual** shows progress and duration bars. **Dashboard** adds a task timeline on a
-shared time axis so you can see overlapping tasks. Detailed + Visual also shows the timeline. Only tasks with
-recorded times can be plotted.
+```text
+AIT · SampleApp · 5e469b54
 
-`aithread chat` refreshes in place on supported terminals; `-p` stays in plain text. Proxy clients receive
-append-only text blocks without ANSI colors. The task count may grow during planning. Until the total is known,
-the proxy reports only the number finished. Duration bars compare stages with the longest stage, not an estimate
-of time remaining. Cached tokens count as part of the input, not additional tokens. AIT omits the cache percentage
-when data is unavailable.
+✓  Planner       2 tasks · 12s
+✓  Execution     2/2 succeeded · 5s
+   T1  ────────        Index.cshtml
+   T2     ───────────  UserService.cs
+⠋  Verification  Fixing 2 findings · 18s
+   Round 1 · 1 fix task
+```
 
-Example proxy output for a user form change with Standard + Visual:
+The timeline begins when the first task starts. A line shows when a task ran, not a completion percentage. Tasks may start before the planner finishes. Total time does not double-count overlapping work. Issues being fixed are summarized. The final answer calls out failed or skipped checks, outstanding issues and any action needed.
 
-`````
-**AIT** · `SampleApp` · thread `5e469b54`
-````text
-01 ━ 🧠 Planner · cc/claude-opus
-  │  🔖 Label · 1 file → User·UI · 3 relevant memories
-  └─ 12.3s · 4 turns · 6 tool calls
+The panel clears when the work ends. Type `/progress` to see stages, durations, timeline, fix rounds and status for the AIT thread in this session. This does not rerun work or call a model. Close it with `Esc`. Older threads only show recorded data.
 
-02 ━ 📋 Plan · 4 tasks
-  │  Add Description to the User form with validation and a database column.
-  │  T1 src/Web/Views/User/Index.cshtml
-  │  T2 src/Web/wwwroot/js/user.js
-  │  T3 database/AddUserDescription.sql
-  └─ T4 src/Service/UserService.cs ← T3
-
-03 ━ 🚀 Execution · 2 parallel executors
-  │  ██░░░░░░░░ 1/4  ✓ T2  src/Web/wwwroot/js/user.js  combo  1.7s
-  │  █████░░░░░ 2/4  ✓ T3  database/AddUserDescription.sql  glm  1.7s
-  │  ███████░░░ 3/4  ✓ T1  src/Web/Views/User/Index.cshtml  glm  1.8s
-  │  ██████████ 4/4  ✓ T4  src/Service/UserService.cs  combo  3.3s
-  └─ ████████████████ 4/4 succeeded · 5.0s · parallelism 1.7x
-
-04 ━ 🔍 Verification · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
-  │  🔨 Build failed: 1 error (14.2s)
-  │     src/Service/UserService.cs(48,13): CS0103: MaxDescriptionLength
-  │  🔧 Fix 1 · 1 task
-  │     ██████████ 1/1  ✓ V1-1  src/Service/UserService.cs  glm  2.1s
-  │  ✅ Build succeeded (9.8s)
-  └─ passed after 1 fix round(s)
-
-05 ━ 📦 Summary · glm/glm-cheap
-````
-
----
-
-✅ **Completed** · 4/4 tasks · build passed · reviewer agrees
-
-The **Description** field is added end to end. Run `database/AddUserDescription.sql` on the database before trying
-the form.
-
-**Changed files**
-
-| File | Action | Lines | Task |
-|---|---|---|---|
-| `src/Web/Views/User/Index.cshtml` | changed | +4 | T1 |
-| `src/Web/wwwroot/js/user.js` | changed | +1 −1 | T2 |
-| `database/AddUserDescription.sql` | new | +9 | T3 |
-| `src/Service/UserService.cs` | changed | +7 | T4, V1-1 |
-
-⏱️  48.6s · 🪙  41.2k tokens · 🧠 2 memories used, +2 new memories · 📚 Wiki queued for the next summary (every 6 hours)
-
-📊 **Quota left**
-- **Antigravity · DS997**
-  - 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 98% · Gemini 3.8 Flash (High) · reset 1h 56m
-- **Claude Code · Andi**
-  - 🟥⬜⬜⬜⬜⬜⬜⬜⬜⬜ 17% · session (5h) · reset 1h 20m
-  - 🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 69% · weekly (7d) · reset 4d 18h
-
-🔗 Details & rollback: http://localhost:5225/Thread/Detail/5e469b54-…
-`````
-
-The output has three parts:
-
-1. **The anchor line** `**AIT** · project · thread …`: the detected project name and the thread id (look it up in the
-   Dashboard). This line only shows for sessions inside a project (a folder with `.git` or a build file), and always
-   shows even when progress is hidden — AIT uses it to recognize earlier threads in the conversation. Old replies that
-   still say `**AIThread**` are recognized too.
-2. **Progress** in a text block with stages numbered in the order they run. Long lines wrap.
-3. **The final answer** after `---`.
-
-Proxy output follows the prompt language. `aithread chat` uses the display language for the terminal interface.
-
-| Phase / line | Meaning |
-|---|---|
-| `🧠 Planner` | The [Planner](07-cara-kerja.md#3-planner) reads code. Labels show related modules, layers and memories. `from the session (thread …)` means labels came from a previous thread. Detailed lists individual tool calls. |
-| `🧷 Unit test restore` | Only when tests in the project catalog do not exist in your repository: one line per restored test (from a snapshot, inserted again, or rewritten by an executor) and git notes. See [Restoring](07-cara-kerja.md#restoring-lost-tests). |
-| `📋 Plan` | Summary, task IDs, paths, and dependencies (`← T3` = waits for T3). Detailed adds task titles. |
-| `🚀 Execution` | Status, file, model, and duration. Failed and skipped tasks count as finished, not successful. Parallelism is the sum of task durations divided by execution wall time, not a separate sequential benchmark. |
-| `🧪 Unit test · baseline` | Only with a [unit test catalog](07-cara-kerja.md#unit-tests): the results of the related tests before the change (run in parallel with the planner, or taken from an earlier result for the same code). |
-| `🔍 Verification` | AIT builds the project, runs the related unit tests, and/or the Reviewer node checks the result (see [Verification](07-cara-kerja.md#5-verification-build-and-reviewer)). `🔨` build failed (at most 5 error lines), `🔎` reviewer findings, `✅`/`🔴 Unit test · 14 tests · 12 passed, 1 regressions` unit test results (failing tests below it), `🩺 Triage` the Tester node diagnoses failing tests, `🔧 Fix` = a round of fix tasks `V1-1`, …, `🟡` warnings. |
-| `🧪 Testing` | With [Auto Testing](02-konfigurasi.md#auto-testing-tester-node), the Tester runs scenarios and asks for a login when needed. Detailed also shows tool calls and HTTP response excerpts. |
-| `📦 Summary` | The Wrapper node is writing the final answer. Not shown when there is no active Wrapper. |
-
-The final answer is written partly by AIT itself (from the results, not from a model) and partly by the Wrapper:
-
-| Part | Made by | Content |
-|---|---|---|
-| Status line | AIT | `✅ Completed` / `🟡 Partly completed` / `❌ Failed`, the number of plan tasks that succeeded (fix tasks `V` are not counted), the last build and reviewer result, the unit test result (`unit tests passed (12)`, `unit test: 1 regressions`, …), and the testing result (`testing passed`, `testing: 1 failed`, …). A failed testing scenario, a unit test regression or a failing new test makes the status *Partly completed*. A thread that only tests uses `🧪 Testing done · no code changes`. |
-| **Needs attention** | AIT | Only when there are failed/skipped tasks, build errors/reviewer findings, or unit tests that still fail. |
-| Text | Wrapper | 1–3 sentences on what was done, advice for remaining problems, and follow-up steps when needed. Without a Wrapper node (or when the Wrapper fails), the plan summary is shown. |
-| **Changed files** | AIT | One line per file from the diff: action (`new`/`changed`/`deleted`/`moved`), `+`/`−` lines, and the tasks that touched it. |
-| **🧪 Unit test** | AIT | Only when catalog unit tests were run or restored: a summary, then the tests that need attention (at most 10) — `❌` regression/failed with its message, `✅` failed before the change and passes now, `🟠` already failed before the change, `〰️` flaky, `⏭️` skipped with the reason — tests marked obsolete (`🗃️`, waiting for a delete confirmation), restored tests (`🔄`), and notes. Tests that keep passing are only counted. |
-| **🧪 Testing** | AIT | Only with Auto Testing: level, application URL, browser, the tester's summary, `✅`/`❌`/`🚫` per scenario with its explanation, *Browser errors* (at most 5), then **API output**: each request (at most 5) with status, duration and response body in a code block (at most 30 lines / 2,000 characters; the rest is in the thread detail). When the tester needs a login, it ends with the question **🔐 Tester needs a login** — see [Login for testing](#login-for-testing). |
-| Footer | AIT | Total duration, total tokens (planner + executor + reviewer + wrapper + memory extraction), the memories the planner used and new memories, the business wiki queue (when *Business memory* is on), the providers' *Quota left*, and a link to the thread page for details & rollback. |
-
-The answer does not wait for memory extraction (`AIThread:MemoryWaitSeconds`, default `0`): it runs in the background,
-and when it ends the Dashboard and the thread page show a notification; while AIT runs in the tray, Windows also shows
-it as a desktop notification. The footer names new memory only when that
-limit is raised and the extraction finished in time. What is stored as the thread's
-answer (Dashboard, Telegram, context keeper) is only the Wrapper's text or the automatic summary.
-
-**Quota left** is read from 9router (`/api/usage/{connection}`) and only covers the provider accounts whose models are
-used by the active nodes and their fallback nodes (combo members are counted too). Per 9router account, each limit (e.g.
-Claude's 5-hour / 7-day windows) shows as a 10-square bar (1 square = 10%, any remainder at least 1 square) with the
-percentage left and the reset time (`m` minutes, `h` hours, `d` days). Bar colors: 🟩 more than 50% left, 🟨 > 35%,
-🟥 > 0%, and all ⬜ when used up — a terminal can only color emoji, and there is no gray square emoji. For per-model
-quotas (e.g. Antigravity) only the models used by nodes are shown. Plain API key accounts and providers whose quota
-9router cannot read are not shown. The result is cached for 60 seconds; when 9router does not answer within 10 seconds
-or its dashboard requires a login, this part is skipped — see [Troubleshooting](08-troubleshooting.md#9router).
-
-Progress can be hidden with Setting → *Show progress in the CLI*; the anchor and the final answer still show.
+Use [terminal chat or an interactive adapter](03-integrasi-cli.md). Text-only clients receive static summaries without animation. **Setting → Proxy & orchestration → Show progress in the CLI** hides automatic progress without removing the identity or final answer. Old style and detail preferences no longer apply. More technical details are on the thread page.
 
 ## Writing effective prompts
 
@@ -214,11 +103,13 @@ that did not succeed), or straight from the CLI chat: reply **`retry`** (also `r
 attention*.
 
 - From the chat, what is retried is the last AIT thread in that chat (and the same project), with progress and the
-  answer shown in the chat like a regular thread; **Esc** cancels it. Only that short reply on its own is recognized —
+  answer shown in the chat like a regular thread. In `aithread chat`, press **Ctrl+C** twice to cancel. Only that short reply on its own is recognized —
   "retry the validation in UserService" stays a regular prompt. When the last thread has no task that can be retried
   (a planner that failed before making a plan, or every task already succeeded), `retry` is also run as a regular
   prompt: the planner reads it together with the earlier conversation.
 
+- After an interruption, send `continue remaining` in the same session. `retry backup` uses a configured fallback Executor without changing routing. `stop keep` cancels remaining tasks without discarding results. To undo changes, review the **Rollback** preview on the thread page. AIT never resumes tasks automatically on server startup.
+- AIT checks the checkpoint, project, branch and HEAD, plan and dependencies, targets, references, project configuration and write journal. Request a new plan if files changed externally, records disagree or a legacy plan has no verifiable checkpoint. Recovery fixes may only write original targets.
 - The stored plan is used again; **the planner is not called**, so there is no planner cost.
 - Only plan tasks that failed, were skipped or were cancelled are run again. Tasks that already succeeded are not
   repeated, and dependencies on them count as met.

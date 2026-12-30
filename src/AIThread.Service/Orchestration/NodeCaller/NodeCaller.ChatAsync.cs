@@ -45,7 +45,9 @@ public sealed partial class NodeCaller
                 health.ThrowIfBlocked(current.Model);
                 var request = await build(current);
                 request.TraceNodeId = current.Id;
-                using var acquired = reserved is null ? await limiter.AcquireAsync(current, cancellationToken) : null;
+                var slot = reserved is null ? limiter.AcquireAsync(current, cancellationToken) : null;
+                if (slot is { IsCompleted: false }) request.PlannerActivity?.Invoke(Lang.T("Menunggu slot model", "Waiting for a model slot"));
+                using var acquired = slot is null ? null : await slot;
                 if (acquired is not null)
                 {
                     queued += acquired.Queued;
@@ -56,6 +58,7 @@ public sealed partial class NodeCaller
                 cancellationToken.ThrowIfCancellationRequested();
                 if (isCorrection && current.Id == node.Id) ThreadBenchmark.Current?.Correction(current);
                 using var activity = sidebar.Begin(SidebarArea.Node, SidebarOperation.CallNode);
+                request.PlannerActivity?.Invoke(Lang.T("Menunggu respons model", "Waiting for the model"));
                 var sent = Stopwatch.GetTimestamp();
                 ChatCompletionResult result;
                 try { result = await router.ChatAsync(request, relay, cancellationToken); }

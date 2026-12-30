@@ -13,8 +13,8 @@ public sealed partial class TesterAgent
     // Headers HttpClient sets itself.
     private static readonly HashSet<string> SkippedHeaders = new(StringComparer.OrdinalIgnoreCase) { "Host", "Content-Length", "Content-Type", "Transfer-Encoding" };
 
-    // The developer sees the response under the progress line and in the final answer; the model gets it in full (clipped).
-    private async Task<string> HttpRequestAsync(JsonObject args, TestRun run, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)
+    // Keep response bodies in the report, never in the live panel.
+    private async Task<string> HttpRequestAsync(JsonObject args, TestRun run, ThreadRecorder recorder, CancellationToken cancellationToken)
     {
         var method = (PlannerToolRunner.Str(args, "method") ?? "GET").Trim().ToUpperInvariant();
         if (!TesterTools.Methods.Contains(method)) return $"Error: method must be one of {string.Join(", ", TesterTools.Methods)}.";
@@ -79,13 +79,6 @@ public sealed partial class TesterAgent
             : $"→ {exchange.Status} {exchange.Reason} · {exchange.DurationMs} ms" + (exchange.ContentType is null ? string.Empty : $" · {exchange.ContentType}")
               + (exchange.Location is null ? string.Empty : $" · Location {exchange.Location}");
         recorder.Log(exchange.Error is null ? ActivityLevel.Info : ActivityLevel.Warning, run.Mask($"Tester: {method} {url.PathAndQuery} {headline}"));
-        if (progress.Detailed)
-        {
-            await progress.DetailAsync(run.Mask(headline), cancellationToken);
-            foreach (var line in ProgressLines(responseText)) await progress.DetailAsync(line, cancellationToken, indent: 5);
-        }
-        else if (!progress.Compact || exchange.Error is not null || exchange.Status >= 400)
-            await progress.StepAsync(run.Mask($"{method} {url.AbsolutePath} {headline}"), cancellationToken);
 
         if (exchange.Error is not null) return $"Error: no response ({exchange.Error}).";
         var answer = new StringBuilder($"HTTP {exchange.Status} {exchange.Reason} ({exchange.DurationMs} ms)\n");
@@ -94,16 +87,6 @@ public sealed partial class TesterAgent
         answer.Append('\n').Append(string.IsNullOrEmpty(responseText) ? "(empty body)" : Clip(responseText, MaxResponseChars));
         if (ResponseHint(method, url.AbsolutePath, exchange.Status, responseText, run.Routes) is { } hint) answer.Append("\n\n").Append(hint);
         return answer.ToString();
-    }
-
-    // The first lines of a body, each cut to fit one progress line.
-    private static IEnumerable<string> ProgressLines(string? body)
-    {
-        if (string.IsNullOrWhiteSpace(body)) yield break;
-        var lines = body.ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0).ToList();
-        foreach (var line in lines.Take(MaxProgressBodyLines))
-            yield return line.Length > MaxProgressLineChars ? line[..MaxProgressLineChars] + "…" : line;
-        if (lines.Count > MaxProgressBodyLines) yield return Lang.T($"… {lines.Count - MaxProgressBodyLines} baris lagi", $"… {lines.Count - MaxProgressBodyLines} more lines");
     }
 
     private static bool LooksLikeJson(string text) => text.TrimStart() is { Length: > 0 } trimmed && (trimmed[0] == '{' || trimmed[0] == '[');

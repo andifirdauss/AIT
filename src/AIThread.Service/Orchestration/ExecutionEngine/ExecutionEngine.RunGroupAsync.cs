@@ -6,7 +6,7 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class ExecutionEngine
 {
     private async Task<TaskResult[]> RunGroupAsync(ScheduledTask[] steps, ExecutionRequest request, ExecutorRoutingSnapshot? snapshot,
-        TaskLine columns, ThreadRecorder recorder, ClientProgress progress, CancellationToken token)
+        ThreadRecorder recorder, ClientProgress progress, CancellationToken token)
     {
         var clock = ThreadBenchmark.Current;
         var head = steps[0];
@@ -14,7 +14,7 @@ public sealed partial class ExecutionEngine
         if (head.Task.IsFileOperation)
         {
             head.Decision = head.Task.Action;
-            var file = await RunFileOperationAsync(head.Task, head.Entity, request, columns, recorder, token);
+            var file = await RunFileOperationAsync(head.Task, head.Entity, request, recorder, token);
             head.Ended = clock?.Now;
             head.ApplyMs = file.DurationMs;
             return [file];
@@ -30,7 +30,7 @@ public sealed partial class ExecutionEngine
             using var timing = new DispatchTiming();
             if (i == 0 && (steps.Length > 1 || step.Task.Transform is not null))
                 prepared = await PrepareEditsAsync(steps, request, snapshot, recorder, token);
-            outcomes[i] = await RunTaskAsync(step, prepared?[i], request, snapshot, columns, recorder, progress, token);
+            outcomes[i] = await RunTaskAsync(step, prepared?[i], request, snapshot, recorder, progress, token);
             step.Ended = clock?.Now;
             step.QueueMs = timing.NodeMs;
             step.BackendMs = timing.BackendMs;

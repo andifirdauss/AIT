@@ -33,7 +33,7 @@ public sealed partial class UnitTestStage
         // Include fix targets, even if they were not in the initial plan. A previous pass is not a pass on this revision.
         if (session.Report.Rounds.Count > 1) session.Impact = null;
         var impact = await ImpactAsync(session, input.ChangedFiles, cancellationToken);
-        var selection = impact.Select(session, plan, [], input.Results);
+        var selection = ThreadTestPolicy.IncludeRequested(session, plan, impact.Select(session, plan, [], input.Results));
         var tests = selection.Tests;
         if (tests.Count == 0)
         {
@@ -122,7 +122,7 @@ public sealed partial class UnitTestStage
 
         round.Regressions = tests.Select(t => session.Items[t.Id]).Where(i => i.IsProblem).Select(i => i.Number).ToList();
         round.FixTargets = issues.Select(i => i.File).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        await ReportRoundAsync(session, tests, round, recorder, progress, cancellationToken);
+        ReportRound(session, tests, round, recorder);
         return new UnitTestCheck(round, issues, unfixable, round.Regressions.Count, testerTokens, ForModels(session, tests, round));
     }
 }

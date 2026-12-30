@@ -18,14 +18,16 @@ public sealed class ThreadRecorder(
     IDbContextFactory<AIThreadDbContext> dbFactory,
     IEventBus eventBus,
     IActivityLogService activityLog,
-    ThreadRun thread)
+    ThreadRun thread,
+    IThreadRegistry? registry = null)
 {
+    private readonly ProgressState _progress = registry?.Progress(thread.Id) ?? new();
     private readonly SemaphoreSlim _threadLock = new(1, 1);
     private readonly ConcurrentDictionary<Guid, OutputBuffer> _outputBuffers = new();
 
     public ThreadRun Thread => thread;
     internal TeamSession? Team { get; set; }
-    internal WorkflowContext Workflow { get; } = new(thread.ProjectId, thread.Source, thread.SessionId);
+    internal WorkflowContext Workflow { get; } = new(thread.ProjectId, thread.Source, thread.SessionId, thread.GitBranch, thread.GitBaseCommit);
 
     // Filled once, before the Planner can release an early batch. Shared read-only by the thread's executors.
     internal IReadOnlyList<MemoryItemDto> Lessons { get; set; } = [];
@@ -38,8 +40,11 @@ public sealed class ThreadRecorder(
         await _threadLock.WaitAsync();
         try
         {
+            var previous = thread.Status;
             mutate(thread);
             thread.UpdatedAt = DateTime.UtcNow;
+            if (previous != thread.Status)
+                _progress.Transition(thread, previous, thread.UpdatedAt.Value);
             await using var db = await dbFactory.CreateDbContextAsync();
             db.Threads.Update(thread);
             await db.SaveChangesAsync();
@@ -113,11 +118,21 @@ public sealed class ThreadRecorder(
             buffer.SinceFlush.Restart();
         }
 
+        if (_progress.Touch() is { } activity)
+            eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadProgress, activity, thread.Id));
         eventBus.Publish(AppEvent.Create(AppEventTypes.TaskOutput, new { taskId = task.Id, taskKey = task.TaskKey, text = chunk }, thread.Id));
     }
 
     public void TaskOutputReset(ThreadTask task, string header) =>
         eventBus.Publish(AppEvent.Create(AppEventTypes.TaskOutput, new { taskId = task.Id, taskKey = task.TaskKey, text = header, reset = true }, thread.Id));
+
+    internal void Activity(string text, string? detail = null, bool urgent = false)
+    {
+        if (_progress.Update(text, detail, urgent) is { } activity)
+            eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadProgress, activity, thread.Id));
+    }
+
+    internal void PlannerActivity(string text) => Activity(text, Investigation.ProgressDetail());
 
     public void PlannerActivity(string tool, string detail) =>
         eventBus.Publish(AppEvent.Create(AppEventTypes.ThreadOutput, new { kind = "planner.tool", tool, detail }, thread.Id));
@@ -128,8 +143,11 @@ public sealed class ThreadRecorder(
     public void Log(ActivityLevel level, string message) =>
         activityLog.Write(level, "thread", message, thread.Id, thread.ProjectId);
 
-    private void PublishTask(ThreadTask task) =>
+    private void PublishTask(ThreadTask task)
+    {
+        _progress.Touch();
         eventBus.Publish(AppEvent.Create(AppEventTypes.TaskUpdated, ThreadService.ToTaskDto(task), thread.Id));
+    }
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 

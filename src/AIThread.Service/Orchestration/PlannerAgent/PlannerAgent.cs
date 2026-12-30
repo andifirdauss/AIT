@@ -13,7 +13,7 @@ namespace AIThread.Service.Orchestration;
 // LabelsFromSession: set when the request names no file and CodeMap comes from the session instead (a follow-up).
 // Files: the project files behind CodeMap, also those whose module is not known yet; the brief outlines them.
 // AutoTesting: the planner node has Auto Testing on and a Tester node is active, so the plan must say how to test it.
-// PreviousTurn: what the planner of the session's last thread went through, so a follow-up does not search again.
+// PreviousTurn: identity of the last investigated thread. Only unchanged evidence may be reused as current.
 // UnitTests: the project's unit test catalog for this thread: the brief lists the related tests, and run_tests and the
 // tests section of submit_plan are offered.
 // SessionChanges: what the earlier threads of this chat changed, per module — what "this change" can refer to.
@@ -43,6 +43,8 @@ public sealed record PlannerInput(
     Git.OutsideChangeSet? OutsideChanges = null,
     PlanStream? Stream = null)
 {
+    internal bool AnswerOnly { get; init; }
+    internal string? FocusedMember { get; init; }
     internal string? Impact { get; init; }
     internal IReadOnlyList<UnitTestCase>? ImpactTests { get; init; }
 }
@@ -51,8 +53,7 @@ public sealed record PlannerInput(
 // ThreadId null — the recent conversation or the session summary.
 public sealed record SessionLabelSource(Guid? ThreadId, string? Prompt);
 
-// Investigation: InvestigationLog.Brief of that thread.
-public sealed record PreviousTurn(Guid ThreadId, string Investigation);
+public sealed record PreviousTurn(Guid ThreadId);
 
 // Node is the planner that finished (a fallback when the preferred one failed). Plan is null when the planner paused
 // on a question instead (Pause). Steps and tokens are totals for the thread, including the run before a pause.
@@ -93,8 +94,6 @@ public sealed partial class PlannerAgent(
     // A resumed run always gets a few steps to act on the answer, even when the question came late.
     private const int StepsAfterAnswer = 3;
 
-    // Module·layer labels named in the label line; the rest are counted.
-    private const int MaxLabelsShown = 4;
 
     // Part of the session's last prompt added to a follow-up's keyword search.
     private const int MaxSessionPromptChars = 2_000;

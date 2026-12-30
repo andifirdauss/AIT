@@ -103,6 +103,22 @@ public class ChatSessionTests
     }
 
     [Fact]
+    public async Task Progress_on_resume_only_targets_the_last_thread_in_the_selected_project_and_session()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync();
+        var session = ChatSessionKey.New();
+        var start = DateTime.UtcNow.AddHours(-1);
+        await AddThreadAsync(harness, session, "first", start);
+        var last = await AddThreadAsync(harness, session, "last", start.AddMinutes(2));
+        await AddThreadAsync(harness, ChatSessionKey.New(), "another chat", start.AddMinutes(3));
+        var threads = await harness.Service<IThreadService>().GetRecentAsync(10, harness.ProjectId);
+        Assert.Equal(last, ChatSessions.LastThread(threads, harness.ProjectId, session));
+        Assert.Null(ChatSessions.LastThread(threads, Guid.NewGuid(), session));
+        Assert.Null(ChatSessions.LastThread(threads, harness.ProjectId, ChatSessionKey.New()));
+        Assert.Null(ChatSessions.LastThread([], harness.ProjectId, session));
+    }
+
+    [Fact]
     public async Task Start_refuses_a_foreign_session_key_and_gives_a_chat_its_earlier_turns()
     {
         using var language = Lang.Use("en");

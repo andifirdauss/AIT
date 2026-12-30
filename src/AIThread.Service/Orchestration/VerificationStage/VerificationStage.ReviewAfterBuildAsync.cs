@@ -5,8 +5,8 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class VerificationStage
 {
-    // The review started next to the build counts when the build passed. A build that failed has errors the reviewer
-    // must see to name their cause, so that review is dropped and a new one reads them.
+    // Reuse the early review when the build compiled, including output-lock-only failures (Passed, not Succeeded).
+    // Other failures may carry actionable diagnostics, so replace the early review with one that reads them.
     private async Task<ReviewResult> ReviewAfterBuildAsync(
         Task<ReviewResult>? earlyReview, CancellationTokenSource earlyReviewStop, AiNode reviewer, VerificationInput input, IReadOnlyList<PlanTask> tasks,
         IReadOnlyList<TaskResult> results, BuildResult? build, ThreadRecorder recorder, ClientProgress progress, CancellationToken cancellationToken)

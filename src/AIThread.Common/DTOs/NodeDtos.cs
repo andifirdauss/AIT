@@ -121,7 +121,14 @@ public record ThreadBenchmarkDto(string Kind, string Configuration, string? Case
 public record WorkflowMetricsDto(string? Path = null, long ToolReads = 0, long ReusedToolReads = 0,
     long ReusedContextChars = 0, long? FirstExecutionMs = null, long? CriticalPathMs = null,
     long? IdleSlotMs = null, long? PausedActiveMs = null, int? SlotLimit = null,
-    IReadOnlyList<WorkflowStepDto>? Steps = null, long? VerificationMs = null);
+    IReadOnlyList<WorkflowStepDto>? Steps = null, long? VerificationMs = null)
+{
+    public WorkflowPerformanceDto? Performance { get; init; }
+}
+
+// Only counts and clocks survive the run. InitialTestingMs excludes later reruns of the same thread.
+public sealed record WorkflowPerformanceDto(int FileReads, int RepeatedFileReads, int Builds, int RepeatedBuilds,
+    long? ReviewWaitMs, long? FixMs, long? InitialTestingMs);
 
 public readonly record struct ModelUsageDto(NodeRole Role, string Model, int Replies, long Tokens, long CachedTokens, long AnswerMs,
     long QueueMs, int Fallbacks, int Corrections);

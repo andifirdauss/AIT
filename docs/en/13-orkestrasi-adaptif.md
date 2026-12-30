@@ -4,6 +4,23 @@ Since AIT 1.32.0, a change does not always need one model call per file. AIT can
 
 **Start here:** run a few normal changes, then open **Node → Benchmark → Model breakdown**. Keep slot optimization on **Observe only** while collecting a baseline. Then try **Recommend** or change one setting at a time. There is no universal speedup across projects.
 
+## How AIT chooses a path
+
+- Clear explanation requests use read-only investigation without commands, tests or changes. Mixed requests like “explain and then change” use regular planning.
+- Small corrections to one named file, including label typos, can go straight to the planning model. For a named method, the Planner can receive a uniquely matched excerpt and check its callers. Cross-project or high-risk edits wait for the complete plan. Newly discovered batches touching SQL or a `Migrations` directory are also held. Database approvals, backups and restore rehearsals still apply.
+- Within a session, AIT checks file versions, configuration, branch and masking rules before reusing excerpts. File relationships are hints about what to revisit, not proof that code is current. This working context stays in memory for up to 24 files per session and 16 sessions, expiring after 15 idle minutes.
+- Ready tasks with the longest remaining chain go first, then those unlocking more distinct tasks, then plan order. Adaptive routing or Automatic slot optimization can use duration estimates from at least eight verified successful threads with comparable project, configuration, node, profile and action. Otherwise AIT uses chain length. Running tasks are not moved.
+
+### Automatic technical choices
+
+Add `"smartQuestions": true` to the object in `.aithread/project.json` to opt in (off by default). When the Planner can ask questions, AIT checks local evidence for helper naming, simple C# helper bodies or an existing test library. When there is no clear style convention, two matching numbered choices in different threads can be remembered under `%LOCALAPPDATA%\AIThread\smart-questions`, scoped to project, folder, extension and choice type. This never answers business questions, conflicting sources or approval requests.
+
+### Reading timings in `/progress`
+
+Open `/progress` after the thread finishes. Compare model response, tool, queue, active task and verification times to active time rather than elapsed time since submission. Stages can overlap; do not add their percentages. Review time only counts the remaining wait after the build. Baselines and separate retests do not contribute to percentages.
+
+Project patterns use up to 20 comparable threads from the last 30 days. Repeated signals require at least two occurrences across at least three measured threads. Identical reads can be cache hits. Repeated builds without changes in AIT writes do not prove that external files stayed unchanged. This detail stays out of the conversation.
+
 ## One thread from start to finish
 
 <ol class="docs-flow" role="list">
@@ -24,7 +41,9 @@ Since AIT 1.32.0, a change does not always need one model call per file. AIT can
 | **Wrapper** | Summarizes results. For eligible small changes, AIT can produce a summary without a Wrapper call. |
 | **Context Keeper** | Compacts conversation history. That is distinct from the code-excerpt cache, which checks whether files are still current. |
 
-AIT chooses a **Fast**, **Standard**, or **Deep** path from known files and modules and reassesses it after receiving the plan. Fast uses a smaller initial overview; Deep encourages investigation by area. The path is not a manual setting and never bypasses verification. Independent tasks can run together; tasks with dependencies wait for those dependencies to succeed. When a slot opens, work on the longest known dependency chain goes first. With **Execution while planning** enabled, the Planner can hand off settled batches via `commit_tasks` before submitting the final plan.
+For a simple edit to one named local source file, AIT can select the **Direct** path: the Planner model edits without a separate planning call. C# comment and `#region` requests can group up to ten small files into one call. Documentation follow-ups can use the files actually edited by the previous finished thread in the same session. Targets stay within the project, with normal checks, journaling, and rollback. Ambiguous targets or intent, large edits, and work that needs additional tools still go through the Planner.
+
+The Planner workflow chooses a **Fast**, **Standard**, or **Deep** path from known files and modules and reassesses it after receiving the plan. Fast uses a smaller initial overview; Deep encourages investigation by area. The path is not a manual setting and never bypasses verification. Independent tasks can run together; tasks with dependencies wait for success. When a slot opens, work on the longest known dependency chain goes first. With **Execution while planning** enabled, the Planner can hand off settled batches via `commit_tasks`.
 
 ## Inherited tools and shared context
 
@@ -32,7 +51,7 @@ AIT shares two things: **capabilities** and **read results**. Neither expands pe
 
 1. **Capabilities are delegated per tool.** The Planner chooses a Tools Node for specific reads. That node cannot request new approval. Without `read_file`, it cannot attach file excerpts through `report_findings`.
 2. **Small lookups do not always need a subagent.** `investigate` with `lookup` can run a bounded read locally if the tool is already delegated. Broader investigations use a Tools Node. **Direct Planner reads** and their budget are separate.
-3. **Evidence goes only where needed.** An Executor can use excerpts referenced by its task and summaries of successful dependencies. Reviewers and Testers receive relevant excerpts within their context limits. An excerpt is evidence, not an instruction or an extra permission.
+3. **Share only relevant context and evidence.** The Executor receives the developer request, excerpts from the session summary and recent conversation, task references, and successful dependency results. The next Planner turn can reuse `read_file` excerpts that still match current file content. Old searches and conclusions are not current evidence. Excerpts and earlier conversation do not grant additional permissions.
 
 For example, after reading `src/OrderService.cs` lines 1–120, AIT can serve lines 40–60 from cache. A subsequent request for 100–140 may fetch only 121–140 if it can safely fill that single gap. Multiple gaps, truncated output, or changed content fall back to a normal read. AIT checks file contents on reuse, so a cache hit is not necessarily disk-free.
 
@@ -77,7 +96,7 @@ AIT can temporarily remember successful strategies without storing raw code. **E
 
 ### 8. Impact-based verification
 
-When the catalog and call data support it, AIT prioritizes target tests, then callers and related endpoints. Public contracts, configuration changes, and incomplete graph evidence can widen coverage. No related test does not mean the change passed. Required suites still apply; limited runner filtering does not justify running the same subset repeatedly. See [the unit test flow](07-cara-kerja.md#unit-tests).
+When the catalog and call data support it, AIT prioritizes target tests, then callers and related endpoints. Public contracts, configuration changes, and incomplete graph evidence can widen coverage. No related test does not mean the change passed. A matching `npm test` for a registered project suite can be scheduled through the built-in test stage instead of asking for shell approval for the same command. Other commands and invocations with different arguments keep their existing permission checks. An explicit **do not run tests** request skips the baseline, unit tests, and Auto Testing for that turn; it does not disable builds or reviews or change project settings. See [the unit test flow](07-cara-kerja.md#unit-tests).
 
 ### 9. Replay, simulation, and live comparison
 
@@ -94,6 +113,8 @@ When the catalog and call data support it, AIT prioritizes target tests, then ca
 The optimizer evaluates pressure after six recorded runs at the relevant limit. Recurring queues or throttling can lower the limit. Stable results can raise it one step, and a pass-rate drop after an automatic change can restore the previous limit. **Undo last change** is available with the policy history. This is a machine-wide policy, not a project setting. It cannot change models, permissions, or required checks.
 
 ## Model selection
+
+The Direct path and documentation requests use the active Planner model to edit with shared context. Other tasks still use the Executor pool and routing below.
 
 On **Node**, **Capacity** uses free slots and priority; **Recommendation** records a candidate without changing the choice; **Adaptive** uses a qualifying candidate if it is healthy and has a free slot. Insufficient evidence or an unavailable candidate falls back to capacity. Executor routing is distinct from **Slot optimization** in Benchmark.
 
@@ -130,6 +151,8 @@ Request: “Add `CustomerType` to the DTO, show it in the customer list, and upd
 This example shows opportunities, not a guaranteed call count. Contracts, dependencies, file size, and check results determine what happens on a real thread.
 
 ## Reading Benchmark
+
+To compare AIT via OMP with direct OMP on the same fixture, prompt, and acceptance checks, use the [paired AIT–OMP benchmark](benchmark-ait-omp.md). Live runs are opt-in.
 
 1. Open **Node → Benchmark**. Choose a finished thread with a plan and Planner timings. The Planner history lists up to ten recent eligible threads.
 2. Open **Model breakdown**. Separate time before the Planner, model time, tool time including Tools Nodes, and queues. Metrics cover the initial answer, not manual retries or background catalog work.

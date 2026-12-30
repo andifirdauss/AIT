@@ -6,15 +6,15 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    private async Task<int> LearnAsync(Pipeline pipeline, ExecutionSummary execution, VerificationReport? verification, TestingReport? testing)
+    private async Task LearnAsync(Pipeline pipeline, ExecutionSummary execution, VerificationReport? verification, TestingReport? testing)
     {
         var recorder = pipeline.Recorder;
         if (pipeline.UnitTests is not { } tests || recorder.Thread.Status != ThreadStatus.Completed || recorder.Thread.UnitTestJson is null
-            || (testing is null && recorder.Thread.TestingMs.HasValue)) return 0;
+            || (testing is null && recorder.Thread.TestingMs.HasValue)) return;
         try
         {
             var lessons = RegressionLessons.Build(tests, execution, verification, testing, secrets);
-            if (lessons.Count == 0) return 0;
+            if (lessons.Count == 0) return;
             // The answer is complete. A store outage must not change that outcome or block a client indefinitely.
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
             limit.CancelAfter(TimeSpan.FromSeconds(5));
@@ -22,14 +22,12 @@ public sealed partial class ThreadOrchestrator
             if (saved > 0)
                 recorder.Log(ActivityLevel.Info, Lang.T($"{saved} pelajaran regresi disimpan di Memori → Lesson.",
                     $"Saved {saved} regression lesson(s) in Memory → Lesson."));
-            return saved;
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not store regression lessons for {ThreadId}.", recorder.Thread.Id);
             recorder.Log(ActivityLevel.Warning, Lang.T("Pelajaran regresi tidak tersimpan. Hasil test tetap ada di thread.",
                 "Regression lessons could not be saved. Test results remain in the thread."));
-            return 0;
         }
     }
 }

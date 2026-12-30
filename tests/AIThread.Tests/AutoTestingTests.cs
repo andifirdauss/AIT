@@ -74,9 +74,8 @@ public class AutoTestingTests
         Assert.Contains("**Output API**", observer.Final);
         Assert.Contains("`GET /api/greeting` → **200 OK**", observer.Final);
         Assert.Contains("\"text\": \"Halo\"", observer.Final);
-        Assert.Contains("✅ **Sapaan** — 200 dengan text Halo.", observer.Final);
-        Assert.Contains(observer.Lines, l => l.Contains("🧪 Testing · API"));
-        Assert.Contains(observer.Lines, l => l.Contains("GET /api/greeting → 200 OK"));
+        Assert.Contains("OK: **Sapaan** — 200 dengan text Halo.", observer.Final);
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("GET /api/greeting"));
         Assert.DoesNotContain(observer.Lines, l => l.Contains(TesterTools.HttpRequest));
         Assert.Contains("# Testing", router.CallsTo(ScriptedAgent.Wrapper).Single().LastUser);
     }
@@ -99,7 +98,7 @@ public class AutoTestingTests
         };
         var plan = PlanWithTest(TestPlan.Ui, app.BaseUrl);
         plan.Test!.Scenarios[0].ExpectedBrowserResponses = [new("GET", "/api/auth/me", 401)];
-        await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(new FakeLauncher(browser)), detailed: true);
+        await using var harness = await CreateTestingHarnessAsync(services => services.AddSingleton<ITestBrowserLauncher>(new FakeLauncher(browser)));
         var router = harness.Router;
         router
             .On(ScriptedAgent.Planner, router.SubmitPlan(plan))
@@ -141,11 +140,11 @@ public class AutoTestingTests
         var measured = new[] { "appReadyMs", "browserMs", "modelMs" }.Sum(key => timings[key]!.GetValue<long>());
         Assert.InRange(measured, 0, thread.TestingMs!.Value);
 
-        Assert.Contains("🟡 **Selesai sebagian**", observer.Final);
+        Assert.Contains("**Selesai sebagian**", observer.Final);
         Assert.Contains("testing: 1 gagal", observer.Final);
-        Assert.Contains("❌ **Sapaan** — Masih tampil Hi.", observer.Final);
+        Assert.Contains("Gagal: **Sapaan** — Masih tampil Hi.", observer.Final);
         Assert.Contains("**Error di browser**", observer.Final);
-        Assert.Contains(observer.Lines, l => l.Contains(TesterTools.BrowserFill) && l.Contains("Nama ← \"AIT test\""));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains(TesterTools.BrowserFill));
     }
 
     [Fact]
@@ -205,7 +204,7 @@ public class AutoTestingTests
             Assert.Equal("npm run dev", launcher.Command?.Display);
             Assert.Equal(harness.Project.Root, launcher.Command?.WorkingDirectory);
             Assert.Equal(port.ToString(), launcher.Command?.Environment["PORT"]);
-            Assert.Contains(observer.Lines, l => l.Contains("AIT menjalankannya") && l.Contains("npm run dev"));
+            Assert.DoesNotContain(observer.Lines, l => l.Contains("npm run dev"));
             var report = JsonNode.Parse((await harness.LoadThreadAsync(result.ThreadId)).TestingJson!)!;
             Assert.Equal(TestingReport.Passed, report["outcome"]!.GetValue<string>());
             Assert.Contains("GET /api/greeting", launcher.App!.Requests);
@@ -233,7 +232,7 @@ public class AutoTestingTests
         var (result, observer) = await harness.RunAsync("Sapaan jadi Halo");
 
         Assert.Empty(router.CallsTo(ScriptedAgent.Tester));
-        Assert.Contains($"⚠️ Aplikasi belum jalan di `{baseUrl}` dan AIT gagal menjalankannya: `npm run dev` berhenti dengan exit code 1 sebelum menjawab. " +
+        Assert.Contains($"Peringatan: Aplikasi belum jalan di `{baseUrl}` dan AIT gagal menjalankannya: `npm run dev` berhenti dengan exit code 1 sebelum menjawab. " +
                         "Jalankan aplikasinya sendiri, lalu ulangi testing.", observer.Final);
         Assert.Contains("**Output aplikasi**", observer.Final);
         Assert.Contains("```text\nError: boom\n    at main.js:3\n```", observer.Final);
@@ -264,7 +263,7 @@ public class AutoTestingTests
         var (first, firstObserver) = await harness.RunAsync("Sapaan jadi Halo", ThreadSource.ClaudeCode, "chat-1");
 
         Assert.Equal(ThreadStatus.Completed, first.Status);
-        Assert.Contains("🔐 **Tester butuh login** — /api/greeting butuh login (`/login`)", firstObserver.Final);
+        Assert.Contains("**Tester butuh login** — /api/greeting butuh login (`/login`)", firstObserver.Final);
         Assert.Contains("`login <username> <password>`", firstObserver.Final);
         Assert.Contains("testing menunggu login", firstObserver.Final);
         var asked = JsonNode.Parse((await harness.LoadThreadAsync(first.ThreadId)).TestingJson!)!;
@@ -291,10 +290,10 @@ public class AutoTestingTests
 
         Assert.Equal(first.ThreadId, second.ThreadId);
         Assert.Contains(app.Bodies, b => b.Contains($"\"password\":\"{password}\"") && b.Contains("\"user\":\"admin\""));
-        Assert.Contains(secondObserver.Lines, l => l.Contains("Testing ulang") && l.Contains("login admin"));
-        Assert.Contains("**🧪 Testing** · API", secondObserver.Final);
+        Assert.DoesNotContain(secondObserver.Lines, l => l.Contains("login admin"));
+        Assert.Contains("**Testing** · API", secondObserver.Final);
         Assert.Contains("login `admin`", secondObserver.Final);
-        Assert.Contains("✅ **Sapaan** — Halo.", secondObserver.Final);
+        Assert.Contains("OK: **Sapaan** — Halo.", secondObserver.Final);
         Assert.DoesNotContain(password, secondObserver.Final);
         var thread = await harness.LoadThreadAsync(first.ThreadId);
         Assert.Equal(ThreadStatus.Completed, thread.Status);
@@ -365,8 +364,8 @@ public class AutoTestingTests
         Assert.Contains(app.Bodies, b => b.Contains("\"user\":\"atasan01\""));
         Assert.Contains("· akun `pengaju01`, `atasan01`", observer.Final);
         Assert.Contains($"password dev bawaan `{TestingSettings.DefaultDevPassword}`", observer.Final);
-        Assert.Contains("✅ **Approve** (`atasan01`) — Disetujui.", observer.Final);
-        Assert.Contains(observer.Lines, l => l.Contains("👤 PENGAJU01"));
+        Assert.Contains("OK: **Approve** (`atasan01`) — Disetujui.", observer.Final);
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("PENGAJU01"));
         var report = JsonNode.Parse((await harness.LoadThreadAsync(result.ThreadId)).TestingJson!)!;
         Assert.Equal(["pengaju01", "atasan01"], report["accounts"]!.AsArray().Select(a => a!.GetValue<string>()));
         Assert.DoesNotContain(TestingSettings.DefaultDevPassword, report.ToJsonString());
@@ -508,7 +507,6 @@ public class AutoTestingTests
         var (result, observer) = await harness.RunAsync("Sapaan jadi Halo");
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
-        Assert.Contains(observer.Lines, l => l.Contains("Mencari fitur login as"));
         // No hit in the code: no model was asked; the tester's observation is kept, unconfirmed.
         Assert.Empty(router.CallsTo(ScriptedAgent.ImpersonationDetector));
         var info = (await accounts.GetAsync(harness.ProjectId)).Settings.Impersonation!;
@@ -553,7 +551,7 @@ public class AutoTestingTests
         var (first, firstObserver) = await harness.RunAsync("Sapaan jadi Halo", ThreadSource.ClaudeCode, "chat-1");
 
         Assert.Equal(ThreadStatus.Completed, first.Status);
-        Assert.Contains("**🧭 Test lanjutan yang disarankan**", firstObserver.Final);
+        Assert.Contains("**Test lanjutan yang disarankan**", firstObserver.Final);
         Assert.Contains("1. **Approve level 1 oleh atasan** — Status harus pindah ke Menunggu HR. · `atasan01`", firstObserver.Final);
         Assert.Contains("`jalankan test lanjutan 1`", firstObserver.Final);
 
@@ -588,8 +586,7 @@ public class AutoTestingTests
 
         Assert.Equal(first.ThreadId, second.ThreadId);
         Assert.Contains(app.Bodies, b => b.Contains("\"no\":\"REQ-0123\"") && b.Contains("\"by\":\"atasan01\""));
-        Assert.Contains(secondObserver.Lines, l => l.Contains("Test lanjutan 1 · Approve level 1 oleh atasan"));
-        Assert.Contains("✅ **Approve** (`atasan01`) — Menunggu HR.", secondObserver.Final);
+        Assert.Contains("OK: **Approve** (`atasan01`) — Menunggu HR.", secondObserver.Final);
         Assert.Contains("2. **Approve level 2 oleh HR**", secondObserver.Final);
         Assert.Contains("Perlu: Akun uji dengan peran HR.", secondObserver.Final);
 
@@ -682,8 +679,7 @@ public class AutoTestingTests
 
         Assert.Equal(first.ThreadId, run.ThreadId);
         Assert.Contains(app.Bodies, b => b.Contains("\"no\":\"REQ-0123\""));
-        Assert.Contains(ranObserver.Lines, l => l.Contains("Skenario approve-level-1-oleh-atasan · langkah 1/1 · approve · atasan01"));
-        Assert.Contains("✅ **1. approve oleh Atasan** (`atasan01`) — Menunggu HR.", ranObserver.Final);
+        Assert.Contains("OK: **1. approve oleh Atasan** (`atasan01`) — Menunggu HR.", ranObserver.Final);
         Assert.Contains("1 dari 1 langkah lolos", ranObserver.Final);
         var scenario = Assert.Single(await harness.Service<ITestScenarioService>().ListAsync(harness.ProjectId));
         Assert.Equal((TestingReport.Passed, 2), (scenario.LastOutcome, scenario.Version));
@@ -731,8 +727,8 @@ public class AutoTestingTests
         var (_, observer) = await harness.RunAsync($"jalankan skenario {scenario.Slug}", ThreadSource.ClaudeCode, "chat-1");
 
         Assert.Single(router.CallsTo(ScriptedAgent.Tester).Where(c => c.LastUser.Contains("of the scenario")).GroupBy(c => c.LastUser));
-        Assert.Contains("❌ **1. edit oleh Pengaju** (`pengaju01`) — Tombol simpan tidak ada.", observer.Final);
-        Assert.Contains("🚫 **2. submit oleh Pengaju** (`pengaju01`) — Langkah sebelumnya tidak lolos", observer.Final);
+        Assert.Contains("Gagal: **1. edit oleh Pengaju** (`pengaju01`) — Tombol simpan tidak ada.", observer.Final);
+        Assert.Contains("Terhalang: **2. submit oleh Pengaju** (`pengaju01`) — Langkah sebelumnya tidak lolos", observer.Final);
         Assert.Equal(TestingReport.Failed, Assert.Single(await harness.Service<ITestScenarioService>().ListAsync(harness.ProjectId)).LastOutcome);
     }
 
@@ -863,7 +859,7 @@ public class AutoTestingTests
         Assert.Empty(router.CallsTo(ScriptedAgent.Tester));
         var report = JsonNode.Parse((await harness.LoadThreadAsync(result.ThreadId)).TestingJson!)!;
         Assert.Equal(TestingReport.Skipped, report["outcome"]!.GetValue<string>());
-        Assert.Contains("**🧪 Testing** dilewati — Hanya refactor.", observer.Final);
+        Assert.Contains("**Testing** dilewati — Hanya refactor.", observer.Final);
     }
 
     [Fact]
@@ -981,16 +977,13 @@ public class AutoTestingTests
 
         var text = FinalReport.Testing(report);
 
-        Assert.StartsWith("\n\n**🧪 Testing** · API · `http://localhost:5000`", text);
+        Assert.StartsWith("\n\n**Testing** · API · `http://localhost:5000`", text);
         Assert.Contains("`POST /api/x?y=1` → **201 Created** · 12 ms", text);
         Assert.Contains("````text\nline 1 ```", text);
         Assert.Contains("line 30 ```\n…\n````", text);
         Assert.DoesNotContain("line 31", text);
         Assert.Equal("testing lolos", FinalReport.TestingLabel(report));
-        var plain = FinalReport.Testing(report, visual: false);
-        Assert.Contains("- OK: **A** — ok", plain);
-        Assert.DoesNotContain("🧪", plain);
-        Assert.Contains("````text\nline 1 ```", plain);
+        Assert.Contains("- OK: **A** — ok", text);
     }
 
     [Fact]
@@ -1029,9 +1022,9 @@ public class AutoTestingTests
         Assert.Contains(pipeline.Issues, i => i.Contains("belum ada node Tester aktif"));
     }
 
-    private static async Task<OrchestrationHarness> CreateTestingHarnessAsync(Action<IServiceCollection>? services = null, bool tester = true, bool detailed = false)
+    private static async Task<OrchestrationHarness> CreateTestingHarnessAsync(Action<IServiceCollection>? services = null, bool tester = true)
     {
-        var harness = await OrchestrationHarness.CreateAsync(s => s.CliOutputDetail = detailed ? CliOutputDetail.Detailed : CliOutputDetail.Standard, services);
+        var harness = await OrchestrationHarness.CreateAsync(configureServices: services);
         harness.Project.Write(GreeterFile, Greeter);
         await harness.AddNodeAsync(NodeRole.Planner, "planner-model", autoTesting: true);
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");

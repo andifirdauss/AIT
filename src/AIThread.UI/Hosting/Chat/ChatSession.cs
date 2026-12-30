@@ -27,6 +27,7 @@ public sealed class ChatSession
     private Guid? _lastThread;
     private string _sessionId;
     private ChatSessionDto? _resumed;
+    private string _draft = string.Empty;
 
     // resumed: the session to go on with (-c/-r); null starts a new one.
     public ChatSession(ChatApiClient api, ChatRenderer renderer, ProjectDto project, ChatSessionDto? resumed = null)
@@ -65,7 +66,8 @@ public sealed class ChatSession
         using var myTasks = new MyTaskClient(_api.Port);
         while (true)
         {
-            var input = _editor.Read();
+            var input = _editor.Read(_draft);
+            _draft = string.Empty;
             if (input.Exit) return 0;
 
             var text = input.Text!.Trim();
@@ -94,10 +96,10 @@ public sealed class ChatSession
                     _renderer.Info(Lang.T($"Tugas Saya: {count}", $"My Tasks: {count}"));
 
                 var threadId = await _api.StartThreadAsync(_project.Id, prompt, images, _sessionId, cancellationToken);
-                if (await _api.GetRepoNoticeAsync(_project.Id, TextLanguage.LangOfPrompt(prompt), cancellationToken) is { } notice)
-                    _renderer.Info(notice);
-                // The prompt answered a planner question of the last thread: that thread goes on, from AwaitingInput.
+                // A reply may resume the same thread from AwaitingInput.
+                var notice = _api.GetRepoNoticeAsync(_project.Id, TextLanguage.LangOfPrompt(prompt), cancellationToken);
                 await RunThreadAsync(threadId, restarted: threadId == _lastThread, cancellationToken);
+                if (await notice is { } message) _renderer.Info(message);
             }
             catch (ChatApiException ex)
             {
@@ -136,9 +138,9 @@ public sealed class ChatSession
                 case "/open":
                     Cli.OpenBrowser(_lastThread is { } last ? _api.ThreadUrl(last) : _api.BaseUrl);
                     return true;
-                case "/verbose":
-                    _renderer.Verbose = !_renderer.Verbose;
-                    _renderer.Info(_renderer.Verbose ? Lang.T("Output tugas ditampilkan.", "Task output shown.") : Lang.T("Output tugas disembunyikan.", "Task output hidden."));
+                case "/progress":
+                    if (_lastThread is { } lastId) await _follower.HistoryAsync(lastId, cancellationToken);
+                    else _renderer.Info(Lang.T("Belum ada thread di sesi ini.", "No thread in this session yet."));
                     return true;
                 case "/clear":
                     _attachments.Clear();
@@ -217,6 +219,7 @@ public sealed class ChatSession
         }
 
         _sessionId = session.SessionId;
+        _lastThread = null;
         _attachments.Clear();
         await RecapAsync(session, cancellationToken);
     }
@@ -230,12 +233,12 @@ public sealed class ChatSession
     }
 
     // The last turns of a resumed session, so the developer sees where it stopped; its last thread becomes the one
-    // /retry, /open and /cancel act on.
+    // /progress, /retry, /open and /cancel act on.
     private async Task RecapAsync(ChatSessionDto session, CancellationToken cancellationToken)
     {
         var threads = await _api.GetSessionThreadsAsync(_project.Id, session.SessionId, RecapTurns, cancellationToken);
-        _lastThread = threads.FirstOrDefault()?.Id;
-        _renderer.Recap(session, threads.Reverse().ToList(), DateTime.UtcNow);
+        _lastThread = ChatSessions.LastThread(threads, _project.Id, session.SessionId);
+        _renderer.Recap(session, threads.Where(t => t.ProjectId == _project.Id && t.SessionId == session.SessionId).Reverse().ToList(), DateTime.UtcNow);
     }
 
     // Follows the thread, and the thread that goes on after a permission answer, until one ends without a request.
@@ -245,9 +248,12 @@ public sealed class ChatSession
     private async Task RunThreadAsync(Guid threadId, bool restarted, CancellationToken cancellationToken)
     {
         Guid? current = threadId;
+        Guid? shown = null;
         while (current is { } id)
         {
             _lastThread = id;
+            if (shown != id) _renderer.Info(ChatRenderer.Identity(_project.Name, id));
+            shown = id;
             var url = _api.ThreadUrl(id);
             var followed = await _follower.FollowAsync(id, interactive: true, restarted, cancellationToken);
             restarted = false;
@@ -258,9 +264,22 @@ public sealed class ChatSession
             }
 
             var detail = followed.Detail!;
-            var approval = await _follower.PendingApprovalAsync(detail, interactive: true, cancellationToken);
+            var command = followed.CommandInProgress ?? new ChatThreadState(id);
+            PendingApprovalDto? approval;
+            try
+            {
+                approval = await _follower.PendingApprovalAsync(detail, interactive: true, cancellationToken, command);
+            }
+            catch (ChatApiException)
+            {
+                // The answer is already available even if the separate approval endpoint is offline.
+                _renderer.Summary(detail, url);
+                _renderer.Warning(Lang.T($"Tidak bisa memeriksa izin. Periksa {url}", $"Could not check permissions. See {url}"));
+                return;
+            }
             if (approval is null)
             {
+                _draft = command.Input;
                 _renderer.Summary(detail, url);
                 return;
             }
@@ -269,7 +288,7 @@ public sealed class ChatSession
             if (approval.AfterThread) _renderer.Summary(detail, url);
             _renderer.Approval(approval, url);
 
-            var answer = await AskAsync(id, approval, cancellationToken);
+            var answer = await AskAsync(id, approval, command, cancellationToken);
             Guid? next;
             if (answer.Leave)
             {
@@ -308,7 +327,7 @@ public sealed class ChatSession
     // request disappears and the thread that went on is looked up.
     // Tujuan: menampilkan pilihan approval dan mengubah input pengguna menjadi keputusan thread.
     // Edge case: Esc/Ctrl+C membiarkan approval menunggu; approval yang sudah dijawab di tempat lain mengembalikan thread lanjutan.
-    private async Task<ApprovalAnswer> AskAsync(Guid threadId, PendingApprovalDto approval, CancellationToken cancellationToken)
+    private async Task<ApprovalAnswer> AskAsync(Guid threadId, PendingApprovalDto approval, ChatThreadState command, CancellationToken cancellationToken)
     {
         var options = ChatRenderer.ApprovalOptions(approval);
         var later = Lang.T("Nanti — biarkan menunggu, jawab di halaman thread", "Later — leave it waiting, answer on the thread page");
@@ -328,6 +347,28 @@ public sealed class ChatSession
                 while (Console.KeyAvailable)
                 {
                     var key = Console.ReadKey(intercept: true);
+                    if (command.HandleKey(key))
+                    {
+                        if (command.Overlay)
+                        {
+                            menu.Close(null);
+                            try
+                            {
+                                await _follower.HistoryAsync(threadId, cancellationToken);
+                            }
+                            catch (ChatApiException ex)
+                            {
+                                _renderer.Warning(ex.Message);
+                            }
+                            command.CloseOverlay();
+                            // The permission may have changed on the thread page while history was open.
+                            if (await _api.GetApprovalAsync(threadId, cancellationToken) is not { } current || current.Text != approval.Text)
+                                return answer = new ApprovalAnswer(null, Leave: false, Elsewhere: true, threadId);
+                        }
+                        if (command.Input.Length > 0) menu.Show(["› " + command.Input]);
+                        else menu.Draw();
+                        continue;
+                    }
                     if (key.Key == ConsoleKey.Escape || key.Key == ConsoleKey.C && (key.Modifiers & ConsoleModifiers.Control) != 0)
                         return answer = new ApprovalAnswer(null, Leave: true, Elsewhere: false);
                     if (key.Key is ConsoleKey.UpArrow or ConsoleKey.DownArrow)
@@ -369,7 +410,7 @@ public sealed class ChatSession
           Alt+V lampirkan gambar clipboard · Ctrl+V gambar atau teks clipboard (bila terminal meneruskannya, lihat docs) · tarik file gambar ke terminal
           @path/gambar.png lalu spasi/Enter lampirkan file (png, jpg, gif, webp; maks 6 gambar, 6 MB per gambar)
           Paste lebih dari 10 baris atau 1000 karakter menjadi [Paste #N, …], dikirim sebagai teks utuh
-          Saat thread berjalan: Ctrl+C dua kali batalkan · Esc lepas (thread lanjut) · v output tugas
+          Saat thread berjalan: /progress lalu Enter lihat progres · Esc tutup progres · Ctrl+C dua kali batalkan · Esc di luar progres lepas thread
           Saat diminta izin: ↑/↓ + Enter, atau langsung y sekali · a selalu · p selalu untuk pola · s selalu semua perintah · n tolak · Esc nanti
         """,
         """
@@ -379,7 +420,7 @@ public sealed class ChatSession
           Alt+V attach the clipboard image · Ctrl+V the clipboard image or text (when the terminal passes it on, see the docs) · drag image files onto the terminal
           @path/image.png then space/Enter attach a file (png, jpg, gif, webp; at most 6 images, 6 MB each)
           A paste over 10 lines or 1000 characters becomes [Paste #N, …], sent as the full text
-          While a thread runs: Ctrl+C twice cancel · Esc detach (the thread goes on) · v task output
+          While a thread runs: /progress then Enter shows progress · Esc closes it · Ctrl+C twice cancels · Esc outside progress detaches
           When asked for permission: ↑/↓ + Enter, or at once y once · a always · p always for the pattern · s always every command · n deny · Esc later
         """);
 }

@@ -12,11 +12,9 @@ public sealed record ReviewResult(bool Approved, string? Summary, IReadOnlyList<
     public static ReviewResult Failed(string error) => new(true, null, [], 0, error);
 }
 
-// One call: the request, the plan and contract, every task's diff and the build result in; the problems that break
-// the request out, each phrased as an instruction an executor can apply to one file.
+// One call: the request, plan, contract, task outcomes and current workspace/build evidence in; the problems that
+// break the request out, each phrased as an instruction an executor can apply to one file.
 public sealed partial class ReviewerAgent(INodeCaller caller, INodePromptBuilder prompts) : IReviewerAgent
 {
     public const int MaxIssues = 20;
-    private const int MaxDiffLinesPerTask = 150;
-    private const int MaxInstructionChars = 1500;
 }

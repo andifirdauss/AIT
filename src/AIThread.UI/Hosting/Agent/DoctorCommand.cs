@@ -54,6 +54,7 @@ public static class DoctorCommand
         bool Done(string id) => setup?.Steps.FirstOrDefault(s => s.Id == id)?.Done == true;
         var fixes = FixesFor(new DoctorFacts(localDbNeeded, localDbFound, running, Done("system"), Done("nodes"), Done("router"), engines.Any(e => e.Installed), project is not null));
         var settings = SkillSettings.Load();
+        var adapters = SkillInstaller.CurrentUser().InspectAdapters();
 
         if (json)
         {
@@ -70,6 +71,7 @@ public static class DoctorCommand
                 engines = engines.Select(e => new { e.Tool, e.Installed, e.Version }),
                 project = project is null ? null : new { project.Name, root = project.RootPath },
                 skill = new { settings.Declined, disabled = settings.IsDisabled(project?.RootPath ?? folder) },
+                adapters,
                 fixes
             });
             return 0;
@@ -81,6 +83,13 @@ public static class DoctorCommand
         Console.WriteLine($"  Server   : {(running ? Lang.T("berjalan", "running") : Lang.T("tidak berjalan", "not running"))}");
         foreach (var step in setup?.Steps ?? []) Console.WriteLine($"  {(step.Done ? "[x]" : "[ ]")} {step.Title}");
         Console.WriteLine($"  Project  : {project?.Name ?? Lang.T("folder ini belum terdaftar", "this folder is not registered")}");
+        foreach (var adapter in adapters)
+        {
+            var version = adapter.InstalledVersion is null ? "" : $" (AIT {adapter.InstalledVersion}, {adapter.Variant})";
+            Console.WriteLine($"  {adapter.Cli}{version}: {adapter.Message}");
+            if (adapter.Backup is not null) Console.WriteLine($"    {Lang.T("Cadangan", "Backup")}: {adapter.Backup}");
+            if (adapter.RollbackCommand is not null) Console.WriteLine($"    {Lang.T("Pulihkan", "Restore")}: {adapter.RollbackCommand}");
+        }
         if (fixes.Count == 0) Console.WriteLine(Lang.T("Siap dipakai.", "Ready."));
         foreach (var fix in fixes) Console.WriteLine($"{Lang.T("Langkah berikutnya", "Next step")}: {fix.Message}{(fix.Command is null ? string.Empty : $" ({fix.Command})")}");
         return 0;

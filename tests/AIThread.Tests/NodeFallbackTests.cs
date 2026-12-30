@@ -44,8 +44,8 @@ public class NodeFallbackTests
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Equal(["planner-1", "planner-2", "planner-3"], router.CallsTo(ScriptedAgent.Planner).Select(c => c.Model));
-        Assert.Contains(observer.Lines, l => l.Contains("→ pindah ke planner-2"));
-        Assert.Contains(observer.Lines, l => l.Contains("→ pindah ke planner-3"));
+        Assert.Equal(2, observer.Lines.Count(l => l.Contains("Beralih ke model cadangan")));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("planner-2") || l.Contains("planner-3"));
         Assert.Equal("planner-3", (await harness.LoadThreadAsync(result.ThreadId)).PlannerModel);
     }
 
@@ -89,8 +89,8 @@ public class NodeFallbackTests
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
         Assert.Equal(["executor-main", "executor-backup"], router.CallsTo(ScriptedAgent.Executor).Select(c => c.Model));
-        // One entry, wrapped at the stepper width.
-        Assert.Contains(observer.Lines, l => l.Contains("🟡 Executor T1 executor-main tidak tersedia (rate limit 429) → pindah ke") && l.Contains("executor-backup"));
+        Assert.Contains(observer.Lines, l => l.Contains("Beralih ke model cadangan") && l.Contains("Batas penggunaan"));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("429") || l.Contains("executor-backup"));
 
         var task = Assert.Single((await harness.LoadThreadAsync(result.ThreadId)).Tasks);
         Assert.Equal(ThreadTaskStatus.Succeeded, task.Status);

@@ -8,13 +8,15 @@ using AIThread.Service.Workspace;
 
 namespace AIThread.Service.Orchestration;
 
-// Investigations in flight and task results belong to the recorder. Only validated read_file excerpts can be shared.
-internal sealed class WorkflowContext(Guid? projectId = null, ThreadSource source = default, string? sessionId = null)
+// Investigations in flight and task results belong to the recorder. Only checked file evidence crosses turns.
+internal sealed partial class WorkflowContext(Guid? projectId = null, ThreadSource source = default, string? sessionId = null,
+    string? branch = null, string? commit = null)
 {
     private readonly Lock _gate = new();
     private EvidenceStore _store = new();
     private ISecretGuard? _guard;
     private string? _root;
+    private SessionWorkingSet? _working;
     private readonly Dictionary<(string Tool, string Key, EvidenceVersion? Version, long Epoch), TaskCompletionSource<PlannerToolOutcome>> _reads = [];
     private readonly Dictionary<string, TaskResult> _completed = new(StringComparer.OrdinalIgnoreCase);
     private string? _folderMap;
@@ -31,13 +33,19 @@ internal sealed class WorkflowContext(Guid? projectId = null, ThreadSource sourc
     internal void Bind(ProjectContext project, WorkspaceScope scope, ThreadRequest request, ISecretGuard guard)
     {
         if (_guard is not null) _store = new();
+        _working = null;
         _guard = guard;
         _root = scope.Root;
         if (!string.IsNullOrWhiteSpace(sessionId) && sessionId == request.SessionId && source == request.Source &&
             projectId == project.ProjectId && projectId == request.ProjectId && projectId != Guid.Empty &&
             System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(project.RootPath)) == _root &&
-            guard.EvidenceScope is { } security)
-            _store = EvidenceStore.ForSession(project.ProjectId, source, sessionId, project.Key, _root, security.Identity);
+            guard.EvidenceScope is { } security &&
+            scope.TryNormalize(request.WorkingDirectory ?? scope.Root, out var workspace, out _) && scope.IsInside(workspace) &&
+            WorkingInputs.Repository(scope.Root, branch, commit) is { } repository)
+        {
+            _store = EvidenceStore.ForSession(project.ProjectId, source, sessionId, project.Key, _root, workspace, security.Identity, repository);
+            _working = new(_store, scope, guard, repository, branch, commit);
+        }
     }
 
     public void WorkspaceChanged(string fullPath)
@@ -82,11 +90,14 @@ internal sealed class WorkflowContext(Guid? projectId = null, ThreadSource sourc
         var first = PlannerToolRunner.Int(args, "startLine");
         var last = PlannerToolRunner.Int(args, "endLine");
         var path = PlannerToolRunner.Str(args, "path");
-        var epoch = _store.Epoch;
         var file = tool == PlannerTools.ReadFile ? Open(scope, path) : null;
+        var outlined = tool == PlannerTools.CodeOutline && _working is not null ? Open(scope, path) : null;
+        var epoch = _store.Epoch;
+        if (file is { } sourceFile) ThreadBenchmark.Current?.FileRead(sourceFile.Key, sourceFile.Version.Content, first, last);
         (int From, int To)? gap = null;
         if (file is { } eligible && _store.Find(eligible, first, last, out gap) is { } saved)
         {
+            _working?.Observe(eligible, first, last, epoch);
             ThreadBenchmark.Current?.ToolRead(reused: true);
             return new(saved, null);
         }
@@ -129,6 +140,8 @@ internal sealed class WorkflowContext(Guid? projectId = null, ThreadSource sourc
             var result = await read();
             cancellationToken.ThrowIfCancellationRequested();
             if (file is { } original) Save(original, result, first, last);
+            if (outlined is { } inspected && !result.IsError && !result.Output.StartsWith("Error:", StringComparison.Ordinal) &&
+                Open(scope, path) == inspected) _working!.Observe(inspected, null, null, epoch, outline: true);
             completion.TrySetResult(result);
             return result;
         }
@@ -161,18 +174,28 @@ internal sealed class WorkflowContext(Guid? projectId = null, ThreadSource sourc
             if (_guard is not null ? !_guard.CanPrepare(after.Full, content, keys) :
                 SecretRules.Redact(content, SecretRules.IsConfigFile(after.Full), keys, static (_, _) => string.Empty) != content) return false;
             _store.Save(after, slice, epoch);
+            _working?.Observe(after, first, last, epoch);
             return true;
         }
     }
 
-    private EvidenceFile? Open(WorkspaceScope scope, string? path) =>
-        _root is not null && _root != scope.Root ? null : EvidenceFile.Open(scope, path, _guard);
+    private EvidenceFile? Open(WorkspaceScope scope, string? path)
+    {
+        if (_root is not null && _root != scope.Root) return null;
+        if (_working is not null && !_working.CanRead()) return null;
+        return EvidenceFile.Open(scope, path, _guard);
+    }
 
     public string? ReuseFile(WorkspaceScope scope, string path, int? first, int? last) =>
         Open(scope, path) is { } file && _store.Find(file, first, last, out _) is { Length: <= WorkspaceTools.MaxOutputChars } result
             ? result : null;
 
     internal EvidenceStore Evidence => _store;
+
+    internal string SessionEvidenceBrief(WorkspaceScope scope, IEnumerable<string> candidates, IReadOnlySet<string> included,
+        int limit, CancellationToken cancellationToken = default) =>
+        _working is null || scope.Root != _root || limit <= 0 ? string.Empty :
+            _working.Brief(scope, candidates, included, limit, cancellationToken);
 
     public string EvidenceBrief(WorkspaceScope scope, IEnumerable<PlanTask> tasks, int limit)
     {

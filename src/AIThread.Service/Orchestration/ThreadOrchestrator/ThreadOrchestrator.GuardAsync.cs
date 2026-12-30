@@ -33,9 +33,10 @@ public sealed partial class ThreadOrchestrator
         {
             // Tasks that finished before the cancel may have written files.
             CodeChanged(request.ProjectId, thread.Id);
-            await progress.CloseAsync();
             await MarkUnfinishedTasksCancelledAsync(thread.Id);
-            await FinishAsync(recorder, ThreadStatus.Cancelled, null, total, 0, null, Lang.T("Thread dibatalkan.", "Thread cancelled."));
+            var message = Lang.T("Thread dibatalkan.", "Thread cancelled.") + await RecoveryHintAsync(thread);
+            await FinishAsync(recorder, ThreadStatus.Cancelled, null, total, 0, null, message);
+            await progress.FinalAsync(message + FinalReport.BusinessMemory(recorder.Investigation), CancellationToken.None);
             recorder.Log(ActivityLevel.Warning, Lang.T("Thread dibatalkan.", "Thread cancelled."));
             return new ThreadResult(thread.Id, ThreadStatus.Cancelled, progress.Transcript, TotalTokens(thread));
         }

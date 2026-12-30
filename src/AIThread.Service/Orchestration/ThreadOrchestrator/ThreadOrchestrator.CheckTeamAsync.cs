@@ -36,7 +36,7 @@ public sealed partial class ThreadOrchestrator
         if (choice == ApprovalDecision.Once && conflicts.All(previous!.Covers)) return null;
         if (choice == ApprovalDecision.WaitForTeam)
         {
-            await progress.StepAsync(Lang.T("Menunggu pekerjaan tim selesai", "Waiting for team work to finish"), token);
+            await progress.NoticeAsync(Lang.T("Menunggu pekerjaan tim selesai", "Waiting for team work to finish"), token);
             for (var i = 0; i < 24 && conflicts.Count > 0 && !active.Warned; i++)
             {
                 await Task.Delay(TimeSpan.FromSeconds(5), token);
@@ -53,7 +53,7 @@ public sealed partial class ThreadOrchestrator
                 await team.AnnounceAsync(active, remaining, token);
                 return null;
             }
-            await progress.StepAsync(Lang.T("Branch baru tidak dapat dibuat. Periksa HEAD dan perubahan lokal.",
+            await progress.NoticeAsync(Lang.T("Branch baru tidak dapat dibuat. Periksa HEAD dan perubahan lokal.",
                 "Could not create a branch. Check HEAD and local changes."), token);
         }
         // "Independent" is not consent for formerly conflicting tasks, even if the other thread just ended.
@@ -64,11 +64,10 @@ public sealed partial class ThreadOrchestrator
         if (choice == ApprovalDecision.Independent && pending!.Request.AllowIndependent && independent.Count > 0 && !active.Warned)
         {
             input.Scope.AllowWrites(plan.OutsideFolders ?? []);
-            await progress.StepAsync(Lang.T($"Menjalankan {independent.Count} tugas tanpa benturan dulu.",
+            await progress.NoticeAsync(Lang.T($"Menjalankan {independent.Count} tugas tanpa benturan dulu.",
                 $"Running {independent.Count} independent task(s) first."), token);
             await recorder.UpdateThreadAsync(t => t.Status = ThreadStatus.Executing);
             await stream.RunIndependentAsync(plan, independent, token);
-            await recorder.UpdateThreadAsync(t => t.PlanJson = plan.ToJson());
             independent.Clear();
         }
 
@@ -81,8 +80,8 @@ public sealed partial class ThreadOrchestrator
         recorder.Log(ActivityLevel.Warning, warning + " " + string.Join("; ", items.Select(i => i.Target + " · " + i.Detail)));
         if (!input.CanApprove)
         {
-            await progress.StepAsync(warning, token);
-            foreach (var item in items) await progress.DetailAsync($"{item.Target}: {item.Detail}", token);
+            await progress.NoticeAsync(warning, token);
+            foreach (var item in items) await progress.NoticeAsync($"{item.Target}: {item.Detail}", token);
             return null;
         }
         await stream.DrainAsync();

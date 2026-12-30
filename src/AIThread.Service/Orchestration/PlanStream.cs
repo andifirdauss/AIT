@@ -80,6 +80,19 @@ public sealed class PlanStream
         _nextOrder = (earlierResults?.Count ?? 0) + 1;
     }
 
+    internal RecoveryCheckpoint? Recovery { get; set; }
+
+    internal async Task<string> StorePlanAsync(ThreadPlan plan, CancellationToken token)
+    {
+        if (Recovery is null || plan.Tasks.Count == 0) return plan.ToJson();
+        try { return await Recovery.StoreAsync(plan, _scope, _recorder, token); }
+        catch
+        {
+            await DrainAsync();
+            throw;
+        }
+    }
+
     public bool ExecutesEarly { get; private set; }
     internal void Defer() => ExecutesEarly = false;
     internal bool Sent(PlanTask task) => _dispatched.Contains(task.Id);
@@ -180,6 +193,10 @@ public sealed class PlanStream
         if (!ExecutesEarly || added.Count == 0) return added;
 
         _scope.AllowWrites(_folders);
+        // A crash between releasing a batch and saving its plan must not strand its task rows or writes.
+        Committed.OutsideFolders = merged.OutsideFolders;
+        var stored = await StorePlanAsync(Committed, cancellationToken);
+        await _recorder.UpdateThreadAsync(t => t.PlanJson = stored);
         var entities = await _recorder.CreateTasksAsync(new ThreadPlan { Tasks = added }, _nextOrder);
         _nextOrder += added.Count;
         foreach (var task in added) _dispatched.Add(task.Id);
@@ -187,7 +204,6 @@ public sealed class PlanStream
         var batch = new FeedBatch(new ThreadPlan { Summary = Committed.Summary, Contract = Committed.Contract.ToList() }, added, entities);
         _dispatch = DispatchAsync(_dispatch, batch);
         _run ??= StartRun(new ThreadPlan());
-        await _recorder.UpdateThreadAsync(t => t.PlanJson = Committed.ToJson());
         return added;
     }
 
@@ -203,7 +219,12 @@ public sealed class PlanStream
     {
         // Close the baseline for the whole approved plan before the first independent file is changed.
         if (_beforeRun is not null) await _beforeRun(plan, cancellationToken);
-        var part = new ThreadPlan { Summary = plan.Summary, Contract = plan.Contract, Tasks = tasks, Tests = plan.Tests };
+        var part = new ThreadPlan { Direct = plan.Direct, Summary = plan.Summary, Contract = plan.Contract, Tasks = tasks, Tests = plan.Tests };
+        // The pending team's choice does not authorize a retry of the conflicting part, even after a restart.
+        var authorized = new ThreadPlan { Direct = plan.Direct, Summary = plan.Summary, Contract = plan.Contract,
+            Tasks = plan.Tasks.Where(t => Sent(t) || tasks.Contains(t)).ToList(), OutsideFolders = plan.OutsideFolders };
+        var stored = await StorePlanAsync(authorized, cancellationToken);
+        await _recorder.UpdateThreadAsync(t => t.PlanJson = stored);
         var entities = await _recorder.CreateTasksAsync(part, _nextOrder);
         _final = new FeedBatch(part, tasks, entities);
         await RunAsync();

@@ -12,6 +12,7 @@ namespace AIThread.Service.Implementations;
 public sealed partial class ThreadService(
     IDbContextFactory<AIThreadDbContext> dbFactory,
     IThreadRegistry registry,
+    ISettingService settings,
     IPendingQuestionStore questions,
     IEventBus eventBus,
     ILogger<ThreadService> logger) : IThreadService

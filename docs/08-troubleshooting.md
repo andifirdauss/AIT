@@ -57,14 +57,8 @@ token. Kolom token planner di detail thread menunjukkan pemakaian sebenarnya bes
 - Atau jadikan model planner sebuah **combo** 9router (mis. Claude → model lain) supaya fallback terjadi di 9router.
 - Kurangi slot node planner bila beberapa thread berjalan bersamaan, atau turunkan Pengaturan → *Langkah planner*.
 
-**Footer tidak menampilkan *Sisa kuota***
-- 9router di komputer lain dengan *Require login* aktif (bawaan 9router): API `/api/usage` menolak AIT, dan log AIT
-  menulis *Kuota provider tidak bisa dibaca* sekali. Matikan *Require login* di 9router tersebut. 9router di komputer
-  yang sama tidak perlu diubah karena AIT masuk dengan token CLI lokal. Bila log menyebut *menolak token CLI lokal*,
-  restart 9router (atau matikan *Require login*).
-- Model node berasal dari akun API key biasa (mis. provider *compatible*) atau provider yang kuotanya tidak bisa dibaca
-  9router — bagian ini memang hanya untuk langganan/OAuth yang ditampilkan 9router di halaman *Usage*-nya.
-- 9router tidak menjawab dalam 10 detik; footer dikirim tanpa kuota. Thread berikutnya mencoba lagi.
+**Panel progres tidak muncul**
+Jawaban di bawah dua detik dan request *passthrough* tidak membuka panel. Pastikan progres CLI aktif, adapter sudah diperbarui, dan terminal interaktif dipakai. Untuk melihat riwayat sesi, ketik `/progress` di klien yang mendukungnya. Kuota provider bisa dilihat di halaman *Usage* 9router, bukan di jawaban CLI.
 
 **"Model '…' tidak merespons dalam N detik"** / **"… CLI belum selesai menjawab dalam N detik"**
 Naikkan Pengaturan → *Timeout (detik)*, atau pakai model yang lebih cepat (mis. node Planner `cli:claude:sonnet`).

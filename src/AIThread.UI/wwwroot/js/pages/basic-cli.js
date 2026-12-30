@@ -221,15 +221,18 @@
         const permission = scope === 'Project'
           ? (isEn ? `Allow AIT to set up ${destination} for this project only.` : `Izinkan AIT mengatur koneksi ke ${destination} untuk proyek ini saja.`)
           : (isEn ? `Allow AIT to set up ${destination} in the global CLI configuration for all projects.` : `Izinkan AIT mengatur koneksi ke ${destination} di konfigurasi global CLI untuk semua proyek.`);
+        const configure = !current.enabled || current.adapter?.ready === false;
         details.querySelector('[data-target]').innerHTML = `<p class="small text-break">${label}<br>${escapeHtml(current.path)}</p>
-          ${current.enabled ? '' : consent(permission)}
-          ${submit(current.enabled ? t('Gunakan CLI ini', 'Use this CLI') : t('Hubungkan ke AIT', 'Connect to AIT'))}`;
+          ${current.adapter ? `<p class="small text-break">${escapeHtml(current.adapter.message)}</p>` : ''}
+          ${configure ? consent(permission) : ''}
+          ${submit(configure ? t('Hubungkan ke AIT', 'Connect to AIT') : t('Gunakan CLI ini', 'Use this CLI'))}`;
         save(async () => {
-          const connected = current.enabled ? (await cliStatus(selected, projectId, proxyBaseUrl)).active === scope
-            : (await api.put(`/api/cli/${encodeURIComponent(selected.id)}/toggle`, {
-              scope, projectId: scope === 'Project' ? projectId : null, enabled: true, proxyBaseUrl
-            })).enabled;
+          const applied = configure ? await api.put(`/api/cli/${encodeURIComponent(selected.id)}/toggle`, {
+            scope, projectId: scope === 'Project' ? projectId : null, enabled: true, proxyBaseUrl
+          }) : null;
+          const connected = applied ? applied.enabled : (await cliStatus(selected, projectId, proxyBaseUrl)).active === scope;
           if (!connected) throw new Error(t('CLI belum terhubung. Periksa konfigurasinya.', 'CLI is not connected. Check its configuration.'));
+          if (applied?.adapter) window.AIThread.toast(applied.adapter.message, applied.adapter.ready ? 'success' : 'warning');
           return { cli: selected.id };
         });
       }

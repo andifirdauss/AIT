@@ -41,35 +41,34 @@ public sealed class ThreadLifecycleWorker(
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var now = DateTime.UtcNow;
 
-            var waiting = await db.Threads
-                .Where(t => t.Status == ThreadStatus.AwaitingInput)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.Status, ThreadStatus.Cancelled)
-                    .SetProperty(t => t.Error, "AIT di-restart sebelum pertanyaan planner dijawab.")
-                    .SetProperty(t => t.CompletedAt, now)
-                    .SetProperty(t => t.UpdatedAt, now), cancellationToken);
-            if (waiting > 0)
-                activityLog.Warn("thread", Lang.T($"{waiting} thread yang menunggu jawaban pertanyaan planner ditutup karena AIT di-restart.", $"{waiting} threads waiting for an answer to a planner question were closed because AIT restarted."));
-
-            var threads = await db.Threads
-                .Where(t => t.Status == ThreadStatus.Pending || t.Status == ThreadStatus.Planning
+            // No plan is dispatched at startup. Close only the interrupted runs and their in-flight rows, never
+            // unrelated threads or successful tasks. The developer explicitly chooses whether to resume later.
+            var interrupted = await db.Threads.AsNoTracking()
+                .Where(t => t.Status == ThreadStatus.Pending || t.Status == ThreadStatus.Planning || t.Status == ThreadStatus.AwaitingInput
                             || t.Status == ThreadStatus.Executing || t.Status == ThreadStatus.Verifying || t.Status == ThreadStatus.Testing
                             || t.Status == ThreadStatus.Wrapping)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.Status, ThreadStatus.Cancelled)
-                    .SetProperty(t => t.Error, "AIT berhenti saat thread ini berjalan.")
-                    .SetProperty(t => t.CompletedAt, now)
-                    .SetProperty(t => t.UpdatedAt, now), cancellationToken);
-            if (threads == 0) return;
+                .Select(t => new { t.Id, t.Status, t.Source, t.SessionId, t.PlanJson,
+                    Done = t.Tasks.Where(r => r.Order > 0 && r.Status == ThreadTaskStatus.Succeeded).Select(r => r.TaskKey).ToList() })
+                .ToListAsync(cancellationToken);
+            if (interrupted.Count == 0) return;
 
-            await db.ThreadTasks
-                .Where(t => t.Status == ThreadTaskStatus.Pending || t.Status == ThreadTaskStatus.Running)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.Status, ThreadTaskStatus.Cancelled)
-                    .SetProperty(t => t.CompletedAt, now)
-                    .SetProperty(t => t.UpdatedAt, now), cancellationToken);
-
-            activityLog.Warn("thread", Lang.T($"{threads} thread yang tertinggal dari sesi AIT sebelumnya ditandai dibatalkan.", $"{threads} threads left over from the previous AIT session were marked cancelled."));
+            foreach (var thread in interrupted)
+            {
+                var waiting = thread.Status == ThreadStatus.AwaitingInput;
+                var reason = waiting
+                    ? Lang.T("AIT dimulai ulang sebelum pertanyaan planner dijawab. Izin yang tertunda tidak diberikan.",
+                        "AIT restarted before the planner's question was answered. No pending permission was granted.")
+                    : Lang.T("AIT berhenti saat thread ini berjalan.", "AIT stopped while this thread was running.");
+                reason += RetryReply.Interruption(thread.Source, thread.SessionId, thread.PlanJson, thread.Done);
+                await db.ThreadTasks.Where(t => t.ThreadRunId == thread.Id && (t.Status == ThreadTaskStatus.Pending || t.Status == ThreadTaskStatus.Running))
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, ThreadTaskStatus.Cancelled)
+                        .SetProperty(t => t.CompletedAt, now).SetProperty(t => t.UpdatedAt, now), cancellationToken);
+                await db.Threads.Where(t => t.Id == thread.Id && t.Status == thread.Status)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, ThreadStatus.Cancelled).SetProperty(t => t.Error, reason)
+                        .SetProperty(t => t.FinalResponse, (string?)null).SetProperty(t => t.CompletedAt, now).SetProperty(t => t.UpdatedAt, now), cancellationToken);
+            }
+            activityLog.Warn("thread", Lang.T($"{interrupted.Count} thread dari sesi sebelumnya dihentikan. Tugas yang berhasil tetap tersimpan.",
+                $"{interrupted.Count} threads from the previous session stopped. Successful tasks were preserved."));
         }
         catch (Exception ex)
         {

@@ -19,6 +19,8 @@ public sealed partial class PlannerToolRunner
         ClientProgress progress,
         CancellationToken cancellationToken)
     {
+        if (input.AnswerOnly && !PlannerTools.CanInspect(tool))
+            return new PlannerToolOutcome("Error: this tool is not available in a read-only investigation.", null, true);
         var real = (JsonObject)args.DeepClone();
         if (!PlannerTools.DatabaseReads.Contains(tool)) secrets.RestoreJson(real);
         if (tool == PlannerTools.ReadFile)

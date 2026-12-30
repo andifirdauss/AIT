@@ -8,8 +8,8 @@ public sealed partial class PlannerToolRunner
     public async Task<string> RunApprovedFetchAsync(PendingFetch fetch, PlannerInput input, ThreadRecorder recorder, ClientProgress progress,
         CancellationToken cancellationToken)
     {
-        await AnnounceAsync(PlannerTools.WebFetch, new JsonObject { ["url"] = secrets.Redact(fetch.Url) }, "Planner", string.Empty, recorder, progress, cancellationToken);
+        Announce(PlannerTools.WebFetch, new JsonObject { ["url"] = secrets.Redact(fetch.Url) }, "Planner", string.Empty, recorder);
         var maxChars = Math.Clamp(fetch.MaxChars ?? MaxFetchChars, 1_000, MaxFetchChars);
-        return secrets.Redact(await FetchAsync(new Uri(fetch.Url), maxChars, input, string.Empty, recorder, progress, cancellationToken));
+        return secrets.Redact(await FetchAsync(new Uri(fetch.Url), maxChars, input, recorder, cancellationToken));
     }
 }

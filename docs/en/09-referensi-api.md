@@ -79,7 +79,7 @@ Enable automatic status per task with `PATCH /{id}/metadata` and `{ "autoStatus"
 
 ### Setting & 9router
 
-`GET` and `PUT /api/settings`: `cliOutputDetail` (`Compact`, `Standard`, `Detailed`) and `cliOutputStyle` (`Plain`, `Visual`, `Dashboard`). Defaults: `Standard` + `Visual`. Omitting either field on `PUT` keeps its current value.
+`streamProgressToClient` controls automatic progress. The format is fixed; older profiles containing detail and style preferences can still be imported.
 
 | Method | Path | Body / query |
 |---|---|---|
@@ -166,7 +166,7 @@ the others `projectFile` in the CLI list is `null`, `/projects` returns an empty
 | `GET` | `/api/cli` | the CLI list (`id`, `name`, `description`, `globalPath`, `projectFile`, `note`) and the default `proxyBaseUrl` |
 | `GET` | `/api/cli/{id}/status?scope=&projectId=&proxyBaseUrl=` | the file status: `path`, `fileExists`, `enabled`, `currentBaseUrl`, `preview` |
 | `GET` | `/api/cli/{id}/projects?proxyBaseUrl=` | the `enabled`/`currentBaseUrl`/`path`/`error` status of each registered project |
-| `PUT` | `/api/cli/{id}/toggle` | `{ "scope": "Project", "projectId": "...", "enabled": true, "proxyBaseUrl"?: "..." }` — `enabled: false` removes what AIT wrote |
+| `PUT` | `/api/cli/{id}/toggle` | `{ "scope": "Project", "projectId": "...", "enabled": true, "proxyBaseUrl"?: "..." }` — `enabled: false` removes the provider configuration. `Global` activation for `oh-my-pi-provider` and `opencode` is local only and installs the adapter after saving the provider. `enabled` refers to the provider; `adapter` has `ready`, `state`, `variant`, `message`, also available on local GET status while enabled. `ready: false` does not roll back the provider. |
 
 ### Node
 
@@ -377,6 +377,12 @@ machine; pages are stored per project key.
 
 `GET /api/threads/{id}` includes `inputTokens`, `outputTokens`, and `cachedInputTokens` when measured. Input already includes cached tokens. `null` means unavailable.
 
+CLI progress (loopback only):
+- `GET /api/threads/{id}/progress`: status, stage timings, tasks, fix rounds, results and latest activity. Thread details also include this object as `progress`. Missing times are `null`.
+- `GET /api/threads/{id}/progress?history=true&language=en`: include `performance` for a finished thread. Use `language=id` for Indonesian. Ordinary requests and SSE omit performance history.
+- `GET /api/threads/{id}/progress/stream`: SSE `progress` frames contain the object directly, starting with the current snapshot. A `ping` is not work activity. Reconnect to get a fresh snapshot.
+- `GET /api/progress/requests/{requestId}`: full thread ID for the adapter request UUID (`metadata.aithread_progress` or the `X-AIThread-Progress` header). Returns `null` before binding or after expiry. The identifier is not forwarded to the model.
+
 `TeamOverlap`: `Once`, `Deny`, `WaitForTeam`, `Independent` (`allowIndependent`), `SeparateBranch` (`separateBranch`). No persistent grant.
 
 | Method | Path | Body / query |
@@ -476,6 +482,7 @@ sent every 15 seconds when it is quiet.
 | `router.status` | the 9router status (sent every monitor interval; also when the connection opens without `threadId`) |
 | `thread.created` | `id`, `projectId`, `status` |
 | `thread.updated` | `id`, `status`, `planSummary`, `totalMs`, `error` |
+| `thread.progress` | Short activity: `stageStartedAt`, `at`, `text`, `detail`, `urgent` |
 | `thread.git` | `threadId`, `projectId`, `state` (`Uncommitted`/`Staged`/`Committed`/`Pushed`/`ModifiedOutside`/`Stashed`/`OnOtherBranch`/`Discarded`/`Lost`), `commits[]` — the git state of a thread's change changed |
 | `approval.requested` | `threadId`, `projectId` — the thread waits for developer permission (`GET /api/threads/{id}/approval`) |
 | `approval.changed` | `projectId` — an *always* permission was added or revoked; or `threadId`, `projectId`, `nextThreadId` — a permission request of the thread was answered (`nextThreadId` = the thread that goes on: usually the thread itself, both after a commit/push and when the paused planner resumes; a new thread only when the planner could not be resumed) |

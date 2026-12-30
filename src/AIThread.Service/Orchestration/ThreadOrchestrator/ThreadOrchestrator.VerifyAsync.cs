@@ -38,8 +38,6 @@ public sealed partial class ThreadOrchestrator
             t.Status = ThreadStatus.Verifying;
             t.ReviewerModel = reviewer?.Model;
         });
-        var what = string.Join(" + ", new[] { build?.Display, reviewer is null ? null : $"reviewer {reviewer.Model}", pipeline.UnitTests is null ? null : "unit test" }.OfType<string>());
-        await progress.PhaseAsync("🔍", Lang.T($"Verifikasi · {what}", $"Verification · {what}"), cancellationToken);
 
         var clock = Stopwatch.StartNew();
         try
@@ -59,15 +57,14 @@ public sealed partial class ThreadOrchestrator
                 t.TesterTokens += result.TesterTokens;
                 if (result.TesterTokens > 0) t.TesterModel ??= pipeline.Triage?.Model;
             });
-            await progress.StepAsync($"{VerificationClosing(result.Report)} · {FinalReport.Duration(clock.Elapsed)}", cancellationToken, last: true);
+            await progress.StageAsync(Lang.T("Verifikasi", "Verification"), VerificationClosing(result.Report), clock.ElapsedMilliseconds, cancellationToken);
             return result;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Verification of thread {ThreadId} crashed", recorder.Thread.Id);
             recorder.Log(ActivityLevel.Error, Lang.T($"Verifikasi gagal: {ex.Message}", $"Verification failed: {ex.Message}"));
-            await progress.StepAsync(Lang.T($"🟡 Verifikasi gagal: {ex.Message}", $"🟡 Verification failed: {ex.Message}"), cancellationToken, hang: 3);
-            await progress.StepAsync(Lang.T("verifikasi dihentikan", "verification stopped"), cancellationToken, last: true);
+            await progress.StageAsync(Lang.T("Verifikasi", "Verification"), Lang.T("terhenti", "stopped"), clock.ElapsedMilliseconds, cancellationToken);
             var report = new VerificationReport
             {
                 Outcome = VerificationReport.Failed,

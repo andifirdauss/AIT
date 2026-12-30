@@ -10,7 +10,7 @@ namespace AIThread.API.Controllers;
 // The CLI menu: which coding CLIs can be pointed at this proxy, and the on/off toggle of each (globally or per project).
 [ApiController]
 [Route("api/cli")]
-public class CliIntegrationsController(IEnumerable<ICliIntegration> integrations, IActivityLogService activityLog) : ControllerBase
+public class CliIntegrationsController(IEnumerable<ICliIntegration> integrations, IActivityLogService activityLog, ICliAdapterInstaller adapters) : ControllerBase
 {
     [HttpGet]
     public ActionResult<ApiResponse<CliListDto>> List() =>
@@ -21,7 +21,10 @@ public class CliIntegrationsController(IEnumerable<ICliIntegration> integrations
         string id, [FromQuery] CliScope scope, [FromQuery] Guid? projectId, [FromQuery] string? proxyBaseUrl, CancellationToken cancellationToken)
     {
         if (Find(id) is not { } cli) return NotFound(ApiResponse<CliStatusDto>.Fail(Lang.T("CLI tidak dikenal.", "Unknown CLI.")));
-        return ApiResponse<CliStatusDto>.Ok(await cli.GetStatusAsync(scope, projectId, ProxyUrl(proxyBaseUrl), cancellationToken));
+        var status = await cli.GetStatusAsync(scope, projectId, ProxyUrl(proxyBaseUrl), cancellationToken);
+        if (status.Enabled && scope == CliScope.Global && cli.Info.Adapter is { } adapter && LocalOnlyAttribute.Allowed(HttpContext))
+            status = status with { Adapter = adapters.Inspect(adapter) };
+        return ApiResponse<CliStatusDto>.Ok(status);
     }
 
     [HttpGet("{id}/projects")]
@@ -40,9 +43,19 @@ public class CliIntegrationsController(IEnumerable<ICliIntegration> integrations
         var proxyBaseUrl = ProxyUrl(request.ProxyBaseUrl);
         if (request.Enabled)
         {
+            var info = cli.Info;
+            if (info.Adapter is not null && !LocalOnlyAttribute.Allowed(HttpContext))
+                return StatusCode(403, ApiResponse<CliStatusDto>.Fail(Lang.T("Aktifkan Full AIT dari komputer ini.", "Enable Full AIT on this computer.")));
+
+            // The provider is useful even without an adapter. Report partial success and never force a repair.
             var applied = await cli.ApplyAsync(request.Scope, request.ProjectId, proxyBaseUrl, cancellationToken);
-            activityLog.Success("setting", Lang.T($"{cli.Info.Name} diarahkan ke AIT ({applied.Path}).", $"{cli.Info.Name} now points to AIT ({applied.Path})."));
-            return ApiResponse<CliStatusDto>.Ok(applied, Lang.T($"{cli.Info.Name} diarahkan ke AIT. {cli.Info.Note}", $"{cli.Info.Name} now points to AIT. {cli.Info.Note}"));
+            if (applied.Enabled && request.Scope == CliScope.Global && info.Adapter is { } adapter)
+                applied = applied with { Adapter = adapters.Activate(adapter) };
+            var note = applied.Adapter?.Message ?? info.Note;
+            var message = Lang.T($"{info.Name} diarahkan ke AIT. {note}", $"{info.Name} now points to AIT. {note}");
+            if (applied.Adapter is { Ready: false }) activityLog.Warn("setting", message);
+            else activityLog.Success("setting", message);
+            return ApiResponse<CliStatusDto>.Ok(applied, message);
         }
 
         var reverted = await cli.RevertAsync(request.Scope, request.ProjectId, proxyBaseUrl, cancellationToken);

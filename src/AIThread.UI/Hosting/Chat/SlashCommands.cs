@@ -20,7 +20,7 @@ public static class SlashCommands
         new("/cancel", null, Lang.T("batalkan thread terakhir yang masih berjalan", "cancel the last thread while it runs")),
         new("/retry", null, Lang.T("jalankan ulang tugas yang gagal dari thread terakhir", "run the failed tasks of the last thread again")),
         new("/open", null, Lang.T("buka halaman thread terakhir di browser", "open the page of the last thread in the browser")),
-        new("/verbose", null, Lang.T("tampilkan/sembunyikan output tugas", "show/hide the task output")),
+        new("/progress", null, Lang.T("lihat progres thread aktif atau terakhir di sesi ini", "view the active or last thread’s progress in this session")),
         new("/clear", null, Lang.T("hapus lampiran gambar", "remove the image attachments")),
         new("/resume", Lang.T("[id]", "[id]"), Lang.T("lanjutkan sesi chat lain (tanpa id: pilih dari daftar)", "resume another chat session (no id: pick from the list)")),
         new("/new", null, Lang.T("mulai sesi chat baru", "start a new chat session")),

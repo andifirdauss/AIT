@@ -23,11 +23,13 @@ public sealed partial class PlannerAgent
 
         // The same tool list on every step: changing it invalidates the provider's prompt cache for the whole
         // conversation. Only a planner that ignored the "submit now" message gets a submit-only extra step.
-        var canPublish = CanPublish(input, run, recorder.Thread.Prompt);
-        var allTools = PlannerTools.All(run.CanBuild, input.CanAsk, run.Groups, input.AutoTesting, run.CanGit, input.UnitTests is not null,
+        var canPublish = !input.AnswerOnly && CanPublish(input, run, recorder.Thread.Prompt);
+        var allTools = input.AnswerOnly ? PlannerTools.ForAnswer(input.CanAsk, run.CanGit, run.Groups, run.DirectRead)
+            : PlannerTools.All(run.CanBuild, input.CanAsk, run.Groups, input.AutoTesting, run.CanGit, input.UnitTests is not null,
             canRunTests: input.UnitTests is { Suites.Count: > 0 }, canCommand: input.Settings.CommandToolEnabled, canPublish: canPublish, canFetch: input.Settings.WebFetchEnabled,
             databases: input.Databases is { Count: > 0 }, canChangeDatabase: input.Databases?.Any(d => d.AllowWrites) == true, directRead: run.DirectRead,
             canCommit: input.Stream is not null, earlyExecution: input.Stream?.ExecutesEarly == true);
+        var permitted = input.AnswerOnly ? allTools.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal) : null;
 
         while (run.Step < run.MaxSteps + 1)
         {
@@ -59,10 +61,12 @@ public sealed partial class PlannerAgent
                         {
                             Model = candidate.Model,
                             Messages = messages,
-                            Tools = forcedStep ? PlannerTools.SubmitOnly(input.AutoTesting, input.UnitTests is not null, canPublish, input.Stream is not null) : allTools,
+                            Tools = !forcedStep ? allTools : input.AnswerOnly ? [PlannerTools.AnswerDefinition()]
+                                : PlannerTools.SubmitOnly(input.AutoTesting, input.UnitTests is not null, canPublish, input.Stream is not null),
                             Temperature = candidate.Temperature ?? 0.2,
                             MaxTokens = candidate.MaxTokens,
-                            PromptCacheKey = ChatCompletionRequest.CacheKey(recorder.Thread.Id, "planner")
+                            PromptCacheKey = ChatCompletionRequest.CacheKey(recorder.Thread.Id, "planner"),
+                            PlannerActivity = recorder.PlannerActivity
                         };
                     }, cancellationToken, onSwitch: s => s.ReportAsync("Planner", recorder, progress, cancellationToken));
                 }
@@ -96,6 +100,8 @@ public sealed partial class PlannerAgent
                     continue;
                 }
 
+                if (input.AnswerOnly && result.FinishReason is "stop" or "end_turn" && !string.IsNullOrWhiteSpace(result.Content))
+                    return Finished(new ThreadPlan { Summary = Lang.T("Jawaban dari penyelidikan kode.", "Code investigation answer."), Answer = result.Content }, run, node);
                 if (++textReplies > MaxTextNudges)
                     return DirectAnswer(result.Content, run, node, recorder, input.Stream);
 
@@ -105,12 +111,12 @@ public sealed partial class PlannerAgent
 
             messages.Add(ChatMessages.Assistant(string.IsNullOrWhiteSpace(result.Content) ? null : result.Content, result.ToolCalls));
 
-            // Token counts exist per model turn, not per tool: the turn's badge goes on its first tool line.
-            var badgeHolder = result.ToolCalls.FirstOrDefault(c => c.Name is not (PlannerTools.SubmitPlan or PlannerTools.RunBuild));
-            var badge = progress.Detailed ? ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed) : null;
             // The turn's tools run in parallel, so the turn takes as long as its slowest tool (often one investigate).
             var toolClock = Stopwatch.StartNew();
-            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => RunToolAsync(call, input, run, canPublish, tools, recorder, progress, ReferenceEquals(call, badgeHolder) ? badge : null, cancellationToken)));
+            // Some providers return tool calls even when the schema was not offered. Reject before any dispatch.
+            var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => permitted is not null && !permitted.Contains(call.Name)
+                ? Task.FromResult(new PlannerToolOutcome("Error: only the offered read tools and a final answer are allowed for this question.", null, true))
+                : RunToolAsync(call, input, run, canPublish, tools, recorder, progress, cancellationToken)));
             run.ToolTime += toolClock.Elapsed;
             LogStep(recorder, run, step, reply, result.ToolCalls, toolClock.Elapsed);
 
@@ -140,7 +146,12 @@ public sealed partial class PlannerAgent
                 // A permission request is not a clarifying question: it does not use up ask_user.
                 if (pause.Question.Approval is null) run.QuestionsAsked++;
                 var conversation = new PlannerConversation(messages, node.Id, run.Step, run.Tokens, run.CachedTokens, pause.Call.Id, run.QuestionsAsked, run.CanBuild, run.ToolsNodeTokens, run.CanGit, Interlocked.Read(ref run.DirectReadChars),
-                    input.Stream is { HasCommitted: true } stream ? stream.Snapshot() : null);
+                    input.Stream is { HasCommitted: true } stream ? stream.Snapshot() : null)
+                {
+                    Technical = pause.Question.Technical,
+                    AnswerOnly = input.AnswerOnly,
+                    DeferEarly = input.Stream is { ExecutesEarly: false }
+                };
                 return new PlanningResult(null, run.Step, run.Tokens, run.CachedTokens, node, new PlannerPause(pause.Question, conversation), run.MemoriesRead.Count, run.ToolsNodeTokens,
                     run.ModelTime, run.ToolTime, run.QueueTime);
             }

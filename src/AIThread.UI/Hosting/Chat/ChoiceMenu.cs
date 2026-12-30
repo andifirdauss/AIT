@@ -23,16 +23,19 @@ public sealed class ChoiceMenu(IReadOnlyList<string> items, string hint, bool us
         Write(rows);
     }
 
+    internal void Show(IEnumerable<string> rows) => Write(rows.Select(row => (row, ConsoleColor.Gray)).ToList());
+
     // Leaves one row in place of the list: the answer given, or nothing when chosen is null; the cursor goes below it.
     public void Close(string? chosen)
     {
+        if (_rows == 0 && chosen is null) return;
         Write(chosen is null ? [] : [(Fit("  › " + chosen, Width), ConsoleColor.Green)]);
         if (_rows > 0) Console.WriteLine();
     }
 
     public static string Fit(string text, int width) => text.Length <= width ? text : text[..(width - 1)] + "…";
 
-    private static int Width => Math.Max(20, Console.BufferWidth - 1);
+    private static int Width => Math.Max(1, Console.BufferWidth - 1);
 
     private void Write(IReadOnlyList<(string Text, ConsoleColor Color)> rows)
     {

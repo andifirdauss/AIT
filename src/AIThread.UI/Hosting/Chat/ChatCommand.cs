@@ -70,7 +70,6 @@ public static class ChatCommand
         using var quit = new CancellationTokenSource();
         try
         {
-            if (!promptMode) renderer.Options = await api.GetOutputOptionsAsync(quit.Token);
             var projects = await api.GetProjectsAsync(quit.Token);
             var scanLanguage = options.Prompt is { } prompt ? RepoScanReply.Language(prompt) : null;
             using var scanScope = scanLanguage is null ? null : Lang.Use(scanLanguage);
@@ -215,7 +214,7 @@ public static class ChatCommand
 
         // A planner question waiting in a resumed session is answered by this prompt: the same thread goes on.
         var waiting = options.Continue || options.Resume is not null
-            ? (await api.GetSessionThreadsAsync(project.Id, sessionId, 1, cancellationToken)).FirstOrDefault()?.Id
+            ? ChatSessions.LastThread(await api.GetSessionThreadsAsync(project.Id, sessionId, 1, cancellationToken), project.Id, sessionId)
             : null;
         var threadId = await api.StartThreadAsync(project.Id, prompt, images, sessionId, cancellationToken);
         var shortId = ChatSessionKey.Short(sessionId);
@@ -230,15 +229,24 @@ public static class ChatCommand
 
         if (notice is not null) renderer.Info(notice);
 
-        renderer.Info(Lang.T($"Thread {threadId} · {project.Name} · sesi {shortId} (lanjutkan: -r {shortId})",
-            $"Thread {threadId} · {project.Name} · session {shortId} (resume: -r {shortId})"));
+        renderer.Info(Lang.T($"AIT · {project.Name} · {threadId} · sesi {shortId} (lanjutkan: -r {shortId})",
+            $"AIT · {project.Name} · {threadId} · session {shortId} (resume: -r {shortId})"));
 
         var restarted = threadId == waiting;
         while (true)
         {
             var url = api.ThreadUrl(threadId);
             var detail = (await follower.FollowAsync(threadId, interactive: false, restarted, cancellationToken)).Detail!;
-            var approval = follower.CancelRequested ? null : await follower.PendingApprovalAsync(detail, interactive: false, cancellationToken);
+            PendingApprovalDto? approval;
+            try
+            {
+                approval = follower.CancelRequested ? null : await follower.PendingApprovalAsync(detail, interactive: false, cancellationToken);
+            }
+            catch (ChatApiException)
+            {
+                renderer.Summary(detail, url);
+                throw;
+            }
             if (approval is null)
             {
                 renderer.Summary(detail, url);
@@ -270,6 +278,7 @@ public static class ChatCommand
 
             // The paused planner goes on in the same thread; its AwaitingInput status must not end the next follow.
             restarted = next == threadId;
+            if (!restarted) renderer.Info($"AIT · {project.Name} · {next}");
             threadId = next;
         }
     }

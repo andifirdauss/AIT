@@ -87,25 +87,69 @@ public class ThreadSpeedTests
         Assert.Equal(1, Assert.Single(sample.Usage, row => row.Role == NodeRole.Wrapper).Replies);
     }
 
-    [Fact]
-    public async Task A_build_that_fails_is_reviewed_again_with_its_result()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_build_with_a_code_error_is_reviewed_again_with_its_diagnostic(bool workspaceChanged)
     {
-        await using var harness = await WithBuildAsync(new ScriptedBuild(() => Task.FromResult(false)));
+        const string message = "The type or namespace name 'MissingType' could not be found.";
+        var reviewing = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var harness = await WithBuildAsync(new ScriptedBuild(async () =>
+        {
+            var onBuild = await reviewing.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            onBuild();
+            return false;
+        }, new BuildDiagnostic("error", null, null, null, "CS0246", message)));
         harness.Router
-            .On(ScriptedAgent.Reviewer, ScriptedRouter.Text(Approved))
+            .On(ScriptedAgent.Reviewer, _ =>
+            {
+                reviewing.TrySetResult(() =>
+                {
+                    if (workspaceChanged) harness.Project.Write(GreeterFile, "// edit from outside the thread");
+                });
+                return ScriptedRouter.Text(Approved);
+            })
             .On(ScriptedAgent.Reviewer, ScriptedRouter.Text(Approved));
 
         await harness.RunAsync("Ganti sapaan jadi Halo");
 
         var reviews = harness.Router.CallsTo(ScriptedAgent.Reviewer);
         Assert.Equal(2, reviews.Count);
-        Assert.NotEqual(reviews[0].LastUser, reviews[1].LastUser);
+        Assert.DoesNotContain(message, reviews[0].LastUser);
+        Assert.Contains($"+{HalloLine}", reviews[0].LastUser);
+        Assert.Contains($"- CS0246: {message}", reviews[1].LastUser);
+        if (workspaceChanged)
+        {
+            Assert.Contains("Current net diff unavailable", reviews[1].LastUser);
+            Assert.DoesNotContain($"+{HalloLine}", reviews[1].LastUser);
+            Assert.DoesNotContain("edit from outside the thread", reviews[1].LastUser);
+        }
+        else Assert.Contains($"+{HalloLine}", reviews[1].LastUser);
     }
 
-    private sealed class ScriptedBuild(Func<Task<bool>> run) : IBuildRunner
+    [Fact]
+    public async Task Output_lock_only_keeps_the_early_review_without_treating_the_build_as_successful()
+    {
+        var lockedOutput = new BuildDiagnostic("error", null, null, null, "MSB3027", "Unable to copy the file; it is locked by a running program.");
+        await using var harness = await WithBuildAsync(new ScriptedBuild(() => Task.FromResult(false), lockedOutput));
+        harness.Router.On(ScriptedAgent.Reviewer, ScriptedRouter.Text(Approved));
+
+        var (result, _) = await harness.RunAsync("Ganti sapaan jadi Halo");
+
+        Assert.Single(harness.Router.CallsTo(ScriptedAgent.Reviewer));
+        var report = VerificationReport.FromJson((await harness.LoadThreadAsync(result.ThreadId)).VerificationJson)!;
+        var round = Assert.Single(report.Rounds);
+        Assert.Equal("locked", round.Build?.Status);
+        Assert.True(Assert.IsType<ReviewRoundReport>(round.Review).Approved);
+        Assert.Equal(VerificationReport.Unverified, report.Outcome);
+        Assert.Contains("build belum tuntas", result.FinalText);
+        Assert.DoesNotContain("build lolos", result.FinalText);
+    }
+
+    private sealed class ScriptedBuild(Func<Task<bool>> run, BuildDiagnostic? diagnostic = null) : IBuildRunner
     {
         public async Task<BuildResult> RunAsync(BuildCommand command, TimeSpan timeout, CancellationToken cancellationToken) =>
-            new(command.Display, await run(), false, 0, [], 0, string.Empty, 1);
+            new(command.Display, await run(), false, 0, diagnostic is null ? [] : [diagnostic], 0, string.Empty, 1);
     }
 
     [Fact]
@@ -129,7 +173,8 @@ public class ThreadSpeedTests
         var (_, observer) = await harness.RunAsync("Ganti sapaan jadi Halo");
 
         // The harness waits for the extraction, so the memory is saved by now and no event went out for it.
-        Assert.Contains("+1 memory baru", observer.Final);
+        Assert.Single(harness.Memory.Saved);
+        Assert.DoesNotContain("memory baru", observer.Final);
         Assert.False(events.Reader.TryRead(out _));
     }
 

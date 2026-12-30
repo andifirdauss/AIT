@@ -16,7 +16,6 @@ public sealed partial class PlannerAgent
         WorkspaceTools tools,
         ThreadRecorder recorder,
         ClientProgress progress,
-        string? badge,
         CancellationToken cancellationToken)
     {
         if (run.Groups.Count == 0) return new PlannerToolOutcome("Error: there are no sub agents.", null, true);
@@ -32,7 +31,7 @@ public sealed partial class PlannerAgent
                 PlannerToolRunner.Bool(parameters, "wide") || tool == PlannerTools.SearchText && string.IsNullOrWhiteSpace(PlannerToolRunner.Str(parameters, "path")),
                 PlannerToolRunner.Bool(parameters, "regex")) && Interlocked.Increment(ref run.LocalLookups) <= 8)
         {
-            await PlannerToolRunner.AnnounceAsync(tool, parameters, "Planner (local lookup)", string.Empty, recorder, progress, cancellationToken, badge);
+            PlannerToolRunner.Announce(tool, parameters, "Planner (local lookup)", string.Empty, recorder);
             var local = await runner.RunAsync(tool, parameters, input with { CanApprove = false }, tools, run.MemoriesRead, string.Empty, recorder, progress, cancellationToken);
             return local with { Output = PlannerToolRunner.Limit(local.Output, 8_000) };
         }
@@ -41,29 +40,21 @@ public sealed partial class PlannerAgent
             return new PlannerToolOutcome($"Error: \"agent\" must be one of: {string.Join(", ", run.Groups.Select(g => g.Key))}.", null, true);
 
         var label = $"#{Interlocked.Increment(ref run.Investigations)}";
-        var nodePrefix = $"{label} › ";
         var detail = $"{label} {(run.Groups.Count > 1 ? $"[{group.Key}] " : string.Empty)}{Diagnostics.DiagnosticText.Mask(PlannerToolRunner.Describe(PlannerTools.Investigate, args))}";
         recorder.PlannerActivity(PlannerTools.Investigate, detail);
         recorder.Log(ActivityLevel.Debug, $"Planner → investigate {label} ({group.Node.Name}): {question}");
-        progress.ToolCalled();
-        if (progress.Detailed)
-            await progress.StepAsync(PlannerToolRunner.Lead(string.Empty, PlannerTools.Investigate) + ClientProgress.BadgeSlot(badge) + detail, cancellationToken, hang: PlannerToolRunner.LeadColumn + ClientProgress.SlotWidth);
+        recorder.PlannerActivity(Lang.T("Menelusuri kode", "Exploring the code"));
 
         try
         {
             var result = await toolsNodeAgent.InvestigateAsync(group, question, input, tools, run.MemoriesRead, label, recorder, progress, cancellationToken);
             Interlocked.Add(ref run.ToolsNodeTokens, result.Tokens);
             recorder.Investigation.Finding(question, result.Findings);
-            if (!progress.Detailed) return new PlannerToolOutcome(result.Findings, null);
-            // The wait for a tools node slot shows only when there was one: MaxConcurrency too low for the parallel calls.
-            var queued = result.QueueTime.TotalMilliseconds >= 100 ? Lang.T($", antre {FinalReport.Duration(result.QueueTime)}", $", queued {FinalReport.Duration(result.QueueTime)}") : string.Empty;
-            await progress.StepAsync(nodePrefix + ClientProgress.Pad("complete", PlannerTools.NameColumn) + Lang.T($"{result.Steps} langkah · {FinalReport.Duration(result.Elapsed)} (model {FinalReport.Duration(result.ModelTime)}, laporan {FinalReport.Duration(result.ReportTime)}{queued}) · {FinalReport.Tokens(result.Tokens)} token{(result.CachedTokens > 0 ? $" · c{FinalReport.Tokens(result.CachedTokens)}" : string.Empty)} · {result.Node.Model}", $"{result.Steps} steps · {FinalReport.Duration(result.Elapsed)} (model {FinalReport.Duration(result.ModelTime)}, report {FinalReport.Duration(result.ReportTime)}{queued}) · {FinalReport.Tokens(result.Tokens)} tokens{(result.CachedTokens > 0 ? $" · c{FinalReport.Tokens(result.CachedTokens)}" : string.Empty)} · {result.Node.Model}"), cancellationToken, hang: PlannerToolRunner.Hang(nodePrefix));
             return new PlannerToolOutcome(result.Findings, null);
         }
         catch (NineRouterException ex) when (!cancellationToken.IsCancellationRequested)
         {
             recorder.Log(ActivityLevel.Warning, Lang.T($"Tools node '{group.Node.Name}' gagal menjawab investigasi {label}: {ex.Message}", $"Tools node '{group.Node.Name}' failed to answer investigation {label}: {ex.Message}"));
-            await progress.StepAsync(nodePrefix + ClientProgress.Pad("failed", PlannerTools.NameColumn) + Lang.T($"tools node {group.Node.Model} gagal: {ex.Message}", $"tools node {group.Node.Model} failed: {ex.Message}"), cancellationToken, hang: PlannerToolRunner.Hang(nodePrefix));
             return new PlannerToolOutcome($"Error: the sub agent is unavailable ({ex.Message}). Try again later or plan with what you already know.", null, true);
         }
     }

@@ -11,6 +11,8 @@ public sealed partial class ExecutorAgent
         // Other tasks may have edited this file since the executor read it; re-read under the lock.
         using var _ = await fileLocks.AcquireAsync(fullPath, cancellationToken);
         var applyStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (job.Plan.Direct && !CallSiteSearch.IsReadable(job.Scope, fullPath))
+            return new(RecoveryCause.TargetConflict, Lang.T("Target edit langsung tidak lagi tersedia di proyek.", "The direct edit target is no longer available in the project."));
         var current = await TextFileIo.ReadAsync(fullPath, cancellationToken);
         if (expected is not null && current != expected)
             return new(RecoveryCause.Mismatch, "The target changed. Rebuild the entire edit from the latest file.", current);
@@ -34,6 +36,10 @@ public sealed partial class ExecutorAgent
             });
             return new(RecoveryCause.Mismatch, string.Join(" ", errors), current);
         }
+
+        if (job.Workflow?.DocumentationOnly == true && Path.GetExtension(fullPath).Equals(".cs", StringComparison.OrdinalIgnoreCase)
+            && (!current.Exists || !DocumentationEdit.PreservesCode(current.Content, applied.Content, cancellationToken)))
+            return new(RecoveryCause.Mismatch, "Documentation-only task: keep executable code, string values and compiler directives unchanged. Edit only comments, #region, #endregion or whitespace.", current);
 
         // Once journaling starts the write and its snapshot must finish together, even on cancellation.
         cancellationToken.ThrowIfCancellationRequested();

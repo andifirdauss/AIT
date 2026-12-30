@@ -19,11 +19,16 @@ public sealed partial class ThreadOrchestrator
 
         if (unit is not null && plan.Tests is { Run.Count: > 0 } tests)
         {
-            await recorder.UpdateThreadAsync(t => t.Status = ThreadStatus.Testing);
+            await recorder.UpdateThreadAsync(t => t.Status = ThreadStatus.Verifying);
+            var started = Stopwatch.GetTimestamp();
             await unitTestStage.RunOnlyAsync(unit, tests, recorder, progress, cancellationToken);
+            var elapsed = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            await recorder.UpdateThreadAsync(t => t.VerificationMs = elapsed);
+            await progress.StageAsync(Lang.T("Verifikasi", "Verification"), FinalReport.UnitTestLabel(unit.Report), elapsed, cancellationToken);
         }
         if (unit is not null) await unitTestStage.FinishAsync(unit, plan, null, thread.Id, recorder, cancellationToken);
-        var unitReport = unit?.Report is { Tests.Count: > 0 } report ? report : null;
+        var unitReport = unit?.Report;
+        if (unitReport is { TestOnly: false, Tests.Count: 0, Restored.Count: 0, Notes.Count: 0 }) unitReport = null;
 
         var execution = new ExecutionSummary([], 0, 0, 0);
         var testing = plan.Test is { IsRunnable: true } ? await TestAsync(pipeline, plan, execution, null, cancellationToken, testOnly: true) : null;
@@ -33,8 +38,6 @@ public sealed partial class ThreadOrchestrator
             t.Status = ThreadStatus.Wrapping;
             t.WrapperModel = wrapper?.Model;
         });
-        if (wrapper is not null) await progress.PhaseAsync("📦", Lang.T($"Rangkuman · {wrapper.Model}", $"Summary · {wrapper.Model}"), cancellationToken);
-        await progress.FinalAsync(FinalReport.TestOnlyStatus(unitReport, testing?.Report, progress.Visual), cancellationToken);
 
         var unitText = "No file was changed: the developer only asked for a test." + (unitReport is null ? string.Empty : "\n" + UnitTestStage.Describe(unitReport));
         var wrapClock = Stopwatch.StartNew();
@@ -75,8 +78,10 @@ public sealed partial class ThreadOrchestrator
             }
         }
         wrapClock.Stop();
-        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport, progress.Visual), cancellationToken);
-        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report, progress.Visual), cancellationToken);
+        var technical = FinalReport.TestOnlyStatus(unitReport, testing?.Report, (thread.TotalMs ?? 0) + pipeline.Total.ElapsedMilliseconds);
+        await progress.FinalAsync("\n\n" + technical, cancellationToken);
+        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport), cancellationToken);
+        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report), cancellationToken);
 
         var notes = new List<string>();
         if (unitReport?.Outcome == UnitTestReport.Failed) notes.Add(UnitTestNote(unitReport));
@@ -84,7 +89,7 @@ public sealed partial class ThreadOrchestrator
         await FinishAsync(recorder, ThreadStatus.Completed, finalText, pipeline.Total, wrapTokens, wrapClock.ElapsedMilliseconds, notes.Count > 0 ? string.Join(" ", notes) : null);
         recorder.Log(ActivityLevel.Success, Lang.T($"Thread selesai (hanya pengujian) dalam {Seconds(pipeline.Total.ElapsedMilliseconds)}.", $"Thread finished (testing only) in {Seconds(pipeline.Total.ElapsedMilliseconds)}."));
 
-        await FooterAsync(progress, request, pipeline.Settings, recorder, ThreadStatus.Completed, pipeline.Total, pipeline.MemoriesUsed, null, cancellationToken);
+        await ReportNoticesAsync(progress, recorder, null, cancellationToken);
         if (pipeline.KeepContext) ScheduleContextKeeping(thread, request);
         return new ThreadResult(thread.Id, ThreadStatus.Completed, progress.Transcript, TotalTokens(thread));
     }

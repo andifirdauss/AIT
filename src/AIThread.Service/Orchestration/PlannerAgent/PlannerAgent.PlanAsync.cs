@@ -17,16 +17,16 @@ public sealed partial class PlannerAgent
         await using var preparation = PlannerPreparation.Start(input, recorder.Workflow, secrets, structure, cancellationToken);
         input = await WithAccountsAsync(input, recorder, cancellationToken);
         var tools = new WorkspaceTools(input.Scope, secrets);
-        var build = input.Settings.BuildEnabled ? BuildCommandResolver.Resolve(input.Project.RootPath, input.Project.Modules, null, out _) : null;
+        var build = !input.AnswerOnly && input.Settings.BuildEnabled ? BuildCommandResolver.Resolve(input.Project.RootPath, input.Project.Modules, null, out _) : null;
         ThreadBenchmark.Current?.BeginBrief();
-        var (brief, relevant) = await BuildBriefAsync(input, tools, build, recorder, cancellationToken);
+        var brief = await BuildBriefAsync(input, tools, build, recorder, cancellationToken);
         if (recorder.Lessons.Count > 0)
             recorder.Log(AIThread.Common.Enums.ActivityLevel.Info, Lang.T($"Planner menerima {recorder.Lessons.Count} pelajaran regresi terkait.",
                 $"Planner received {recorder.Lessons.Count} relevant regression lesson(s)."));
         ThreadBenchmark.Current?.EndBrief(input, brief, recorder.Thread.GitBaseCommit);
-        if (!progress.Compact) await progress.StepAsync(LabelLine(input.CodeMap, relevant, input.LabelsFromSession), cancellationToken, hang: 3);
         var canGit = GitTools.IsRepository(input.Scope.Root);
-        var groups = await ToolsNodeGroupsAsync(input.Nodes[0], build is not null, canGit, input.Settings.CommandToolEnabled, input.Settings.WebFetchEnabled, cancellationToken);
+        var groups = await ToolsNodeGroupsAsync(input.Nodes[0], build is not null, canGit,
+            !input.AnswerOnly && input.Settings.CommandToolEnabled, !input.AnswerOnly && input.Settings.WebFetchEnabled, cancellationToken);
 
         var directRead = CanReadDirectly(input.Nodes[0], groups);
         var run = new PlannerRun

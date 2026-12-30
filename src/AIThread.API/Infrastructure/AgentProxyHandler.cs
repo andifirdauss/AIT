@@ -35,7 +35,8 @@ public sealed class AgentProxyHandler(
     ISecretGuard secrets,
     ILogger<AgentProxyHandler> logger,
     IRepoMemoryService repoMemory,
-    IPendingQuestionStore questions)
+    IPendingQuestionStore questions,
+    IThreadRegistry registry)
 {
     private static readonly string[] AnthropicForwardedHeaders = ["anthropic-version", "anthropic-beta"];
     private static readonly string[] InspectedHeaders =
@@ -59,6 +60,13 @@ public sealed class AgentProxyHandler(
             await WriteErrorAsync(http.Response, call.Protocol, StatusCodes.Status400BadRequest, "invalid_request_error", "Request body must be a JSON object.");
             return;
         }
+
+        // Always strip adapter-only data, even for a request that turns out to be passthrough.
+        string? marker = http.Request.Headers["X-AIThread-Progress"].ToString();
+        if (body["metadata"] is JsonObject metadata && metadata.Remove("aithread_progress", out var rawMarker)
+            && rawMarker is JsonValue value && value.TryGetValue<string>(out var metadataId)) marker = metadataId;
+        if (Guid.TryParseExact(marker, "D", out var requestId) && requestId != Guid.Empty && LocalOnlyAttribute.Allowed(http))
+            http.Items[typeof(ILiveProgressObserver)] = requestId;
 
         var canonical = ProtocolAdapter.ToCanonical(call.Protocol, body, call.Model, call.Stream);
         var info = ClaudeRequestInspector.Inspect(canonical, InspectedHeaderValues(http.Request, call.Protocol), raw.Length);
@@ -183,11 +191,14 @@ public sealed class AgentProxyHandler(
     private async Task WriteThreadAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, string? notice, string? toolName,
         Func<IThreadObserver, CancellationToken, Task<ThreadResult?>> run, Func<string>? rejected, CancellationToken cancellationToken)
     {
+        IThreadObserver Observe(IThreadObserver inner) => http.Items[typeof(ILiveProgressObserver)] is Guid requestId
+            ? new LiveObserver(inner, registry, requestId) : inner;
+
         if (!info.Stream)
         {
             try
             {
-                var result = await run(NullThreadObserver.Instance, cancellationToken);
+                var result = await run(Observe(NullThreadObserver.Instance), cancellationToken);
                 var text = result?.FinalText ?? rejected!();
                 if (notice is not null) text = notice + "\n\n" + text;
                 var message = toolName is not null && result?.NativeChoice is { } choice
@@ -209,7 +220,7 @@ public sealed class AgentProxyHandler(
         try
         {
             if (notice is not null) await writer.TextAsync(notice + "\n\n", cancellationToken);
-            var result = await run(new SseThreadObserver(writer), cancellationToken);
+            var result = await run(Observe(new SseThreadObserver(writer)), cancellationToken);
             if (result is null) await writer.TextAsync(rejected!(), cancellationToken);
             else if (toolName is not null && writer is AnthropicSseWriter anthropic && result.NativeChoice is { } choice)
                 anthropic.SetToolUse(NativeCliChoices.Tool(choice, toolName));
@@ -297,6 +308,13 @@ public sealed class AgentProxyHandler(
             logger.LogWarning(ex, "Could not resolve the context pack of session {SessionId}.", info.SessionId);
             return null;
         }
+    }
+
+    private sealed class LiveObserver(IThreadObserver inner, IThreadRegistry registry, Guid requestId) : ILiveProgressObserver
+    {
+        public void Bind(Guid threadId) => registry.BindRequest(requestId, threadId);
+        public Task OnProgressAsync(string line, CancellationToken cancellationToken) => inner.OnProgressAsync(line, cancellationToken);
+        public Task OnFinalDeltaAsync(string delta, CancellationToken cancellationToken) => inner.OnFinalDeltaAsync(delta, cancellationToken);
     }
 
     private async Task PassthroughAsync(HttpContext http, ProxyCall call, JsonObject body, ClaudeRequestInfo info, string reason, RuntimeSettings settings, CancellationToken cancellationToken)

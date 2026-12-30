@@ -22,11 +22,15 @@ public sealed partial class PlannerAgent
         input = await WithAccountsAsync(input, recorder, cancellationToken);
         // The planner that asked, when it is still active; otherwise the preferred one takes the conversation over.
         var node = input.Nodes.FirstOrDefault(n => n.Id == conversation.NodeId) ?? input.Nodes[0];
-        var groups = await ToolsNodeGroupsAsync(node, conversation.CanBuild, conversation.CanGit, input.Settings.CommandToolEnabled, input.Settings.WebFetchEnabled, cancellationToken);
+        var groups = await ToolsNodeGroupsAsync(node, conversation.CanBuild, conversation.CanGit,
+            !input.AnswerOnly && input.Settings.CommandToolEnabled, !input.AnswerOnly && input.Settings.WebFetchEnabled, cancellationToken);
         var messages = conversation.Messages;
         var directRead = CanReadDirectly(node, groups);
         messages[0] = await SystemMessageAsync(node, groups, directRead, input.AutoTesting, input.UnitTests?.Settings.Authoring, input.Stream, cancellationToken);
+        if (conversation.Technical is { } technical)
+            TechnicalChoices.Remember(technical, input, recorder.Thread.Id, toolResult, secrets, cancellationToken);
         messages.Add(ChatMessages.Tool(conversation.AskCallId, toolResult));
+        if (ThreadTestPolicy.Skip(input.Request.Prompt)) messages.Add(ChatMessages.User(ThreadTestPolicy.Skipped));
 
         var run = new PlannerRun
         {

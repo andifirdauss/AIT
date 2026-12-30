@@ -55,12 +55,7 @@ and on start AIT starts 9router itself when it is not running yet.
 4. Copy the **API key** from the 9router dashboard when the *require API key* option is on (on by default).
 
 AIT uses these 9router endpoints: `GET /api/health`, `GET /v1/models`, `POST /v1/chat/completions`,
-`POST /v1/messages`, `POST /v1/messages/count_tokens`. For *Quota left* in the reply footer AIT also reads the 9router
-dashboard API (`GET /api/combos`, `/api/providers/client`, `/api/usage/{id}`). *Require login* in the 9router Settings
-(on by default) closes this API. For a 9router on the same computer, AIT can still read it with the local CLI token,
-the way the 9router CLI itself does (the `x-9r-cli-token` header from `%APPDATA%\9router\machine-id` +
-`auth\cli-secret`). This token is not sent to a 9router on another computer, so turn *Require login* off there;
-otherwise the footer is shown without the quota.
+`POST /v1/messages`, `POST /v1/messages/count_tokens`. CLI answers do not include provider quotas.
 
 ## 3. Database
 

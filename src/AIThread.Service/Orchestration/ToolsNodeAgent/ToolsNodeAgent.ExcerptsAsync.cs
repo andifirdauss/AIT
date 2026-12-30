@@ -26,7 +26,7 @@ public sealed partial class ToolsNodeAgent
             }
             var end = Math.Min(excerpt.EndLine, excerpt.StartLine + MaxExcerptLines - lines - 1);
             var args = new JsonObject { ["path"] = excerpt.Path, ["startLine"] = excerpt.StartLine, ["endLine"] = end };
-            await PlannerToolRunner.AnnounceAsync(PlannerTools.ReadFile, args, actor, prefix, recorder, progress, cancellationToken);
+            PlannerToolRunner.Announce(PlannerTools.ReadFile, args, actor, prefix, recorder);
             var outcome = await runner.RunAsync(PlannerTools.ReadFile, args, input, tools, memoriesRead, prefix, recorder, progress, cancellationToken);
             builder.Append('\n').Append(outcome.Output.TrimEnd()).Append('\n');
             ranges++;

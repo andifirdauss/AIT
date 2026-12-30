@@ -81,7 +81,10 @@ public record ThreadDetailDto(
     long? TimeToFirstTaskMs = null,
     long? InputTokens = null,
     long? OutputTokens = null,
-    long? CachedInputTokens = null);
+    long? CachedInputTokens = null)
+{
+    public ThreadProgressDto? Progress { get; init; }
+}
 
 public readonly record struct ThreadTokenUsage(long Input, long Output, long Cached);
 

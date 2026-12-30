@@ -95,7 +95,7 @@ public class UnitTestOrchestrationTests
             })
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Selesai."));
 
-        var (result, observer) = await harness.RunAsync($"Ubah {UserFile}: terima semua nama");
+        var (result, observer) = await harness.RunAsync($"Ubah {UserFile}: terima semua nama dan tandai tes UT-0002 obsolete.");
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Equal(UserLine, harness.ReadFile(UserFile));
@@ -128,10 +128,10 @@ public class UnitTestOrchestrationTests
         Assert.Contains(await harness.Service<IUnitTestCatalog>().HistoryAsync(tests[0].Id, 10, CancellationToken.None), r => r.Phase == UnitTestRun.Baseline);
 
         Assert.Contains("unit test lolos", observer.Final);
-        Assert.Contains("**🧪 Unit test**", observer.Final);
+        Assert.Contains("**Unit test**", observer.Final);
         Assert.Contains("ditandai obsolete", observer.Final);
-        Assert.Contains(observer.Lines, l => l.Contains("Unit test · baseline"));
-        Assert.Contains(observer.Lines, l => l.Contains("1 regresi"));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("baseline") || l.Contains("1 regresi"));
+        Assert.Single(observer.Lines, l => l.Contains("Verifikasi"));
         Assert.Contains("Unit tests after the change", router.CallsTo(ScriptedAgent.Wrapper).Single().LastUser);
         await harness.Rollback.RollbackAsync(result.ThreadId);
         Assert.Empty(await memory.GetLessonsAsync(lookup, default));
@@ -369,8 +369,8 @@ public class UnitTestOrchestrationTests
         Assert.Equal(UnitTestReportItem.Failing, report.Tests.Single(t => t.Number == "UT-0001").Verdict);
         Assert.Equal(UnitTestResult.Failed, (await harness.Service<IUnitTestCatalog>().ListAsync(project.Key, CancellationToken.None))[0].LastResult);
 
-        Assert.Contains(observer.Lines, l => l.Contains("Pemulihan unit test"));
-        Assert.Contains("Pengujian selesai, ada yang gagal", observer.Final);
+        Assert.Contains("1 gagal", observer.Final);
+        Assert.Contains(TestFile, observer.Final);
         Assert.Contains("**UT-0001**", observer.Final);
         Assert.Empty(router.CallsTo(ScriptedAgent.Executor));
     }
@@ -401,7 +401,8 @@ public class UnitTestOrchestrationTests
 
         Assert.True(result.Status == ThreadStatus.Completed, (await harness.LoadThreadAsync(result.ThreadId)).Error);
         Assert.Single(runner.Calls);
-        Assert.Contains(observer.Lines, l => l.Contains("2 dari run_tests planner"));
+        Assert.Contains("unit test lolos (2)", observer.Final);
+        Assert.DoesNotContain("run_tests", result.FinalText);
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal(UnitTestReport.Passed, UnitTestReport.FromJson(thread.UnitTestJson)!.Outcome);
         // One run per test in the history, recorded as a manual run.
@@ -634,6 +635,52 @@ public class UnitTestOrchestrationTests
         // The baseline runs before the change, with nothing built yet; the check after the change reuses the build.
         Assert.False(runner.AlreadyBuilt.First());
         Assert.True(runner.AlreadyBuilt.Last());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Npm_test_uses_managed_verification_or_respects_request_local_skip(bool skip)
+    {
+        var runner = new FakeTestRunner();
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.CommandToolEnabled = true,
+            services => services.AddSingleton<ITestRunner>(runner));
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model", autoTesting: true);
+        await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
+        await harness.AddNodeAsync(NodeRole.Tester, "tester-model");
+        const string source = "value.cjs";
+        harness.Project.Write("package.json", """{"name":"fixture","scripts":{"test":"node --test"}}""");
+        harness.Project.Write(source, "module.exports = 1;");
+        harness.Project.Write("value.test.cjs", """
+            const { test } = require('node:test');
+            test('reads value', () => { require('./value.cjs'); });
+            """);
+        await harness.Service<IProjectService>().SetKeyAsync(harness.ProjectId, "github.com/org/npm-policy");
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.RunCommand, new { command = "npm test", reason = "Check the project suite" }))
+            .On(ScriptedAgent.Planner, call =>
+            {
+                Assert.Contains(call.Messages.OfType<JsonObject>(), m => m["role"]?.GetValue<string>() == "tool"
+                    && m["content"]?.ToString().Contains(skip ? "explicitly skipped" : "scheduled this package", StringComparison.Ordinal) == true);
+                return router.SubmitPlan(new ThreadPlan { Summary = "Updated value", Tasks = [Step("T1", source, "Export 2")],
+                    Test = skip ? null : new TestPlan { Notes = "Not an HTTP app" } });
+            }).OnExecutor(source, ScriptedRouter.Edit("module.exports = 1;", "module.exports = 2;", "Value updated"));
+
+        var (result, observer) = await harness.RunAsync(skip ? "Ubah nilai. Jangan jalankan tes." : "Ubah nilai lalu jalankan npm test.",
+            ThreadSource.ClaudeCode, "npm-policy");
+        Assert.True(result.Status == ThreadStatus.Completed, observer.Final);
+        Assert.Equal("module.exports = 2;", harness.ReadFile(source));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        if (skip)
+        {
+            Assert.Empty(runner.Calls);
+            Assert.Null(thread.UnitTestJson);
+        }
+        else
+        {
+            Assert.InRange(runner.Calls.Count, 1, 2);
+            Assert.Equal(UnitTestReport.Passed, UnitTestReport.FromJson(thread.UnitTestJson)?.Outcome);
+        }
     }
 
     private sealed class PassingBuildRunner : IBuildRunner

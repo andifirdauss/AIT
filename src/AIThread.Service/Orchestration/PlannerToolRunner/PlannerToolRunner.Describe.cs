@@ -6,11 +6,10 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class PlannerToolRunner
 {
-    // compact: the client progress version, with long paths and queries shortened.
-    public static string Describe(string tool, JsonObject args, bool compact = false)
+    public static string Describe(string tool, JsonObject args)
     {
-        string? Path(string name) => Str(args, name) is { } path && compact ? ClientProgress.CompactPath(path, ProgressPathChars) : Str(args, name);
-        string? Query(string name) => Str(args, name) is { } query && compact ? Clip(query, ProgressQueryChars) : Str(args, name);
+        string? Path(string name) => Str(args, name);
+        string? Query(string name) => Str(args, name);
         return tool switch
         {
             PlannerTools.ReadFile => $"`{Path("path")}`" + (Int(args, "startLine") is { } s ? $" ({s}-{Int(args, "endLine")?.ToString() ?? "…"})" : string.Empty),

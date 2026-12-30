@@ -56,12 +56,7 @@ saat start AIT menyalakan 9router sendiri bila belum berjalan.
 4. Salin **API key** dari dashboard 9router bila opsi *require API key* aktif (default aktif).
 
 AIT memakai endpoint 9router berikut: `GET /api/health`, `GET /v1/models`, `POST /v1/chat/completions`,
-`POST /v1/messages`, `POST /v1/messages/count_tokens`. Untuk *Sisa kuota* di footer jawaban AIT juga membaca API
-dashboard 9router (`GET /api/combos`, `/api/providers/client`, `/api/usage/{id}`). *Require login* di Settings
-9router (bawaan: aktif) menutup API ini. Untuk 9router di komputer yang sama, AIT tetap bisa membacanya dengan token
-CLI lokal, cara yang juga dipakai CLI 9router sendiri (header `x-9r-cli-token` dari `%APPDATA%\9router\machine-id` +
-`auth\cli-secret`). Token ini tidak dikirim ke 9router di komputer lain, jadi matikan *Require login* di sana; tanpa
-itu footer tampil tanpa kuota.
+`POST /v1/messages`, `POST /v1/messages/count_tokens`. Kuota provider tidak ditampilkan di jawaban CLI.
 
 ## 3. Database
 

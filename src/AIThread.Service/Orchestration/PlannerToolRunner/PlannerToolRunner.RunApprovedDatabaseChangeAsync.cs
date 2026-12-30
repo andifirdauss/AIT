@@ -11,8 +11,7 @@ public sealed partial class PlannerToolRunner
     public async Task<string> RunApprovedDatabaseChangeAsync(PendingDatabaseChange change, PlannerInput input, ThreadRecorder recorder, ClientProgress progress,
         CancellationToken cancellationToken)
     {
-        await AnnounceAsync(PlannerTools.ChangeDatabase, new JsonObject { ["database"] = change.DatabaseName, ["sql"] = change.Shown }, "Planner", string.Empty, recorder, progress,
-            cancellationToken);
+        Announce(PlannerTools.ChangeDatabase, new JsonObject { ["database"] = change.DatabaseName, ["sql"] = change.Shown }, "Planner", string.Empty, recorder);
         var database = (input.Databases ?? []).FirstOrDefault(d => d.Id == change.DatabaseId);
         if (database is not { AllowWrites: true }) return $"Error: writes are no longer enabled for '{change.DatabaseName}' in this project; nothing was run.";
 
@@ -26,7 +25,7 @@ public sealed partial class PlannerToolRunner
             var backupId = change.BackupId.ToString("N")[..8];
             recorder.Log(ActivityLevel.Success, Lang.T($"Database {database.Name} diubah: {affected} baris di {change.Target.Display} (backup {backupId} bisa memulihkannya).",
                 $"Database {database.Name} changed: {affected} rows in {change.Target.Display} (backup {backupId} can restore it)."));
-            await progress.DetailAsync(Lang.T($"✅ {affected} baris diubah · backup {backupId}", $"✅ {affected} rows changed · backup {backupId}"), cancellationToken, hang: Hang(string.Empty));
+            await progress.NoticeAsync(Lang.T($"{affected} baris diubah · backup {backupId}", $"{affected} rows changed · backup {backupId}"), cancellationToken);
             return $"Committed: {affected} row(s) of {change.Target.Display} on {database.Name} changed, the same count as the dry test. Backup {backupId} restores the changed rows as they were (Project > Detail → Database); mention it in the summary.";
         }
         catch (DatabaseToolException ex)

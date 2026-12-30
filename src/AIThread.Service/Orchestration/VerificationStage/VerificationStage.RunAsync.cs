@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
@@ -25,8 +26,10 @@ public sealed partial class VerificationStage
             report.Rounds.Add(current);
             forModels.Append($"\n## Round {round}\n");
 
-            // The reviewer reads the diffs while the build runs; only a build that does not pass makes it read again.
+            // Review current files while the build runs; only a build that does not pass makes it read again.
             using var earlyReviewStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (buildCommand is not null)
+                recorder.Activity(input.Reviewer is null ? Lang.T("Menjalankan build", "Running the build") : Lang.T("Menjalankan build dan review kode", "Building and reviewing code"));
             var earlyReview = buildCommand is not null && input.Reviewer is { } earlyReviewer
                 ? ReviewAsync(earlyReviewer, input, tasks, results, null, recorder, progress, earlyReviewStop.Token)
                 : null;
@@ -36,11 +39,8 @@ public sealed partial class VerificationStage
             {
                 build = await buildRunner.RunAsync(buildCommand, TimeSpan.FromSeconds(input.Settings.BuildTimeoutSeconds), cancellationToken);
                 current.Build = ToReport(build, input.Scope);
+                if (input.Journal is not null && build.StartError is null) ThreadBenchmark.Current?.Built();
 
-                var icon = build.Passed ? "✅" : build.TimedOut || build.StartError is not null ? "🟡" : "🔨";
-                if (!progress.Compact || !build.Passed) await progress.StepAsync($"{icon} {Capitalize(BuildReport.Headline(build))}", cancellationToken, hang: 3);
-                foreach (var error in build.Errors.Where(e => !e.IsLockedOutput).Take(MaxErrorsInProgress))
-                    await progress.DetailAsync(BuildReport.Line(error, input.Scope), cancellationToken);
                 recorder.Log(build.Passed ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Verifikasi putaran {round}: {BuildReport.Headline(build)}.", $"Verification round {round}: {BuildReport.Headline(build)}."));
                 forModels.Append(BuildReport.Format(build, input.Scope));
             }
@@ -48,10 +48,14 @@ public sealed partial class VerificationStage
             ReviewResult? review = null;
             if (input.Reviewer is { } reviewer)
             {
+                recorder.Activity(Lang.T("Memeriksa kode", "Reviewing code"), build?.Succeeded == true ? Lang.T("Build berhasil", "Build passed") : null);
+                // The early review overlaps the build. Measure only the time still spent waiting for it.
+                var waiting = Stopwatch.GetTimestamp();
                 review = await ReviewAfterBuildAsync(earlyReview, earlyReviewStop, reviewer, input, tasks, results, build, recorder, progress, cancellationToken);
+                ThreadBenchmark.Current?.ReviewWait((long)Stopwatch.GetElapsedTime(waiting).TotalMilliseconds);
                 reviewerTokens += review.Tokens;
                 current.Review = new ReviewRoundReport { Approved = review.Approved, Summary = review.Summary, Issues = review.Issues.ToList(), Error = review.Error };
-                await ReportReviewAsync(review, round, recorder, progress, cancellationToken);
+                ReportReview(review, round, recorder);
                 forModels.Append(ReviewText(review));
             }
 
@@ -71,6 +75,8 @@ public sealed partial class VerificationStage
                 // Tests still failing after a fix round of their own: the tester's diagnosis did not hold, so the reviewer
                 // node (usually the stronger model) triages them instead of the same cheap guess again.
                 var triager = testFixRounds > 0 && input.Tester is not null && input.Reviewer is { } stronger ? stronger : input.Tester;
+                recorder.Activity(fixRound == 1 ? Lang.T("Menjalankan unit test", "Running unit tests") : Lang.T("Menjalankan ulang unit test", "Rerunning unit tests"),
+                    build?.Succeeded == true ? Lang.T("Build berhasil", "Build passed") : null);
                 unit = await unitTestStage.CheckAsync(session,
                     new UnitTestCheckInput(input.Request, input.Plan, tasks, results, changedFiles, round, triager, recorder.Thread.Id, build is { Succeeded: true } ? buildCommand!.Projects : null),
                     recorder, progress, cancellationToken);
@@ -123,31 +129,33 @@ public sealed partial class VerificationStage
                     : buildReviewProblems
                         ? Lang.T($"Masih ada masalah setelah {input.Settings.MaxFixRounds} putaran perbaikan.", $"Issues remain after {input.Settings.MaxFixRounds} fix round(s).")
                         : Lang.T($"Masih ada regresi unit test setelah {UnitTestStage.MaxFixRounds} putaran perbaikan.", $"Unit test regressions remain after {UnitTestStage.MaxFixRounds} fix round(s).");
-                await progress.StepAsync($"🟡 {note}", cancellationToken, hang: 3);
+                report.Reason = note;
                 recorder.Log(ActivityLevel.Warning, Lang.T($"Verifikasi: {note}", $"Verification: {note}"));
                 break;
             }
             if (fix.Tasks.Count == 0)
             {
-                await progress.StepAsync(Lang.T("🟡 Masalah yang tersisa tidak bisa diperbaiki otomatis (lihat ringkasan).", "🟡 The remaining issues cannot be fixed automatically (see the summary)."), cancellationToken, hang: 3);
+                report.Reason = Lang.T("Masalah yang tersisa tidak bisa diperbaiki otomatis.", "The remaining issues cannot be fixed automatically.");
                 recorder.Log(ActivityLevel.Warning, Lang.T($"Verifikasi: {current.Unfixable.Count} masalah tidak bisa diperbaiki otomatis.", $"Verification: {current.Unfixable.Count} issue(s) cannot be fixed automatically."));
                 break;
             }
             if (canFixTests) testFixRounds++;
 
-            await progress.StepAsync(Lang.T($"🔧 Perbaikan {round} · {fix.Tasks.Count} tugas", $"🔧 Fix {round} · {fix.Tasks.Count} task(s)"), cancellationToken, hang: 3);
+            var issues = (current.Build?.ErrorCount ?? 0) + (current.Review?.Issues.Count ?? 0) + (unit?.Issues.Count ?? 0);
+            recorder.Activity(issues > 0 ? Lang.T($"Memperbaiki {issues} temuan", $"Fixing {issues} findings") : Lang.T("Memperbaiki kode", "Fixing code"),
+                Lang.T($"Putaran {round} · {fix.Tasks.Count} tugas perbaikan", $"Round {round} · {fix.Tasks.Count} fix tasks"));
             recorder.Log(ActivityLevel.Info, Lang.T($"Verifikasi putaran {round}: {fix.Tasks.Count} tugas perbaikan.", $"Verification round {round}: {fix.Tasks.Count} fix task(s)."));
 
             var fixPlan = new ThreadPlan { Summary = input.Plan.Summary, Contract = input.Plan.Contract, Tasks = fix.Tasks.ToList() };
             var entities = await recorder.CreateTasksAsync(fixPlan, order);
             order += fix.Tasks.Count;
 
-            await recorder.UpdateThreadAsync(t => t.Status = ThreadStatus.Executing);
+            // Automatic fixes are part of verification, not a second execution of the original plan.
             var execution = await executionEngine.RunAsync(new ExecutionRequest(fixPlan, entities, input.Executors, input.Scope, input.Settings, input.Journal, Nested: true), recorder, progress, cancellationToken);
-            await recorder.UpdateThreadAsync(t => t.Status = ThreadStatus.Verifying);
 
             executorTokens += execution.Tokens;
             fixWallMs += execution.WallMs;
+            ThreadBenchmark.Current?.FixTime(execution.WallMs);
             fixSumMs += execution.SumMs;
             tasks.AddRange(fix.Tasks);
             results.AddRange(execution.Results);
@@ -156,7 +164,7 @@ public sealed partial class VerificationStage
 
             if (!execution.Results.Any(r => r.Status == ThreadTaskStatus.Succeeded))
             {
-                await progress.StepAsync(Lang.T("🟡 Tidak ada tugas perbaikan yang berhasil; verifikasi dihentikan.", "🟡 No fix task succeeded; verification stopped."), cancellationToken, hang: 3);
+                report.Reason = Lang.T("Tidak ada tugas perbaikan yang berhasil; verifikasi dihentikan.", "No fix task succeeded; verification stopped.");
                 break;
             }
         }

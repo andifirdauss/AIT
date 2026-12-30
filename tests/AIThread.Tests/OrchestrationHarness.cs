@@ -40,7 +40,7 @@ public sealed class OrchestrationHarness : IAsyncDisposable
                 ["AIThread:SecretKeyPath"] = Path.Combine(_dataDir, "secret-mask.key"),
                 ["AIThread:DiagnosticsDirectory"] = Path.Combine(_dataDir, "diagnostics"),
                 ["AIThread:LogDirectory"] = Path.Combine(_dataDir, "logs"),
-                // The runs check the wrapper's text and the footer's memory count; a test can override both.
+                // The runs check the wrapper response and persisted memory; tests can override both.
                 ["AIThread:WrapperSkipMaxTasks"] = "0",
                 ["AIThread:MemoryWaitSeconds"] = "30"
             })

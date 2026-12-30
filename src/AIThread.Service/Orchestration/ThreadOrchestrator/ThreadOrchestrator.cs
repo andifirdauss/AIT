@@ -6,6 +6,7 @@ using AIThread.Data.Messaging;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.Workspace;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -52,7 +53,7 @@ public sealed partial class ThreadOrchestrator(
     ISidebarActivity sidebar,
     IProjectDatabaseService projectDatabases,
     ISecretGuard secrets,
-    INineRouterService router,
+    IDataProtectionProvider protection,
     IHostApplicationLifetime lifetime,
     IOptions<AIThreadOptions> options,
     ILogger<ThreadOrchestrator> logger) : IThreadOrchestrator
@@ -60,10 +61,8 @@ public sealed partial class ThreadOrchestrator(
     // Files of the session a follow-up's labels are taken from, at most.
     private const int MaxSessionLabelFiles = 30;
 
-    // What the planner of the session's last thread went through, as far as it goes into the next brief.
-    private const int MaxPreviousInvestigationChars = 8_000;
-
-    private sealed record SessionThread(Guid Id, string Prompt, IReadOnlyList<string> Files, InvestigationLog? Investigation);
+    private sealed record SessionThread(Guid Id, string Prompt, IReadOnlyList<string> Files, bool HadInvestigation,
+        IReadOnlyList<string> DocumentationFiles);
 
     // Resume and Reply are set when the thread continues after a planner question; Request then carries the
     // original request plus the clarification.
@@ -77,7 +76,9 @@ public sealed partial class ThreadOrchestrator(
         ProjectContext Project,
         ThreadPlan Plan,
         IReadOnlyList<ThreadTask> Rows,
-        IReadOnlyList<PlanTask> RetryTasks,
+        List<PlanTask> RetryTasks,
+        RecoveryCheckpoint Recovery,
+        bool Backup,
         CancellationTokenSource Cancellation);
 
     // A finished thread whose test runs again: the stored plan with every succeeded task, and their results.
@@ -90,8 +91,8 @@ public sealed partial class ThreadOrchestrator(
         CancellationTokenSource Cancellation);
 
     // What verification and wrapping of a run need. MemoryNode extracts memories afterwards (null = skip);
-    // KeepContext updates the CLI context pack (not for retries from the thread page, which no chat turn started); MemoriesUsed is
-    // how many memories the planner read, for the footer. Tester is set when the planner has Auto Testing on.
+    // KeepContext updates the CLI context pack (not for retries from the thread page, which no chat turn started).
+    // Tester is set when the planner has Auto Testing on.
     // UnitTests: the project's unit test catalog for this thread (null: none run); Triage: the Tester node that triages
     // failing unit tests, whether Auto Testing is on or not.
     private sealed record Pipeline(
@@ -107,8 +108,8 @@ public sealed partial class ThreadOrchestrator(
         FileJournal Journal,
         Stopwatch Total,
         bool KeepContext,
-        int MemoriesUsed = 0,
         AiNode? Tester = null,
         UnitTestSession? UnitTests = null,
-        AiNode? Triage = null);
+        AiNode? Triage = null,
+        bool TestsSkipped = false);
 }

@@ -426,6 +426,8 @@ number of steps, roles with their accounts (missing ones are marked), the last r
 
 When you register a project or start a deep scan, AIT looks for signals in its local working directory, including uncommitted changes. Open **Project integrations** on the Basic dashboard or in Projects to review them. AIT also checks project and package references, gRPC, message topics, Compose, submodules and CI configuration; OpenAPI supplies contract evidence. No AI model is required for this search.
 
+The integration scan skips application and library JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`) and `.vue` components. It still checks `.ts`, `.tsx` and package references in `package.json`.
+
 For HTTP, AIT looks for code that sends a request and a destination outside the application that can be traced through source files and local configuration. Client registration, redirects and URL settings alone are not candidates. If the host or endpoint pattern depends on a database, registry lookup or runtime settings, see the call site under **HTTP calls with untraced destinations**. These findings are not candidates. The scan does not send requests or verify connectivity or server status.
 
 - Review sources, contracts and candidates. **Search once** checks repository markers under the parent folder. **Allow and search** remembers a workspace for future searches on this machine. Revoke permission from the locations list. Searches cover up to three levels, 512 folders and 12,000 entries per location. Even a single candidate is never automatically linked.
@@ -603,6 +605,8 @@ used with `codex --profile aithread`), **Gemini CLI** (`.gemini/.env`), **openco
 and **Qwen Code — model AIT** (`settings.json`). The "provider/profile/model AIT" cards are global only and do not
 redirect other sessions: that CLI gets an `aithread` choice next to its original provider.
 
+For omp and OpenCode, **Full AIT** also installs the adapter matching the CLI version. Check the status under the switch, then reopen the CLI. Activation leaves automatic delegation unchanged. For locally edited files, review the instructions on the card before replacing them. Turning off the proxy does not uninstall the adapter.
+
 - **AIT proxy URL** at the top: the address written to the CLI configuration (default = the application's http
   address). Changing it refreshes the status of every switch.
 - Each CLI has one card holding:
@@ -630,7 +634,6 @@ a refresh and can be linked directly.
 
 - **9router connection** (`#router`) — URL, API key, *Test connection* (does not save); the status line shows whether
   the key is stored and accepted.
-- **CLI output** (`#output`) — choose the [detail level and display style](04-penggunaan.md#reading-the-output-in-the-cli) independently. Default: Standard + Visual.
 - **Proxy & orchestration** (`#proxy`) — the orchestration switch, progress, *Execute while planning* & *Planner may ask*, *The planner may run
   commands* (`run_command`, also `start_process`) with its timeout, *The planner may read web pages & APIs*
   (`web_fetch`), *AIT may commit & push when asked*, the passthrough model,

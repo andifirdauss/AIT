@@ -15,10 +15,8 @@ public sealed partial class PlannerToolRunner
     private async Task<PlannerToolOutcome> StartProcessAsync(PlannerInput input, JsonObject args, string prefix, ThreadRecorder recorder, ClientProgress progress,
         CancellationToken cancellationToken)
     {
-        var hang = Hang(prefix);
         if (!input.Settings.CommandToolEnabled)
         {
-            await progress.DetailAsync(Lang.T("🟡 perintah dimatikan di pengaturan", "🟡 commands turned off in the settings"), cancellationToken, hang: hang);
             return new PlannerToolOutcome("Error: running commands is disabled in the AIT settings.", null, true);
         }
 
@@ -45,9 +43,12 @@ public sealed partial class PlannerToolRunner
         if (check.Verdict == CommandVerdict.Refused)
         {
             recorder.Log(ActivityLevel.Warning, Lang.T($"Planner → start_process ditolak: {check.Reason}", $"Planner → start_process refused: {check.Reason}"));
-            await progress.DetailAsync($"⛔ {check.Reason}", cancellationToken, hang: hang);
+            await progress.NoticeAsync(Lang.T("Proses ditolak oleh kebijakan AIT.", "AIT policy blocked the process."), cancellationToken);
             return new PlannerToolOutcome($"Error: the command was refused: {check.Reason}.", null, true);
         }
+
+        if (ThreadTestPolicy.Skip(input.Request.Prompt) && ThreadTestPolicy.IsTestCommand(command))
+            return new PlannerToolOutcome($"Error: {ThreadTestPolicy.Skipped}", null, true);
 
         // The developer sees (and a grant keeps) the command with its secrets masked.
         var items = new List<ApprovalItem> { new(ApprovalKind.Command, secrets.Redact(command), Lang.T("berjalan di latar belakang", "runs in the background")) };
@@ -56,7 +57,6 @@ public sealed partial class PlannerToolRunner
         {
             if (!input.CanApprove)
             {
-                await progress.DetailAsync(Lang.T("🔒 butuh izin developer, tidak bisa ditanyakan di sini", "🔒 needs the developer's permission, which cannot be asked here"), cancellationToken, hang: hang);
                 return new PlannerToolOutcome("Error: a background process needs the developer's permission, and they cannot be asked from here. Do without it, or tell them in the summary what to start themselves.", null, true);
             }
 
@@ -65,12 +65,12 @@ public sealed partial class PlannerToolRunner
                           $"\n\n`{input.Scope.ToDisplay(workingDirectory)}` · " +
                           Lang.T($"AIT menghentikannya saat thread selesai (paling lama {BackgroundProcesses.MaxAge.TotalMinutes:0} menit).",
                               $"AIT stops it when the thread ends (after {BackgroundProcesses.MaxAge.TotalMinutes:0} minutes at most).");
-            await progress.DetailAsync(Lang.T("🔐 menunggu izin developer", "🔐 waiting for the developer's permission"), cancellationToken, hang: hang);
+            recorder.Activity(Lang.T("Menunggu persetujuan", "Waiting for approval"), urgent: true);
             recorder.Log(ActivityLevel.Info, Lang.T($"Planner minta izin menjalankan di latar belakang: {items[0].Target}", $"The planner asks permission to start in the background: {items[0].Target}"));
             var approval = new PlannerApproval(new ApprovalRequest(items, message), Command: new PendingCommand(command, workingDirectory, reason, Background: true, Wait: wait));
             return new PlannerToolOutcome(string.Empty, null, Question: PlannerQuestion.ForApproval(approval));
         }
 
-        return new PlannerToolOutcome(await LaunchAsync(command, workingDirectory, wait, input, prefix, recorder, progress, cancellationToken), null);
+        return new PlannerToolOutcome(await LaunchAsync(command, workingDirectory, wait, input, recorder, cancellationToken), null);
     }
 }

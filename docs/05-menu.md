@@ -416,6 +416,8 @@ hasil terakhir, dan tautan ke thread asalnya.
 
 Saat mendaftarkan proyek atau memulai pemindaian mendalam, AIT mencari petunjuk di folder kerja lokal, termasuk perubahan yang belum di-commit. Buka **Integrasi proyek** di Dasbor Basic atau menu Proyek untuk meninjau ulang. AIT juga memeriksa referensi proyek dan paket, gRPC, topik pesan, Compose, submodule dan konfigurasi CI; OpenAPI menyumbang bukti kontrak. Tidak perlu model AI untuk pencarian ini.
 
+Berkas JavaScript aplikasi maupun pustaka (`.js`, `.jsx`, `.mjs`, `.cjs`) dan komponen `.vue` tidak dipindai untuk integrasi. Berkas `.ts`, `.tsx` dan referensi paket di `package.json` tetap diperiksa.
+
 Untuk HTTP, AIT mencari kode yang mengirim request dan tujuan di luar aplikasi yang bisa ditelusuri dari kode serta konfigurasi lokal. Registrasi klien, redirect, dan key URL tanpa panggilan tidak menjadi kandidat. Jika host atau pola endpoint baru diketahui dari database, lookup registry, atau pengaturan runtime, lihat lokasi panggilan di **Panggilan HTTP yang tujuannya belum bisa ditelusuri**. Temuan ini tidak masuk daftar kandidat. Pemindaian tidak mengirim request dan tidak memeriksa koneksi atau status server.
 
 - Tinjau sumber, kontrak dan kandidat. **Cari sekali** hanya memeriksa penanda repo di folder induk. **Izinkan dan cari** mengingat folder kerja untuk pencarian berikutnya pada mesin ini. Cabut izin lewat daftar lokasi. Pencarian dibatasi 3 tingkat, 512 folder dan 12.000 entri per lokasi. AIT tidak otomatis menghubungkan hasil, sekalipun hanya ada satu kandidat.
@@ -589,6 +591,8 @@ tersedia: **Claude Code**, **oh-my-pi (omp) — provider AIT** (`models.yml`), *
 AIT** (`opencode.json`), dan **Qwen Code — model AIT** (`settings.json`). Kartu "provider/profile/model AIT" hanya
 global dan tidak mengalihkan sesi lain: CLI itu mendapat pilihan `aithread` di samping provider aslinya.
 
+Pada omp dan OpenCode, **Full AIT** juga memasang adapter sesuai versi CLI. Periksa status adapter di bawah sakelar, lalu buka ulang CLI. Aktivasi tidak mengubah delegasi otomatis. Jika file diubah manual, tinjau petunjuk pada kartu sebelum menggantinya. Mematikan proxy tidak menghapus adapter.
+
 - **URL proxy AIT** di bagian atas: alamat yang ditulis ke konfigurasi CLI (default = alamat http aplikasi).
   Mengubahnya menyegarkan status semua switch.
 - Tiap CLI punya satu kartu berisi:
@@ -615,7 +619,6 @@ Halaman dibagi menjadi tab. Tab yang terbuka tercatat di URL (mis. `/Setting#tel
 refresh dan bisa ditautkan langsung.
 
 - **Koneksi 9router** (`#router`) — URL, API key, *Test koneksi* (tidak menyimpan); baris status menunjukkan apakah key tersimpan dan diterima.
-- **Output CLI** (`#output`) — pilih [tingkat detail dan gaya progres](04-penggunaan.md#membaca-output-di-cli) secara terpisah. Bawaan: Standar + Visual.
 - **Proxy & orkestrasi** (`#proxy`) — saklar orkestrasi, progres, *Eksekusi selama planning* & *Planner boleh bertanya*, *Planner boleh menjalankan
   perintah* (`run_command`, juga `start_process`) beserta batas waktunya, *Planner boleh membaca halaman web & API*
   (`web_fetch`), *AIT boleh commit & push bila diminta*, model passthrough, proxy API key (beserta tautan ke

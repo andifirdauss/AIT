@@ -15,7 +15,7 @@ public sealed partial class TesterAgent
         if (run.Accounts is not { Accounts.Count: > 1 } set || set.Settings.Impersonation is not null) return;
         try
         {
-            await progress.StepAsync(Lang.T("🔎 Mencari fitur login as di kode project (sekali per project)", "🔎 Searching the project code for a login-as feature (once per project)"), cancellationToken, hang: 3);
+            recorder.Activity(Lang.T("Memeriksa dukungan login akun uji", "Checking test sign-in support"));
             var info = await impersonation.DetectAsync(run.Input.Project, DetectedBy, cancellationToken);
             run.Accounts = await accountStore.GetAsync(run.Input.Project.Key, cancellationToken);
             recorder.Log(ActivityLevel.Info, Lang.T($"Deteksi login as: {info?.Status ?? "unknown"}", $"Login as detection: {info?.Status ?? "unknown"}") + (info?.IsAvailable == true ? $" — {info.How}" : "."));

@@ -3,10 +3,8 @@ using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Approvals;
-using AIThread.Service.Orchestration;
 using Spectre.Console;
 using Spectre.Console.Rendering;
-using static AIThread.Service.Orchestration.FinalReport;
 
 namespace AIThread.UI.Hosting.Chat;
 
@@ -18,26 +16,18 @@ public sealed partial class ChatRenderer(bool rich)
 {
     private static readonly string[] Spinner = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-    public CliOutputOptions Options { get; set; }
-    public bool Rich => rich && Options.Style != CliOutputStyle.Plain;
-    private bool Compact => Options.Detail == CliOutputDetail.Compact;
-    private bool Detailed => Options.Detail == CliOutputDetail.Detailed;
-
-    public bool Verbose { get; set; }
+    public bool Rich => rich;
 
     // Stdout carries one JSON document: progress notes stay out of it. Errors still go to stderr.
     public bool Quiet { get; set; }
 
     public static ChatRenderer ForConsole(bool forcePlain) =>
-        new(!forcePlain && !Console.IsOutputRedirected && AnsiConsole.Profile.Capabilities.Ansi)
-        {
-            Options = forcePlain ? new(CliOutputDetail.Detailed, CliOutputStyle.Plain) : default
-        };
+        new(!forcePlain && !Console.IsOutputRedirected && AnsiConsole.Profile.Capabilities.Ansi);
 
     public void Info(string text)
     {
         if (Quiet) return;
-        if (Rich) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(text)}[/]");
+        if (Rich) AnsiConsole.MarkupLine($"[grey]{Markup.Escape(Clean(text))}[/]");
         else Console.Out.WriteLine(Clean(text));
     }
 
@@ -49,7 +39,7 @@ public sealed partial class ChatRenderer(bool rich)
 
     public void Error(string text)
     {
-        if (Rich) AnsiConsole.MarkupLine($"[red]{Markup.Escape(text)}[/]");
+        if (Rich) AnsiConsole.MarkupLine($"[red]{Markup.Escape(Clean(text))}[/]");
         else Console.Error.WriteLine(Clean(text));
     }
 
@@ -99,10 +89,6 @@ public sealed partial class ChatRenderer(bool rich)
         AnsiConsole.WriteLine();
     }
 
-    private static string OutcomeColor(string outcome) => outcome switch { "passed" => "green", "failed" => "red", _ => "yellow" };
-
-    private static string OutcomeIcon(string outcome) => outcome switch { "passed" => "✓", "failed" => "✗", _ => "!" };
-
     public static string OutcomeLabel(string outcome) => outcome switch
     {
         "passed" => Lang.T("lolos", "passed"),
@@ -122,77 +108,67 @@ public sealed partial class ChatRenderer(bool rich)
         _ => outcome
     };
 
-    // One change as a plain line. Keep -p line-oriented, including its tools and logs. Do not redraw via ANSI.
-    public void Plain(ThreadChange change)
+    public static string Identity(string project, Guid id) => $"AIT · {OneLine(project, 100)} · {id.ToString("N")[..8]}";
+
+    public void Warning(string message)
     {
-        switch (change)
-        {
-            case ThreadChange.Status status:
-                Console.Out.WriteLine($"[{StatusLabel(status.Value)}]{(!Compact && status.PlanSummary is { } summary ? " " + OneLine(summary, 300) : string.Empty)}");
-                break;
-            case ThreadChange.Tool tool when Detailed:
-                Console.Out.WriteLine($"  {OneLine(tool.Name, 64)} {OneLine(tool.Detail, 200)}".TrimEnd());
-                break;
-            case ThreadChange.TaskChanged { Value: var task } when !Compact || NeedsAttention(task):
-                Console.Out.WriteLine(PlainTask(task));
-                break;
-            case ThreadChange.Output output when Verbose:
-                foreach (var line in Clean(output.Text).ReplaceLineEndings("\n").Split('\n').Where(l => l.Trim().Length > 0))
-                    Console.Out.WriteLine($"    {Clean(output.Task?.TaskKey ?? "-")}: {line}");
-                break;
-            case ThreadChange.Git git when !Compact:
-                Console.Out.WriteLine($"  git: {Clean(git.State)}");
-                break;
-            case ThreadChange.Log log when log.Level is ActivityLevel.Warning or ActivityLevel.Error || Detailed && log.Level != ActivityLevel.Debug:
-                Console.Out.WriteLine($"  {LogLabel(log.Level)}{OneLine(log.Message, 300)}");
-                break;
-        }
+        if (Rich) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(Clean(message))}[/]");
+        else Console.Out.WriteLine(Clean(message));
     }
 
-    // The rich report is left on screen by the follower before the wrapper answer. Plain output also needs a
-    // snapshot here: the initial and final GET may be the only data available when SSE was disconnected.
+    // Permanent output contains no live frame. The JSON agent uses Checks directly, not these display lines.
     public void Summary(ThreadDetailDto detail, string url)
     {
         var status = detail.Summary.Status;
+        var progress = ChatThreadState.Snapshot(detail);
         var answer = Clean(detail.FinalResponse?.Trim() ?? string.Empty);
-        var partial = status == ThreadStatus.Completed && (detail.Tasks.Any(NeedsAttention) || Checks(detail).Any(c => c.Outcome == "failed"));
-        var label = partial ? Lang.T("Selesai sebagian", "Partly completed") : StatusLabel(status);
-        var stats = new List<string>();
-        if (detail.Summary.TotalMs is { } total) stats.Add(Seconds(total));
-        if (detail.Tasks.Count > 0)
+        var failed = status is ThreadStatus.Failed or ThreadStatus.Cancelled or ThreadStatus.RolledBack;
+        var summary = progress.Summary;
+        if (status != ThreadStatus.Completed || string.IsNullOrWhiteSpace(answer) && summary is null)
+            summary = StatusLabel(status) + (summary is null ? "" : " · " + summary);
+        if (summary is not null)
         {
-            var count = detail.Tasks.Count(t => t.Status == ThreadTaskStatus.Succeeded);
-            stats.Add(Lang.T($"{count}/{detail.Tasks.Count} tugas berhasil", $"{count}/{detail.Tasks.Count} tasks succeeded"));
+            if (!Rich) Text(summary);
+            else if (failed) Error(summary);
+            else if (status == ThreadStatus.AwaitingInput) Warning(summary);
+            else Info(summary);
         }
-        if (detail.Summary.TotalTokens > 0) stats.Add(Lang.T($"{Tokens(detail.Summary.TotalTokens)} token", $"{Tokens(detail.Summary.TotalTokens)} tokens"));
-        if (!Rich)
+        foreach (var problem in Problems(detail))
         {
-            Console.Out.WriteLine();
-            Console.Out.WriteLine($"== {label} ==");
-            if (stats.Count > 0) Console.Out.WriteLine(string.Join(" / ", stats));
-            var state = new ChatThreadState(detail.Summary.Id);
-            state.Apply(detail);
-            foreach (var line in PlainReport(state)) Console.Out.WriteLine(line);
-            if (!string.IsNullOrWhiteSpace(detail.Error)) Error(detail.Error);
-            if (answer.Length > 0) Console.Out.WriteLine(answer);
-            Console.Out.WriteLine(url);
-            return;
+            if (problem.Failed) Error(problem.Text);
+            else Warning(problem.Text);
         }
-
-        var color = partial ? "yellow" : StatusColor(status);
-        var icon = partial ? "!" : Icon(status);
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"[{color} bold]{icon} {Markup.Escape(label)}[/]"
-            + (stats.Count > 0 ? $" [grey]· {Markup.Escape(string.Join(" · ", stats))}[/]" : string.Empty));
-        if (!string.IsNullOrWhiteSpace(detail.Error)) Error(Clean(detail.Error));
         if (answer.Length > 0)
         {
-            AnsiConsole.WriteLine();
-            AnsiConsole.Write(TerminalMarkdown.Render(answer));
+            if (Rich) AnsiConsole.Write(TerminalMarkdown.Render(answer));
+            else Text(answer);
         }
-        AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine($"[grey][link={url}]{Markup.Escape(url)}[/][/]");
-        AnsiConsole.WriteLine();
+        if (Rich) AnsiConsole.WriteLine();
+        else Text(url);
+    }
+
+    // Preserve only unresolved checks, tasks and the thread error. Do not replay the intermediate repair attempts.
+    public static IEnumerable<(bool Failed, string Text)> Problems(ThreadDetailDto detail)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        bool InAnswer(string message) => detail.FinalResponse?.Contains(message, StringComparison.Ordinal) == true;
+        foreach (var task in detail.Tasks)
+        {
+            if (task.Status is not (ThreadTaskStatus.Failed or ThreadTaskStatus.Cancelled or ThreadTaskStatus.Skipped)) continue;
+            if (task.Error is { Length: > 0 } error && InAnswer(error) && InAnswer(task.TaskKey)) continue;
+            if (task.Error is { Length: > 0 }) seen.Add(task.Error);
+            var message = $"{task.TaskKey} · {FileOf(task)}: {TaskLabel(task.Status)}" + (string.IsNullOrWhiteSpace(task.Error) ? "" : $" · {task.Error}");
+            yield return (task.Status == ThreadTaskStatus.Failed, OneLine(message, 400));
+        }
+        foreach (var (name, outcome, text) in ReadChecks(detail, expand: true))
+        {
+            if (outcome == "passed") continue;
+            if (!string.IsNullOrWhiteSpace(text) && (InAnswer(text) || !seen.Add(text))) continue;
+            var message = $"{name}: {OutcomeLabel(outcome)}" + (string.IsNullOrWhiteSpace(text) ? "" : $" · {text}");
+            yield return (outcome is "failed" or "new-failing" or "failing" or "regression" or "failed-without-baseline", OneLine(message, 400));
+        }
+        if (detail.Error is { Length: > 0 } problem && !InAnswer(problem) && !seen.Contains(problem))
+            yield return (detail.Summary.Status == ThreadStatus.Failed, OneLine(problem, 500));
     }
 
     // The permission card: what is asked, built from the request's parts. approval.Text is the reply written for a chat
@@ -289,37 +265,33 @@ public sealed partial class ChatRenderer(bool rich)
     // Build/review, unit tests and Auto Testing from the thread's reports (outcome, plus a short note).
     public static IEnumerable<(string Name, string Outcome, string? Text)> Checks(ThreadDetailDto detail) => ReadChecks(detail, expand: false);
 
-    internal static IEnumerable<(string Name, string Outcome, string? Text)> DisplayChecks(ThreadDetailDto detail) => ReadChecks(detail, expand: true);
-
-    // The JSON thread command keeps the original aggregate checks. Chat additionally shows the latest real
-    // build and review, which may be in different rounds if a command could not run a second time.
+    // JSON keeps the original aggregate checks. Chat shows only the last round's unresolved findings.
     private static IEnumerable<(string Name, string Outcome, string? Text)> ReadChecks(ThreadDetailDto detail, bool expand)
     {
         if (Report(detail.VerificationJson) is { } verification && Outcome(verification) is { } verified)
         {
-            var command = Field(verification, "command");
-            yield return (Lang.T("Verifikasi", "Verification"), verified, expand ? Field(verification, "reason") ?? command : command);
-            if (expand && verification.TryGetProperty("rounds", out var rounds) && rounds.ValueKind == JsonValueKind.Array)
+            yield return (Lang.T("Verifikasi", "Verification"), verified, Field(verification, expand ? "reason" : "command"));
+            if (expand && verification.TryGetProperty("rounds", out var rounds) && rounds.ValueKind == JsonValueKind.Array
+                && rounds.GetArrayLength() > 0 && rounds[rounds.GetArrayLength() - 1] is { ValueKind: JsonValueKind.Object } round)
             {
-                JsonElement build = default, review = default;
-                foreach (var round in rounds.EnumerateArray())
-                {
-                    if (round.ValueKind != JsonValueKind.Object) continue;
-                    if (round.TryGetProperty("build", out var b) && b.ValueKind == JsonValueKind.Object) build = b;
-                    if (round.TryGetProperty("review", out var r) && r.ValueKind == JsonValueKind.Object) review = r;
-                }
-                if (build.ValueKind == JsonValueKind.Object && Field(build, "status") is { } result)
+                if (round.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && Field(build, "status") is { } result)
                 {
                     var note = Field(build, "headline");
                     if (result != "passed" && build.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
                         note = errors[0].ToString();
-                    if (long.TryParse(Field(build, "durationMs"), out var ms)) note = $"{Seconds(ms)} {note}".TrimEnd();
                     yield return ("Build", result is "passed" or "failed" ? result : "unverified", note);
                 }
-                if (review.ValueKind == JsonValueKind.Object && bool.TryParse(Field(review, "approved"), out var approved))
+                if (round.TryGetProperty("review", out var review) && review.ValueKind == JsonValueKind.Object && bool.TryParse(Field(review, "approved"), out var approved))
                 {
                     var error = Field(review, "error");
-                    yield return (Lang.T("Tinjauan kode", "Code review"), error is not null ? "unverified" : approved ? "passed" : "failed", error ?? Field(review, "summary"));
+                    var label = Lang.T("Tinjauan kode", "Code review");
+                    if (error is null && review.TryGetProperty("issues", out var issues) && issues.ValueKind == JsonValueKind.Array && issues.GetArrayLength() > 0)
+                    {
+                        foreach (var issue in issues.EnumerateArray())
+                            if (issue.ValueKind == JsonValueKind.Object && Field(issue, "problem") is { } problem)
+                                yield return (label, "failed", Field(issue, "file") is { } file ? $"{file} · {problem}" : problem);
+                    }
+                    else yield return (label, error is not null ? "unverified" : approved ? "passed" : "failed", error ?? Field(review, "summary"));
                 }
             }
         }
@@ -333,13 +305,33 @@ public sealed partial class ChatRenderer(bool rich)
                     .Select(t => ChatThreadState.Text(t, "verdict") ?? "?")
                     .GroupBy(v => v)
                     .Select(g => $"{g.Count()} {OutcomeLabel(g.Key)}"));
-            var note = counts ?? Field(unit, "summary");
-            if (expand && detail.UnitTestMs is { } duration) note = $"{Seconds(duration)} {note}".TrimEnd();
-            yield return (Lang.T("Unit test", "Unit tests"), unitOutcome, note);
+            var label = Lang.T("Unit test", "Unit tests");
+            var note = expand ? Field(unit, "summary") ?? counts : counts ?? Field(unit, "summary");
+            if (expand && unit.TryGetProperty("rounds", out var rounds) && rounds.ValueKind == JsonValueKind.Array && rounds.GetArrayLength() > 0
+                && rounds[rounds.GetArrayLength() - 1] is { ValueKind: JsonValueKind.Object } last && Field(last, "notRunReason") is { } reasonNotRun)
+            {
+                note = reasonNotRun;
+                unitOutcome = "skipped";
+            }
+            yield return (label, unitOutcome, note);
+            if (expand && tests.ValueKind == JsonValueKind.Array)
+                foreach (var test in tests.EnumerateArray())
+                    if (test.ValueKind == JsonValueKind.Object && Field(test, "verdict") is "skipped" or "regression" or "missing" or "notfound" or "new-failing" or "failing" or "failed-without-baseline")
+                    {
+                        var reason = Field(test, "skipReason") ?? Field(test, "message");
+                        var name = Field(test, "number") ?? Field(test, "title");
+                        if (name is not null || reason is not null) yield return (name ?? label, Field(test, "verdict")!, reason);
+                    }
         }
 
         if (Report(detail.TestingJson) is { } testing && Outcome(testing) is { } tested)
+        {
             yield return ("Testing", tested, expand ? Field(testing, "error") ?? Field(testing, "summary") : Field(testing, "summary"));
+            if (expand && testing.TryGetProperty("scenarios", out var scenarios) && scenarios.ValueKind == JsonValueKind.Array)
+                foreach (var scenario in scenarios.EnumerateArray())
+                    if (scenario.ValueKind == JsonValueKind.Object && Field(scenario, "status") is "failed" or "blocked" or "skipped")
+                        yield return (Field(scenario, "title") ?? "Testing", Field(scenario, "status")!, Field(scenario, "details"));
+        }
     }
 
     private static JsonElement? Report(string? json)
@@ -392,8 +384,8 @@ public sealed partial class ChatRenderer(bool rich)
     {
         ThreadStatus.Completed => "✓",
         ThreadStatus.Failed => "✗",
-        ThreadStatus.Cancelled or ThreadStatus.RolledBack => "⏹",
-        ThreadStatus.AwaitingInput => "⏸",
+        ThreadStatus.Cancelled or ThreadStatus.RolledBack => "–",
+        ThreadStatus.AwaitingInput => "!",
         _ => "•"
     };
 
@@ -405,30 +397,9 @@ public sealed partial class ChatRenderer(bool rich)
         _ => "cyan"
     };
 
-    private static string TaskIcon(ThreadTaskStatus status) => status switch
-    {
-        ThreadTaskStatus.Pending => "○",
-        ThreadTaskStatus.Running => "●",
-        ThreadTaskStatus.Succeeded => "✓",
-        ThreadTaskStatus.Failed => "✗",
-        ThreadTaskStatus.Skipped => "↷",
-        ThreadTaskStatus.Cancelled => "⏹",
-        _ => "?"
-    };
-
-    private static string TaskColor(ThreadTaskStatus status) => status switch
-    {
-        ThreadTaskStatus.Running => "cyan",
-        ThreadTaskStatus.Succeeded => "green",
-        ThreadTaskStatus.Failed => "red",
-        ThreadTaskStatus.Pending or ThreadTaskStatus.Skipped or ThreadTaskStatus.Cancelled => "yellow",
-        _ => "grey"
-    };
-
     public static string FileOf(ThreadTaskDto task) =>
         task.TargetPath is { Length: > 0 } target ? $"{task.FilePath} → {target}" : task.FilePath;
 
-    private static string Seconds(long ms) => ms < 60_000 ? FormattableString.Invariant($"{ms / 1000d:0.0}s") : $"{ms / 60_000}m{ms / 1000 % 60:00}s";
 
     [System.Text.RegularExpressions.GeneratedRegex(@"(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]")]
     private static partial System.Text.RegularExpressions.Regex TerminalControls();

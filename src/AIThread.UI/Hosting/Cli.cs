@@ -45,6 +45,8 @@ public static class Cli
           skill on|off [p]  Hapus/tambah pengecualian delegasi CLI untuk proyek (pengaturan global tetap)
           skill install|uninstall <cli>
                             Pasang/lepas skill + hook AIT di codex, gemini, opencode, qwen, omp, atau all
+          skill repair <omp|opencode>    Konfirmasi pencadangan dan penggantian file adapter yang berubah
+          skill rollback <omp|opencode>  Pulihkan cadangan terakhir dan jeda pembaruan otomatis
           version, --version, -v  Tampilkan versi
           help, --help, -h        Bantuan ini
 
@@ -94,6 +96,8 @@ public static class Cli
           skill on|off [p]  Remove/add a project exclusion for CLI delegation (global setting unchanged)
           skill install|uninstall <cli>
                             Add/remove AIT's skill + hook in codex, gemini, opencode, qwen, omp, or all
+          skill repair <omp|opencode>    Confirm backup and replacement of modified adapter files
+          skill rollback <omp|opencode>  Restore the last backup and pause automatic updates
           version, --version, -v  Show the version
           help, --help, -h        This help
 

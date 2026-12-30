@@ -4,317 +4,222 @@ using AIThread.Common.Localization;
 using AIThread.Service.Orchestration;
 using Spectre.Console;
 using Spectre.Console.Rendering;
-using static AIThread.Service.Orchestration.FinalReport;
 
 namespace AIThread.UI.Hosting.Chat;
 
 public sealed partial class ChatRenderer
 {
-    // One frame of the live display. Keep the final frame as the report before the wrapper answer.
-    public IRenderable Progress(ChatThreadState state, bool interactive)
+    private readonly record struct Line(string Text, string? Color = "grey", bool Active = false);
+
+    public IRenderable Progress(ChatThreadState state, DateTime now, int width, int height)
     {
-        if (!Rich) return new Text(string.Join('\n', PlainReport(state)));
-        var width = Math.Max(12, AnsiConsole.Profile.Width - 1);
         var rows = new List<IRenderable>();
-        var clock = state.Clock.ElapsedMilliseconds;
-        var spinner = Spinner[(int)(clock / 100 % Spinner.Length)];
-        var phases = state.Phases();
-        var longest = phases.Max(p => p.Ms) ?? 0;
-        var detail = state.Detail;
-        var headline = state.IsFinal ? Lang.T("Laporan eksekusi", "Execution report") : StatusLabel(state.Status);
-        if (!state.IsFinal || phases.Count > 0 || detail is not null)
+        foreach (var line in Frame(state, now, width, height))
         {
-            var time = state.IsFinal ? detail?.Summary.TotalMs : clock;
-            var pending = state.Status == ThreadStatus.Pending ? $"[cyan]{spinner}[/] " : "";
-            rows.Add(new Markup($"[bold]AIT[/]  {pending}{Markup.Escape(headline)}" + (time is { } ms ? $"  [grey]{Seconds(ms)}[/]" : "")));
+            var text = Markup.Escape(line.Text);
+            if (line.Active && text.Length > 0) text = $"[cyan]{text[0]}[/]" + text[1..];
+            else if (line.Color is { } color) text = $"[{color}]{text}[/]";
+            rows.Add(new Markup(text));
         }
+        return rows.Count == 0 ? new Text(string.Empty) : new Rows(rows);
+    }
 
-        foreach (var phase in phases)
+    // Without ANSI, only the explicit overlay takes ownership of cursor rows. Ordinary progress stays append-only.
+    internal IEnumerable<string> HistoryLines(ChatThreadState state, DateTime now, int width, int height) =>
+        Frame(state, now, width, height).Select(row => row.Text);
+
+    private static List<Line> Frame(ChatThreadState state, DateTime now, int width, int height)
+    {
+        width = Math.Max(1, width);
+        var rows = new List<Line>();
+        var spinner = Spinner[(int)(now.Ticks / TimeSpan.TicksPerMillisecond / 500 % Spinner.Length)];
+        var p = state.Progress;
+        if (state.Disconnected) now = state.AsOf;
+        if (p is not null && !state.History && state.IsFinal && !state.Overlay) return rows;
+        if (p is not null && state.ShowStage(now))
         {
-            var (icon, color) = phase.State switch
+            if (state.History) rows.Add(new(Identity(p.Project, p.ThreadId), null));
+            var stages = Stages(p);
+            var performance = state.Overlay && state.IsFinal ? p.Performance : null;
+            foreach (var stage in stages)
             {
-                PhaseState.Running => (spinner, "cyan"),
-                PhaseState.Waiting => ("○", "yellow"),
-                PhaseState.Stopped => (Icon(state.Status), StatusColor(state.Status)),
-                _ when Failed(phase.Phase, state) => ("✗", "red"),
-                _ when Incomplete(phase.Phase, state) => ("!", "yellow"),
-                _ => ("✓", "green")
-            };
-            var label = PhaseLabel(phase.Phase);
-            var name = phase.State == PhaseState.Running ? $"[bold]{label}[/]" : phase.State == PhaseState.Waiting ? $"[grey]{label}[/]" : label;
-            var line = $"[{color}]{icon}[/] [grey]{PhaseNumber(phase.Phase):00}[/] {name}" + new string(' ', Math.Max(1, 14 - label.Length));
-            if (phase.Ms is { } elapsed)
-            {
-                if (longest > 0 && width >= 37)
-                    line += $"[{color}]{CliGraphics.Bar(elapsed, longest, Math.Min(24, width - 29))}[/] ";
-                line += $"[grey]{Seconds(elapsed),7}[/]";
-            }
-            else if (phase.State == PhaseState.Waiting) line += $"[grey]{Lang.T("menunggu", "waiting")}[/]";
-            if (!Compact && PhaseModel(phase.Phase, detail) is { Length: > 0 } model)
-                line += $"  [grey]{Markup.Escape(OneLine(model, 80))}[/]";
-            rows.Add(new Markup(line));
-
-            if (phase.State == PhaseState.Waiting) continue;
-            if (phase.Phase == ChatPhase.Planning)
-            {
-                if (!Compact && state.PlanSummary is { Length: > 0 } plan)
-                    rows.Add(new Markup($"   [grey]{Lang.T("Rencana", "Plan")}:[/] {Markup.Escape(OneLine(plan, state.IsFinal || Detailed ? 400 : width * 2))}"));
-                if (!Compact && state.ToolCount > 0)
-                    rows.Add(new Text("   " + Lang.T($"{state.ToolCount} panggilan tool", $"{state.ToolCount} tool calls")));
-            }
-            if (Detailed && phase.Phase is ChatPhase.Planning or ChatPhase.Testing)
-            {
-                // Events announce starts only, not durations.
-                var calls = phase.Phase == ChatPhase.Planning ? state.Activity : state.TesterActivity;
-                foreach (var (at, text) in calls.TakeLast(state.IsFinal ? calls.Count : 5))
-                    rows.Add(new Markup($"   [grey]{at:HH:mm:ss}[/] {Markup.Escape(OneLine(text, 240))}"));
-                if (phase.Phase == ChatPhase.Planning && detail is not null && PlanningStats(detail) is { Length: > 0 } timing)
-                    rows.Add(new Text("   " + timing));
-            }
-            if (phase.Phase is ChatPhase.Executing or ChatPhase.Verifying)
-            {
-                var fixes = phase.Phase == ChatPhase.Verifying;
-                var tasks = state.Tasks.Where(t => IsFixTask(t.TaskKey) == fixes).ToList();
-                if (tasks.Count != 0) AddTasks(rows, tasks, width, state, fixes);
-            }
-            if (phase.Phase is ChatPhase.Verifying or ChatPhase.Testing)
-            {
-                foreach (var (nameOfCheck, outcome, text) in ChecksOf(phase.Phase, state))
+                if (stage == p.Status)
                 {
-                    if (Compact && outcome == "passed") continue;
-                    var note = text is null ? "" : $" [grey]· {Markup.Escape(OneLine(text, Detailed ? 400 : 180))}[/]";
-                    rows.Add(new Markup($"   [{OutcomeColor(outcome)}]{OutcomeIcon(outcome)}[/] {Markup.Escape(nameOfCheck)}: [{OutcomeColor(outcome)}]{Markup.Escape(OutcomeLabel(outcome))}[/]{note}"));
+                    var urgent = p.Activity is { Urgent: true };
+                    var indicator = state.Disconnected ? "?" : urgent ? "!" : spinner;
+                    var title = Label(stage);
+                    var text = p.Activity?.Text;
+                    if (stage == ThreadStatus.Executing && !urgent && p.Tasks.Count > 0) text = TaskCount(p);
+                    if (stage == ThreadStatus.Wrapping && !urgent) text ??= Lang.T("Menyusun jawaban", "Preparing the answer");
+                    var active = StageLine(title, text, state.StageTime(now), width - 3);
+                    rows.Add(new($"{indicator}  {active}", urgent ? "yellow" : null, !urgent && !state.Disconnected));
+                    if (state.Detail(now) is { Length: > 0 } detail) rows.Add(new("   " + detail));
                 }
-                if (!Compact && phase.State == PhaseState.Running)
-                    foreach (var (_, message) in state.LogsOf(phase.Phase)) rows.Add(new Markup($"   [grey]{Markup.Escape(OneLine(message, 160))}[/]"));
+                else
+                {
+                    var marker = stage == ThreadStatus.Executing && p.Tasks.Any(t => !t.Fix && t.Status == ThreadTaskStatus.Failed) ? "✗"
+                        : stage == stages[^1] && state.IsFinal && p.Status != ThreadStatus.Completed && stage != ThreadStatus.Wrapping ? "!"
+                        : stage is ThreadStatus.Verifying or ThreadStatus.Testing ? "·" : "✓";
+                    var completed = CompletedStage(p, stage, width - 3);
+                    rows.Add(new($"{marker}  {completed}"));
+                    if (state.Overlay && stage == ThreadStatus.Verifying && p.Verification is { Length: > 0 } checks
+                        && !completed.Contains(checks, StringComparison.Ordinal))
+                        foreach (var check in checks.Split(" · ", StringSplitOptions.RemoveEmptyEntries)) rows.Add(new("   " + check));
+                }
+                if (performance is not null)
+                    foreach (var metric in performance.Metrics)
+                    {
+                        if (metric.Stage != stage) continue;
+                        var timing = metric.Ms is { } ms ? ms < 1000 ? $"{ms}ms" : ThreadProgress.Duration(ms) : null;
+                        AddDetail(rows, timing is null ? metric.Label : $"{metric.Label} · {timing}", width);
+                    }
+                if (stage == ThreadStatus.Executing || stage == ThreadStatus.Planning && p.Status == ThreadStatus.Planning
+                    || stage == ThreadStatus.Verifying && !stages.Contains(ThreadStatus.Executing) && p.Status != ThreadStatus.Planning)
+                    AddTimeline(rows, p, width, now);
+            }
+            if (state.Overlay)
+            {
+                if (performance is not null)
+                    foreach (var note in performance.Notes) AddDetail(rows, note, width);
+                var elapsed = p.CompletedAt is { } end && p.CreatedAt != default && end >= p.CreatedAt ? ChatThreadState.Elapsed(p.CreatedAt, end)
+                    : p.TotalMs is { } total ? ThreadProgress.Duration(total)
+                    : !state.IsFinal && p.CreatedAt != default ? ChatThreadState.Elapsed(p.CreatedAt, now) : null;
+                if (performance is not null && p.TotalMs is { } activeMs && elapsed != ThreadProgress.Duration(activeMs))
+                    AddDetail(rows, Lang.T("Waktu aktif", "Active time") + " · " + ThreadProgress.Duration(activeMs), width);
+                var label = state.IsFinal ? StatusLabel(p.Status) : Lang.T("Berjalan", "Running");
+                rows.Add(new(elapsed is null ? label : $"{label} · {elapsed}", state.IsFinal ? StatusColor(p.Status) : "grey"));
             }
         }
+        else if (!state.Disconnected && !state.IsFinal) rows.Add(new(spinner, "cyan"));
 
-        if (!Compact && detail is not null && Usage(detail) is { Length: > 0 } usage) rows.Add(new Markup($"[cyan]{Markup.Escape(usage)}[/]"));
-        if (Verbose && !state.IsFinal)
-            foreach (var task in state.Tasks.Where(t => t.Status == ThreadTaskStatus.Running))
-            {
-                var text = string.Join('\n', Clean(state.OutputOf(task.Id)).ReplaceLineEndings("\n").Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).TakeLast(8));
-                if (text.Length > 0) rows.Add(new Panel(new Text(text)).Header(Markup.Escape(task.TaskKey)).BorderColor(Spectre.Console.Color.Grey));
-            }
-        foreach (var (level, message) in state.Alerts.TakeLast(state.IsFinal ? state.Alerts.Count : 3))
-            rows.Add(new Markup($"[{(level == ActivityLevel.Error ? "red" : "yellow")}]{LogLabel(level)}{Markup.Escape(OneLine(message, 300))}[/]"));
-        if (state.Notice is { } notice) rows.Add(new Markup($"[yellow]{Markup.Escape(Clean(notice))}[/]"));
-        else if (interactive && !state.IsFinal)
-            rows.Add(new Markup($"[grey]{Lang.T("Ctrl+C batalkan · Esc lepas · v output tugas", "Ctrl+C cancel · Esc detach · v task output")}[/]"));
-        return new Rows(rows);
+        if (state.Disconnected) rows.Add(new(DisconnectedMessage, "yellow"));
+        if (state.Notice is { } notice) rows.Add(new(notice, "yellow"));
+        else if (state.Input.Length > 0) rows.Add(new("› " + state.Input, null));
+        else if (state.Overlay) rows.Add(new(Lang.T("Esc tutup · ↑/↓ gulir", "Esc close · ↑/↓ scroll")));
+        else if (p is not null && state.ShowStage(now) && !state.IsFinal)
+            rows.Add(new(Lang.T("/progress · Esc lepas · Ctrl+C dua kali batalkan", "/progress · Esc detach · Ctrl+C twice to cancel")));
+
+        // Keep the hint and active work visible on small displays. /progress can scroll back over every task.
+        if (rows.Count > height && height > 1)
+        {
+            state.ClampScroll(rows.Count - height);
+            var start = rows.Count - height - state.Scroll;
+            var activeRow = rows.FindIndex(r => r.Active || r.Color == "yellow");
+            if (!state.Overlay && activeRow >= 0 && activeRow < start) start = activeRow;
+            rows.RemoveRange(start + height - 1, rows.Count - start - height);
+            rows.RemoveRange(0, start);
+        }
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var text = Clean(rows[i].Text).ReplaceLineEndings(" ").Replace('\t', ' ');
+            rows[i] = rows[i] with { Text = Segment.Truncate(new Segment(text), width)?.Text ?? string.Empty };
+        }
+        return rows;
     }
 
-    // The pipeline is fixed, so a stage keeps its number whether or not an earlier one ran: Rangkuman stays 05.
-    private static int PhaseNumber(ChatPhase phase) => (int)phase + 1;
+    internal static string DisconnectedMessage => Lang.T("Pemantau terputus · status terakhir, menyambungkan ulang…",
+        "Monitor disconnected · last known status, reconnecting…");
 
-    private static string PhaseLabel(ChatPhase phase) => phase switch
+    private static void AddDetail(List<Line> rows, string text, int width)
     {
-        ChatPhase.Planning => "Planner",
-        ChatPhase.Executing => Lang.T("Eksekusi", "Execution"),
-        ChatPhase.Verifying => Lang.T("Verifikasi", "Verification"),
-        ChatPhase.Testing => "Testing",
-        _ => Lang.T("Rangkuman", "Summary")
+        var space = Math.Max(1, width - 3);
+        while (text.Length > space)
+        {
+            var split = text.LastIndexOf(' ', space);
+            if (split <= 0) break;
+            rows.Add(new("   " + text[..split]));
+            text = text[(split + 1)..];
+        }
+        rows.Add(new("   " + text));
+    }
+
+    private static void AddTimeline(List<Line> rows, ThreadProgressDto p, int width, DateTime now)
+    {
+        var timeline = ThreadProgress.Timeline(p.Tasks, width - 3, p.CompletedAt ?? now);
+        var index = 0;
+        foreach (var task in p.Tasks)
+        {
+            if (task.Fix || task.StartedAt is null || index >= timeline.Count) continue;
+            rows.Add(new("   " + timeline[index++], task.Status == ThreadTaskStatus.Running ? null : "grey"));
+        }
+    }
+
+    private static List<ThreadStatus> Stages(ThreadProgressDto p)
+    {
+        var stages = new List<ThreadStatus>(5);
+        if (p.Status == ThreadStatus.Pending) return [ThreadStatus.Pending];
+        if (p.PlanningMs.HasValue || p.Status == ThreadStatus.Planning) stages.Add(ThreadStatus.Planning);
+        if (p.Status == ThreadStatus.Planning) return stages;
+        if (p.ExecutionMs.HasValue || p.Status == ThreadStatus.Executing || p.Tasks.Any(t => !t.Fix && t.StartedAt.HasValue))
+            stages.Add(ThreadStatus.Executing);
+        if (p.Status == ThreadStatus.Executing) return stages;
+        if (p.VerificationMs.HasValue || p.Verification is not null || p.FixRounds > 0 || p.Status == ThreadStatus.Verifying) stages.Add(ThreadStatus.Verifying);
+        if (p.Status == ThreadStatus.Verifying) return stages;
+        if (p.TestingMs.HasValue || p.Testing is not null || p.Status == ThreadStatus.Testing) stages.Add(ThreadStatus.Testing);
+        if (p.Status == ThreadStatus.Testing) return stages;
+        if (p.WrappingMs.HasValue || p.Status == ThreadStatus.Wrapping) stages.Add(ThreadStatus.Wrapping);
+        return stages;
+    }
+
+    private static string Label(ThreadStatus stage) => stage switch
+    {
+        ThreadStatus.Planning => "Planner",
+        ThreadStatus.Executing => Lang.T("Eksekusi", "Execution"),
+        ThreadStatus.Verifying => Lang.T("Verifikasi", "Verification"),
+        ThreadStatus.Testing => Lang.T("Pengujian", "Testing"),
+        ThreadStatus.Wrapping => Lang.T("Jawaban", "Answer"),
+        _ => StatusLabel(stage)
     };
 
-    private static string? PhaseModel(ChatPhase phase, ThreadDetailDto? detail) => phase switch
+    private static string TaskCount(ThreadProgressDto p)
     {
-        ChatPhase.Planning => detail?.PlannerModel,
-        ChatPhase.Verifying => detail?.ReviewerModel,
-        ChatPhase.Testing => detail?.TesterModel,
-        ChatPhase.Wrapping => detail?.WrapperModel,
-        _ => null
-    };
-
-    private static IEnumerable<(string Name, string Outcome, string? Text)> ChecksOf(ChatPhase phase, ChatThreadState state) =>
-        phase is ChatPhase.Verifying or ChatPhase.Testing ? state.Checks.Where(c => (c.Name == "Testing") == (phase == ChatPhase.Testing)) : [];
-
-    private static bool Failed(ChatPhase phase, ChatThreadState state) =>
-        phase is ChatPhase.Executing or ChatPhase.Verifying && state.Tasks.Any(t => t.Status == ThreadTaskStatus.Failed && IsFixTask(t.TaskKey) == (phase == ChatPhase.Verifying))
-        || ChecksOf(phase, state).Any(c => c.Outcome == "failed");
-
-    private static bool Incomplete(ChatPhase phase, ChatThreadState state) =>
-        phase is ChatPhase.Executing or ChatPhase.Verifying && state.Tasks.Any(t => NeedsAttention(t) && IsFixTask(t.TaskKey) == (phase == ChatPhase.Verifying))
-        || ChecksOf(phase, state).Any(c => c.Outcome != "passed");
-
-    private static bool NeedsAttention(ThreadTaskDto task) =>
-        task.Status is ThreadTaskStatus.Failed or ThreadTaskStatus.Cancelled or ThreadTaskStatus.Skipped || !string.IsNullOrEmpty(task.Error);
-
-    private static string LogLabel(ActivityLevel level) => level switch
-    {
-        ActivityLevel.Warning => Lang.T("Peringatan: ", "Warning: "),
-        ActivityLevel.Error => Lang.T("Kesalahan: ", "Error: "),
-        _ => string.Empty
-    };
-
-    private static string PlanningStats(ThreadDetailDto detail)
-    {
-        var times = new List<string>();
-        if (detail.PlanningModelMs is { } model) times.Add($"Model {Seconds(model)}");
-        if (detail.PlanningToolMs is { } tools) times.Add(Lang.T($"Alat {Seconds(tools)}", $"Tools {Seconds(tools)}"));
-        if (detail.PlanningQueueMs is { } queue) times.Add(Lang.T($"Antre {Seconds(queue)}", $"Queued {Seconds(queue)}"));
-        if (detail.TimeToFirstTaskMs is { } first) times.Add(Lang.T($"Tugas pertama {Seconds(first)}", $"First task {Seconds(first)}"));
-        return string.Join(" / ", times);
+        var done = p.Tasks.Count(t => !t.Fix && t.Status == ThreadTaskStatus.Succeeded);
+        var count = p.PlannedTasks is { } total ? $"{done}/{total}" : done.ToString();
+        return Lang.T($"{count} berhasil", $"{count} succeeded");
     }
 
-    private string Usage(ThreadDetailDto detail)
+    private static string CompletedStage(ThreadProgressDto p, ThreadStatus stage, int width)
     {
-        if (detail.InputTokens is { } input && detail.OutputTokens is { } output && (input > 0 || output > 0))
-            return CliGraphics.Usage(input, output, detail.CachedInputTokens ?? 0, Rich);
-        var total = detail.Summary.TotalTokens;
-        var tokens = total > 0 ? Lang.T($"{Tokens(total)} token", $"{Tokens(total)} tokens") : string.Empty;
-        return detail.PlannerCachedTokens > 0 ? $"{tokens}  Cache planner: {Tokens(detail.PlannerCachedTokens)}".TrimStart() : tokens;
-    }
-
-    private string Parallelism(ThreadSummaryDto? summary)
-    {
-        if (summary?.ExecutionWallMs is not > 0 || summary.ExecutionSumMs is not > 0) return string.Empty;
-        var wall = summary.ExecutionWallMs.Value;
-        var sum = summary.ExecutionSumMs.Value;
-        var ratio = FormattableString.Invariant($"{(double)sum / wall:0.0}") + (Rich ? "×" : "x");
-        var label = Lang.T($"Paralelisme {ratio}", $"Parallelism {ratio}");
-        return Detailed || Options.Style == CliOutputStyle.Dashboard
-            ? label + Lang.T($"  (total tugas {Seconds(sum)} / waktu nyata {Seconds(wall)})", $"  (task sum {Seconds(sum)} / wall {Seconds(wall)})") : label;
-    }
-
-    private static long? TaskDuration(ThreadTaskDto task, DateTime now) => task.Status == ThreadTaskStatus.Running && task.StartedAt is { } start
-        ? (long)Math.Max(0, (now - start).TotalMilliseconds)
-        : task.DurationMs ?? (task.StartedAt is { } from && task.CompletedAt is { } end && end >= from ? (long)(end - from).TotalMilliseconds : null);
-
-    private static string TaskState(ThreadTaskDto task) => task.Status == ThreadTaskStatus.Pending && task.DependsOn is { Length: > 0 } deps
-        ? Lang.T($"menunggu {deps}", $"waiting for {deps}") : TaskLabel(task.Status);
-
-    private static string Counts(IReadOnlyList<ThreadTaskDto> tasks, bool fixes, out int finished)
-    {
-        finished = tasks.Count(t => t.Status is not (ThreadTaskStatus.Pending or ThreadTaskStatus.Running));
-        var active = tasks.Count(t => t.Status == ThreadTaskStatus.Running && (t.NodeName is not null || t.Model is not null));
-        var label = fixes ? Lang.T("Perbaikan", "Fixes") : Lang.T("Tugas", "Tasks");
-        return $"{label} {finished}/{tasks.Count}" + (finished == tasks.Count ? string.Empty : Lang.T($"  Executor aktif: {active}", $"  Active executors: {active}"));
-    }
-
-    private void AddTasks(List<IRenderable> rows, IReadOnlyList<ThreadTaskDto> tasks, int width, ChatThreadState state, bool fixes)
-    {
-        var counts = Counts(tasks, fixes, out var finished);
-        var barWidth = Math.Min(24, width - counts.Length - 5);
-        var bar = barWidth >= 5 ? $"[cyan]{CliGraphics.Bar(finished, tasks.Count, barWidth)}[/]  " : "";
-        rows.Add(new Markup($"   {bar}{counts}"));
-
-        var now = DateTime.UtcNow;
-        var show = Compact ? tasks.Where(NeedsAttention) : tasks;
-        // A busy live view prioritizes work in flight and failures. The final report includes every row.
-        if (!state.IsFinal && !Compact && tasks.Count > 8)
-            show = tasks.OrderBy(t => t.Status == ThreadTaskStatus.Running || NeedsAttention(t) ? 0 : t.Status == ThreadTaskStatus.Pending ? 1 : 2).Take(8);
-        var key = tasks.Max(t => t.TaskKey.Length);
-        var modelWidth = Math.Min(24, tasks.Max(t => (t.Model ?? t.NodeName)?.Length ?? 0));
-        var statusWidth = Math.Min(22, tasks.Max(t => TaskState(t).Length));
-        var fileWidth = width - (key + modelWidth + statusWidth + 20);
-        var inline = fileWidth >= 14;
-        foreach (var task in show)
+        var ms = stage switch
         {
-            var status = OneLine(TaskState(task), 340);
-            var color = TaskColor(task.Status);
-            var duration = TaskDuration(task, now) is { } ms ? Seconds(ms) : "";
-            var model = task.Model ?? task.NodeName ?? "";
-            var path = Clean(FileOf(task));
-            var lead = $"   [{color}]{TaskIcon(task.Status)}[/] {Markup.Escape(Clean(task.TaskKey).PadRight(key))} ";
-            if (inline && status.Length <= statusWidth)
-            {
-                var file = ClientProgress.CompactPath(path, fileWidth);
-                var modelCell = modelWidth > 0 ? OneLine(model, modelWidth).PadRight(modelWidth) : "";
-                rows.Add(new Markup($"{lead}{Markup.Escape(file.PadRight(fileWidth))}  [grey]{Markup.Escape(modelCell)}[/]  [{color}]{Markup.Escape(status.PadRight(statusWidth))}[/] {duration,7}"));
-            }
-            else
-            {
-                var file = ClientProgress.CompactPath(path, Math.Max(8, width - key - 6));
-                rows.Add(new Markup(lead + Markup.Escape(file)));
-                rows.Add(new Markup($"     [{color}]{Markup.Escape(status)}[/]  {duration}  [grey]{Markup.Escape(Clean(model))}[/]"));
-            }
-            if (task.Error is { Length: > 0 } error) rows.Add(new Markup($"     [red]{Markup.Escape(OneLine(error, 300))}[/]"));
-            if (Detailed) rows.Add(new Markup($"     [grey]{Markup.Escape(TaskDetail(task))}[/]"));
-        }
-        if (!state.IsFinal && !Compact && tasks.Count > 8) rows.Add(new Text(Lang.T($"   + {tasks.Count - 8} tugas lain", $"   + {tasks.Count - 8} more tasks")));
-        if (!fixes && (!Compact || Options.Style == CliOutputStyle.Dashboard) && Parallelism(state.Detail?.Summary) is { Length: > 0 } speed)
-            rows.Add(new Markup($"   [grey]{speed}[/]"));
-        if (Options.Style == CliOutputStyle.Dashboard || Detailed && Rich)
-            AddTimeline(rows, tasks, now, width, state.IsFinal);
-    }
-
-    private static string TaskDetail(ThreadTaskDto task)
-    {
-        var text = $"{task.Action}: {OneLine(task.Title, 140)}";
-        if (task.Status != ThreadTaskStatus.Pending && task.DependsOn is { Length: > 0 } deps) text += Lang.T($" / setelah {deps}", $" / after {deps}");
-        if (task.Attempts > 1) text += Lang.T($" / {task.Attempts} percobaan", $" / {task.Attempts} attempts");
-        if (task.Tokens > 0) text += Lang.T($" / {Tokens(task.Tokens)} token", $" / {Tokens(task.Tokens)} tokens");
-        if (task.Summary is { Length: > 0 } summary) text += " / " + OneLine(summary, 140);
-        return Clean(text);
-    }
-
-    private static void AddTimeline(List<IRenderable> rows, IReadOnlyList<ThreadTaskDto> tasks, DateTime now, int width, bool final)
-    {
-        var spans = new List<(ThreadTaskDto Task, DateTime Start, DateTime End)>();
-        foreach (var task in tasks)
+            ThreadStatus.Planning => p.PlanningMs,
+            ThreadStatus.Executing => p.ExecutionMs,
+            ThreadStatus.Verifying => p.VerificationMs,
+            ThreadStatus.Testing => p.TestingMs,
+            _ => p.WrappingMs
+        };
+        var result = stage switch
         {
-            if (task.StartedAt is not { } start) continue;
-            var end = task.Status == ThreadTaskStatus.Running && !final ? now : task.CompletedAt;
-            if (end > start) spans.Add((task, start, end.Value));
-        }
-        if (spans.Count == 0) return;
-        var first = spans.Min(s => s.Start);
-        var last = spans.Max(s => s.End);
-        var keyWidth = spans.Max(s => s.Task.TaskKey.Length);
-        var columns = Math.Clamp(width - keyWidth - 16, 6, 56);
-        rows.Add(new Markup($"   [grey]{Lang.T("Linimasa", "Timeline")}  0s – {Seconds((long)(last - first).TotalMilliseconds)}[/]"));
-        foreach (var (task, start, end) in spans.Take(final ? spans.Count : 8))
-        {
-            var bar = CliGraphics.Timeline(start, end, first, last, columns);
-            var key = Markup.Escape(Clean(task.TaskKey).PadRight(keyWidth));
-            rows.Add(new Markup($"   {key}  [grey]│[/][{TaskColor(task.Status)}]{bar}[/][grey]│[/] {Seconds((long)(end - start).TotalMilliseconds),7}"));
-        }
+            ThreadStatus.Planning when p.PlannedTasks is > 0 and var n => Lang.T($"{n} tugas", n == 1 ? "1 task" : $"{n} tasks"),
+            ThreadStatus.Executing => TaskCount(p),
+            ThreadStatus.Verifying when p.FixRounds > 0 => Lang.T($"{p.FixRounds} putaran perbaikan", p.FixRounds == 1 ? "1 fix round" : $"{p.FixRounds} fix rounds")
+                + (p.Verification is null ? "" : $" · {p.Verification}"),
+            ThreadStatus.Verifying => p.Verification,
+            ThreadStatus.Testing => p.Testing,
+            _ => null
+        };
+        return StageLine(Label(stage), result, ms is { } time ? ThreadProgress.Duration(time) : null, width);
     }
 
-    private string PlainTask(ThreadTaskDto task)
+    private static string StageLine(string title, string? result, string? time, int width)
     {
-        var text = $"  {task.TaskKey} {TaskState(task)}: {task.Action} {FileOf(task)}";
-        if ((task.Model ?? task.NodeName) is { Length: > 0 } model) text += " / " + model;
-        if (TaskDuration(task, DateTime.UtcNow) is { } ms) text += " / " + Seconds(ms);
-        if (task.Error is { Length: > 0 } error) text += " / " + OneLine(error, 300);
-        if (Detailed) text += " / " + TaskDetail(task);
-        return Clean(text);
+        var prefix = width >= 50 ? title.PadRight(14) : title + " ";
+        var available = width - prefix.Length - (time is null ? 0 : time.Length + 3);
+        if (string.IsNullOrWhiteSpace(result) || available < 3) return (prefix + time).TrimEnd();
+        return prefix + OneLine(result, available) + (time is null ? "" : " · " + time);
     }
 
-    private IEnumerable<string> PlainReport(ChatThreadState state)
+    // Append-only terminals receive the same summaries, never a timer or an in-place redraw.
+    public static IEnumerable<string> StaticProgress(ThreadProgressDto p, ISet<ThreadStatus> printed, int width)
     {
-        foreach (var phase in state.Phases())
+        if (!p.Enabled) yield break;
+        var stages = Stages(p);
+        foreach (var stage in stages)
         {
-            var status = phase.State switch
-            {
-                PhaseState.Stopped => StatusLabel(state.Status),
-                PhaseState.Waiting => Lang.T("menunggu", "waiting"),
-                PhaseState.Running => Lang.T("berjalan", "running"),
-                _ when Failed(phase.Phase, state) => Lang.T("gagal", "failed"),
-                _ when Incomplete(phase.Phase, state) => Lang.T("perlu perhatian", "needs attention"),
-                _ => Lang.T("selesai", "done")
-            };
-            var model = !Compact && PhaseModel(phase.Phase, state.Detail) is { Length: > 0 } name ? " / " + Clean(name) : "";
-            yield return $"{PhaseLabel(phase.Phase)}: {status}" + (phase.Ms is { } ms ? " / " + Seconds(ms) : "") + model;
-            if (Detailed && phase.Phase is ChatPhase.Planning or ChatPhase.Testing)
-            {
-                var calls = phase.Phase == ChatPhase.Planning ? state.Activity : state.TesterActivity;
-                foreach (var (at, text) in calls) yield return $"  {at:HH:mm:ss} {OneLine(text, 240)}";
-                if (phase.Phase == ChatPhase.Planning && state.Detail is { } detail && PlanningStats(detail) is { Length: > 0 } timing) yield return "  " + timing;
-            }
-            if (phase.Phase is ChatPhase.Executing or ChatPhase.Verifying)
-            {
-                var fixes = phase.Phase == ChatPhase.Verifying;
-                var tasks = state.Tasks.Where(t => IsFixTask(t.TaskKey) == fixes).ToList();
-                if (tasks.Count > 0) yield return "  " + Counts(tasks, fixes, out _);
-                foreach (var task in tasks.Where(t => !Compact || NeedsAttention(t))) yield return PlainTask(task);
-                if (!Compact && !fixes && Parallelism(state.Detail?.Summary) is { Length: > 0 } speed) yield return "  " + speed;
-            }
-            foreach (var (check, outcome, text) in ChecksOf(phase.Phase, state))
-                if (!Compact || outcome != "passed") yield return $"  {check}: {OutcomeLabel(outcome)}" + (text is null ? "" : " - " + Clean(text));
+            if (stage == p.Status || !printed.Add(stage)) continue;
+            yield return CompletedStage(p, stage, width);
+            if (stage == ThreadStatus.Executing || stage == ThreadStatus.Verifying && !stages.Contains(ThreadStatus.Executing))
+                foreach (var line in ThreadProgress.Timeline(p.Tasks, width - 3, p.CompletedAt ?? p.CreatedAt)) yield return "   " + line;
         }
-        if (!Compact && state.Detail is { } snapshot && Usage(snapshot) is { Length: > 0 } usage) yield return usage;
-        foreach (var (level, message) in state.Alerts) yield return LogLabel(level) + Clean(message);
     }
 }

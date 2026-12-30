@@ -29,25 +29,6 @@ public sealed class ChatApiClient(int port) : IDisposable
 
     public string ThreadUrl(Guid threadId) => $"{BaseUrl}/Thread/Detail/{threadId}";
 
-    // Only project the two presentation preferences; the rest of /settings does not belong in a chat session.
-    private readonly record struct OutputSettings(CliOutputDetail CliOutputDetail, CliOutputStyle CliOutputStyle);
-
-    public async Task<CliOutputOptions> GetOutputOptionsAsync(CancellationToken cancellationToken)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(2));
-        try
-        {
-            var settings = await SendAsync<OutputSettings>(HttpMethod.Get, "/api/settings", null, timeout.Token);
-            return new(settings.CliOutputDetail, settings.CliOutputStyle);
-        }
-        catch (Exception ex) when (ex is ChatApiException or HttpRequestException or IOException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            // Older servers and unavailable settings must not prevent starting a chat.
-            return default;
-        }
-    }
-
     public Task<IReadOnlyList<ProjectDto>> GetProjectsAsync(CancellationToken cancellationToken) =>
         SendAsync<IReadOnlyList<ProjectDto>>(HttpMethod.Get, "/api/projects", null, cancellationToken);
 
@@ -96,6 +77,9 @@ public sealed class ChatApiClient(int port) : IDisposable
     public Task<ThreadDetailDto> GetThreadAsync(Guid threadId, CancellationToken cancellationToken) =>
         SendAsync<ThreadDetailDto>(HttpMethod.Get, $"/api/threads/{threadId}", null, cancellationToken);
 
+    internal Task<ThreadProgressDto> GetHistoryAsync(Guid threadId, CancellationToken cancellationToken) =>
+        SendAsync<ThreadProgressDto>(HttpMethod.Get, $"/api/threads/{threadId}/progress?history=true&language={Lang.Current}", null, cancellationToken);
+
     public async Task<PendingApprovalDto?> GetApprovalAsync(Guid threadId, CancellationToken cancellationToken) =>
         await SendAsync<PendingApprovalDto?>(HttpMethod.Get, $"/api/threads/{threadId}/approval", null, cancellationToken);
 
@@ -123,30 +107,28 @@ public sealed class ChatApiClient(int port) : IDisposable
     public Task<Guid> RetryAsync(Guid threadId, CancellationToken cancellationToken) =>
         SendAsync<Guid>(HttpMethod.Post, $"/api/threads/{threadId}/retry", null, cancellationToken);
 
-    // Everything about one thread (thread., task. and approval. events) until the token is cancelled or the server
-    // closes the stream.
-    // Tujuan: membuka SSE thread dan menghasilkan event sampai stream ditutup atau dibatalkan.
-    // Edge case: kegagalan HTTP diterjemahkan menjadi ChatApiException agar UI menampilkan pesan yang konsisten.
-    public async IAsyncEnumerable<AppEvent> StreamAsync(Guid threadId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    // Only safe progress snapshots. Do not download task output, raw model logs or diffs to animate the chat.
+    public async IAsyncEnumerable<ThreadProgressDto> StreamAsync(Guid threadId, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        HttpResponseMessage response;
-        try
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/api/threads/{threadId}/progress/stream");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        using var response = await _stream.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        response.EnsureSuccessStatusCode();
+        await using var body = await response.Content.ReadAsStreamAsync(timeout.Token);
+        using var reader = new StreamReader(body, Encoding.UTF8);
+        var received = false;
+        await foreach (var evt in ReadEventsAsync(reader, timeout.Token))
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, $"{BaseUrl}/api/stream?threadId={threadId}&types=thread.,task.,approval.,log");
-            request.Headers.Accept.ParseAdd("text/event-stream");
-            response = await _stream.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            response.EnsureSuccessStatusCode();
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new ChatApiException(Unreachable(ex.Message));
-        }
-
-        using (response)
-        {
-            await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var reader = new StreamReader(body, Encoding.UTF8);
-            await foreach (var evt in ReadEventsAsync(reader, cancellationToken)) yield return evt;
+            // Only renew after the first matching snapshot: heartbeats alone cannot establish a follow.
+            if (evt.Type == "progress" && evt.Data is JsonElement { ValueKind: JsonValueKind.Object } data
+                && data.Deserialize<ThreadProgressDto>(Json) is { } snapshot && snapshot.ThreadId == threadId)
+            {
+                received = true;
+                yield return snapshot;
+            }
+            if (received) timeout.CancelAfter(TimeSpan.FromSeconds(35));
         }
     }
 

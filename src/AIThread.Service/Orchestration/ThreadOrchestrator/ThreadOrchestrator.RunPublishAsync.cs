@@ -1,4 +1,3 @@
-using AIThread.Common.Localization;
 using AIThread.Service.Git;
 using AIThread.Service.Interfaces;
 
@@ -14,6 +13,6 @@ public sealed partial class ThreadOrchestrator
         if (outcome.Succeeded) activityLog.Success("thread", summary, threadId, projectId);
         else activityLog.Warn("thread", summary, threadId, projectId);
         gitChanges.ThreadChanged(projectId, threadId);
-        return Lang.T("\n\n📤 **Commit/push**\n", "\n\n📤 **Commit/push**\n") + string.Join("\n", outcome.Lines.Select(l => "- " + l));
+        return "\n\n**Commit/push**\n" + string.Join("\n", outcome.Lines.Select(l => "- " + l));
     }
 }

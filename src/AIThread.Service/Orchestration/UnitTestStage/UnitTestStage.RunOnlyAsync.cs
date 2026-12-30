@@ -13,16 +13,15 @@ public sealed partial class UnitTestStage
         var selected = tests.Run.Contains(PlanTests.All, StringComparer.OrdinalIgnoreCase)
             ? session.Active.ToList()
             : tests.Run.Select(session.ByNumber).OfType<UnitTestCase>().Distinct().ToList();
-        await progress.PhaseAsync("🧪", $"Unit test · {selected.Count} test", cancellationToken);
+        recorder.Activity(Lang.T("Menjalankan unit test", "Running unit tests"));
         if (selected.Count == 0 || !session.CanRun)
         {
-            await progress.StepAsync(session.CanRun ? Lang.T("tidak ada test yang dijalankan", "no test was run") : Lang.T("tidak ada runner test yang bisa dijalankan di mesin ini", "no test runner that can run on this machine"), cancellationToken, last: true);
+            await progress.NoticeAsync(session.CanRun ? Lang.T("Tidak ada test yang dijalankan.", "No test was run.") : Lang.T("Tidak ada runner test yang bisa dijalankan di mesin ini.", "No test runner can run on this machine."), cancellationToken);
             return;
         }
 
         var verdicts = new Dictionary<Guid, TestVerdict>();
         var toRun = new List<UnitTestCase>();
-        var reused = 0;
         foreach (var test in selected)
         {
             if (EnvironmentSkip(session, test) is { } skip) verdicts[test.Id] = skip;
@@ -31,7 +30,6 @@ public sealed partial class UnitTestStage
             else if (!session.Cached.ContainsKey(test.Id) && session.Baseline.TryRemove(test.Id, out var earlier) && !earlier.Remembered)
             {
                 verdicts[test.Id] = earlier;
-                reused++;
             }
             else toRun.Add(test);
         }
@@ -67,13 +65,6 @@ public sealed partial class UnitTestStage
         round.Skipped = selected.Count - round.Passed - round.Failed;
         round.Regressions = selected.Where(t => verdicts[t.Id].IsFailure).Select(t => t.DisplayNumber).ToList();
 
-        var icon = round.Failed > 0 ? "🔴" : round.Skipped > 0 ? "🟡" : "✅";
-        await progress.StepAsync(Lang.T($"{icon} {round.Passed} lolos", $"{icon} {round.Passed} passed") + (round.Failed > 0 ? Lang.T($", {round.Failed} gagal", $", {round.Failed} failed") : string.Empty)
-                                 + (round.Skipped > 0 ? Lang.T($", {round.Skipped} dilewati", $", {round.Skipped} skipped") : string.Empty)
-                                 + (toRun.Count > 0 ? $" ({round.DurationMs / 1000.0:0.0}s)" : string.Empty)
-                                 + (reused > 0 ? Lang.T($" · {reused} dari run_tests planner", $" · {reused} from the planner's run_tests") : string.Empty), cancellationToken, last: true);
-        foreach (var test in selected.Where(t => verdicts[t.Id].IsFailure).Take(MaxProgressFailures))
-            await progress.DetailAsync($"{test.DisplayNumber} {test.Title} — {OneLine(verdicts[test.Id].Message)}", cancellationToken, underLast: true);
         recorder.Log(round.Failed > 0 ? ActivityLevel.Warning : ActivityLevel.Success,
             Lang.T($"Unit test (tanpa perubahan kode): {selected.Count} test, {round.Passed} lolos, {round.Failed} gagal, {round.Skipped} dilewati.", $"Unit tests (no code change): {selected.Count} tests, {round.Passed} passed, {round.Failed} failed, {round.Skipped} skipped."));
     }

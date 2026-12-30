@@ -54,10 +54,9 @@ public class SessionChangesTests
 
         async Task<Guid> ChangeAsync(string file, string search, string replace)
         {
-            router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = $"Ubah {file}.", Tasks = [Step("T1", file, "Change it.")] }))
-                .OnExecutor(file, ScriptedRouter.Edit(search, replace, "Diubah."))
+            router.OnExecutor(file, ScriptedRouter.Edit(search, replace, "Diubah."))
                 .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Selesai."));
-            var (result, _) = await harness.RunAsync($"Ubah {file}");
+            var (result, _) = await harness.RunAsync($"Ubah teks di {file}.");
             Assert.True(result.Status == ThreadStatus.Completed, file + ": " + (await harness.LoadThreadAsync(result.ThreadId)).Error);
             return result.ThreadId;
         }
@@ -87,6 +86,6 @@ public class SessionChangesTests
         var final = await harness.Orchestrator.RunAsync(request, new RecordingObserver(), CancellationToken.None);
 
         Assert.True(final.Status == ThreadStatus.Completed, (await harness.LoadThreadAsync(final.ThreadId)).Error);
-        Assert.Single(router.CallsTo(ScriptedAgent.Planner).Where(c => c.LastUser.Contains("# Changes in this session")));
+        Assert.Single(router.CallsTo(ScriptedAgent.Planner), c => c.LastUser.Contains("# Changes in this session"));
     }
 }

@@ -25,7 +25,7 @@ is decided by Setting *Passthrough model* and the Nodes.
 
 `aithread task add "Check the failed invoice export"` saves the note without calling an AI model. If AIT is not running, the note goes into the same local store without classification. When AIT is running, a recognized working folder can set the repository and project; an ambiguous app is left unspecified.
 
-Interactive `aithread chat` shows the number of unfinished tasks on submission. For oh-my-pi and OpenCode v2, reinstall the adapter (`aithread skill install omp` or `aithread skill install opencode`) and reopen the terminal. The notice contains no task titles, stays hidden at zero, and is not passed into headless output or model messages. CLIs without an interactive adapter do not show the notice.
+Interactive `aithread chat` shows the number of unfinished tasks on submission. For omp and OpenCode v2, enable **Full AIT** and reopen the CLI. The notice contains no task titles, stays hidden at zero, and is not passed into headless output or model messages. CLIs without an interactive adapter do not show the notice.
 
 ## Through the CLI menu
 
@@ -299,6 +299,18 @@ your CLI sends none of them, set the `X-AIThread-Cwd` header (or `X-AIThread-Pro
 `X-AIThread-Session`, `x-claude-code-session-id`, `session_id` (Codex) or `x-session-id` header, from `prompt_cache_key`
 (OpenAI), or from `metadata.user_id`; without a session id, the project decision is remembered per working directory.
 
+## Progress in other CLI clients
+
+Enable **Full AIT** locally through CLI or Setup. After saving the provider, AIT checks the CLI version and installs the matching adapter for omp 19+ or OpenCode v1/v2. Reopen the CLI and choose the AIT model. If the version is unknown or the adapter is protected, the provider stays configured; follow the instructions on the card. Re-enabling checks the adapter again without changing automatic delegation or project exclusions. Disabling Full AIT removes only the provider.
+
+On server startup AIT backs up and updates recognized, compatible adapters that have not been edited locally. Check status with `aithread doctor` or `aithread doctor --json`. To install an adapter without changing providers, use `aithread skill install omp` or `aithread skill install opencode`.
+
+If legacy files are unrecognized or modified, review the differences first. Run `aithread skill repair omp` only to authorize backup and replacement. `aithread skill rollback omp` restores the backup and pauses updates until `aithread skill install omp`. For OpenCode replace `omp` with `opencode`. Backups live under `%LOCALAPPDATA%\AIThread\agent\adapters`.
+
+Compatible interactive adapters display the panel and handle `/progress` locally in that session. This applies to threads started through the AIT proxy or delegated by another provider through the skill. Regular conversations without an AIT thread and passthrough requests do not open a panel. Without an adapter, use the static summary and thread page.
+
+The panel requires local AIT. The adapter follows the proxy address or the thread URL returned by the delegation command, not the most recent thread in the folder. Compatibility targets: omp 19.8.14 and OpenCode 2.4.6. OpenCode v1 and clients without interactive panel support still receive static text. Press `Esc` to close history without stopping the work.
+
 ## Terminal chat (`aithread chat`)
 
 No coding CLI needed: `aithread chat` (or `AIThread.exe chat`) opens a chat in the terminal that runs the AIT pipeline
@@ -324,14 +336,7 @@ aithread chat [--project <name|path>] [--port <n>] [-c | -r [id]] [-p "<prompt>"
   starts a new session, and `/project` starts a new session too. On resume, the chat shows the session's last 5 prompts
   with their result. The `-p` mode uses a session too: its first line names the session id, so a following `-p` can
   use `-c` or `-r <id>`.
-- **Progress**: shows live as a vertical stepper 🧠 Planner → 🚀 Execution → 🔍 Verification → 🧪 Testing →
-  📦 Summary. Each stage shows its state (waiting, running, done, stopped), model and time. The running stage shows
-  what happens in it: the planner's last tools, the tasks with their file, node and time, and the log of verification
-  and testing. A finished stage folds into one line (the plan, tasks per state, check results), and a stage the thread
-  did not go through (e.g. testing) is not shown.
-- **Conclusion**: the status rule holds the total time and tokens. The answer is drawn from its Markdown (headings,
-  lists, quotes, tables, code blocks). After it come the table of files per task with their time, the verification,
-  unit test and testing results, the models used, then the link to the thread page.
+- **[Progress](04-penggunaan.md#reading-the-output-in-the-cli)**: a transient panel shows stages, timing and a timeline. When it clears, the answer and check results remain. Use `/progress` in this session to review the run without sending a prompt.
 - **Permissions**: the rules are the Dashboard's. A thread stops only when the planner asks for permission, e.g. to
   write outside the project folder, run a command, or commit/push. Below the permission card a list of choices
   appears, chosen with `↑`/`↓` and `Enter`. A choice can also be picked at once with its letter: `y` once, `a` always,
@@ -344,10 +349,10 @@ text stays one prompt. A paste of more than 10 lines or 1000 characters folds in
 `[Paste #N, C chars]` marker (the limits of oh-my-pi) that is deleted as a whole; on send, the marker is replaced by
 the pasted text again. `↑`/`↓` go through the history. `Esc` clears the input, and `Ctrl+C` on an empty prompt quits.
 **While a thread runs:** press `Ctrl+C` twice to cancel the thread, `Esc` to detach (the thread goes on in the
-background), or `v` to show the task output.
+background), or type `/progress` then `Enter`. In history use `↑`/`↓` to scroll and `Esc` to close without detaching.
 
 **Command list.** Typing `/` at the start of the prompt opens the list of commands with their description, filtered
-as you type (`/pr` → `/project`). `↑`/`↓` choose, `Tab` completes the command name, `Enter` runs the chosen command, and
+as you type (`/pro` shows `/project` and `/progress`). `↑`/`↓` choose, `Tab` completes the command name, `Enter` runs the chosen command, and
 `Esc` closes the list. Text starting with `/` that matches no command is sent as an ordinary prompt.
 
 | Command | What it does |
@@ -357,7 +362,7 @@ as you type (`/pr` → `/project`). `↑`/`↓` choose, `Tab` completes the comm
 | `/cancel` | cancel the last thread while it runs |
 | `/retry` | run the failed tasks of the last thread again |
 | `/open` | open the page of the last thread in the browser |
-| `/verbose` | show/hide the task output |
+| `/progress` | view the current or last AIT thread in this session |
 | `/clear` | remove the image attachments |
 | `/resume [id]` | resume another chat session (no id: pick from the list) |
 | `/new` | start a new chat session |
@@ -468,12 +473,11 @@ aithread skill uninstall gemini        # removes it again; your own hooks are no
 
 They behave like the Claude Code plugin, including the single confirmation, `aithread skill off`, and the limits above.
 A configuration file with comments is not written; AIT reports it. The old file is kept as `*.aithread-backup`. The
-skill and hook script are copies from the AIT version that ran the command, so run `skill install` again after updating
-AIT.
+skill and hook script for clients other than omp and OpenCode can be updated by running `skill install` again after upgrading AIT.
 
 #### Planner questions with a native picker
 
-> Run `aithread skill install omp` or `aithread skill install opencode`, then reopen the CLI and choose the AIT model.
+> Once Full AIT installs the adapter, reopen the CLI and choose the AIT model.
 
 In interactive oh-my-pi and opencode terminals, planner questions with 2–4 options can use the CLI's native picker. Select with the arrow keys and Enter, or enter your own answer. AIT continues the same thread. If you dismiss the picker, reply with an option number or text in the same session before the question expires.
 

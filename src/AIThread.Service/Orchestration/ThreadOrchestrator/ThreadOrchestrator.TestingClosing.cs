@@ -15,8 +15,8 @@ public sealed partial class ThreadOrchestrator
             TestingReport.Passed => blocked == 0
                 ? Lang.T($"lolos {report.Count(TestingReport.Passed)}/{total} skenario", $"passed {report.Count(TestingReport.Passed)}/{total} scenarios")
                 : Lang.T($"{report.Count(TestingReport.Passed)}/{total} skenario lolos, {blocked} tidak bisa dicek", $"{report.Count(TestingReport.Passed)}/{total} scenarios passed, {blocked} could not be checked"),
-            TestingReport.Failed => Lang.T($"{report.Count(TestingReport.Failed)} dari {total} skenario gagal (lihat ringkasan)", $"{report.Count(TestingReport.Failed)} of {total} scenarios failed (see the summary)"),
-            _ => Lang.T("tidak ada skenario yang bisa dicek (lihat ringkasan)", "no scenario could be checked (see the summary)")
+            TestingReport.Failed => Lang.T($"{report.Count(TestingReport.Failed)} dari {total} skenario gagal", $"{report.Count(TestingReport.Failed)} of {total} scenarios failed"),
+            _ => Lang.T("tidak bisa dijalankan", "could not run")
         };
     }
 }

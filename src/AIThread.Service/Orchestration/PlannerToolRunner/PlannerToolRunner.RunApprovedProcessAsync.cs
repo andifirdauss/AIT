@@ -12,7 +12,7 @@ public sealed partial class PlannerToolRunner
         var wait = command.Wait ?? new BackgroundWait(null, null, 5);
         var args = new JsonObject { ["command"] = secrets.Redact(command.Command) };
         if (wait.Url is not null) args["wait_for_url"] = wait.Url;
-        await AnnounceAsync(PlannerTools.StartProcess, args, "Planner", string.Empty, recorder, progress, cancellationToken);
-        return secrets.Redact(await LaunchAsync(command.Command, command.WorkingDirectory, wait, input, string.Empty, recorder, progress, cancellationToken));
+        Announce(PlannerTools.StartProcess, args, "Planner", string.Empty, recorder);
+        return secrets.Redact(await LaunchAsync(command.Command, command.WorkingDirectory, wait, input, recorder, cancellationToken));
     }
 }

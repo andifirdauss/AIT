@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using AIThread.Common.Localization;
 
 namespace AIThread.Service.Orchestration;
 
@@ -75,6 +76,18 @@ public sealed class InvestigationLog
         {
             if (Findings.Count >= MaxFindings) return;
             Findings.Add(new InvestigationFinding { Question = Shorten(question, MaxQuestionChars), Answer = Shorten(answer, MaxFindingChars) });
+        }
+    }
+
+    internal string? ProgressDetail()
+    {
+        lock (_lock)
+        {
+            if (Files.Count == 0 && Lookups.Count == 0) return null;
+            var parts = new List<string>(2);
+            if (Files.Count > 0) parts.Add(Lang.T($"{Files.Count} file dibaca", Files.Count == 1 ? "1 file read" : $"{Files.Count} files read"));
+            if (Lookups.Count > 0) parts.Add(Lang.T($"{Lookups.Count} pencarian", Lookups.Count == 1 ? "1 search" : $"{Lookups.Count} searches"));
+            return string.Join(" · ", parts);
         }
     }
 

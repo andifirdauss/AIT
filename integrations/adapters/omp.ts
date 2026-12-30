@@ -1,8 +1,6 @@
 // AIT for oh-my-pi: retains the prompt/edit gate and answers AIT questions in the TUI.
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { cliSettings, delegatedThread, localOrigin, ProgressMonitor } from "./aithread-progress.mjs";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -27,19 +25,119 @@ function isInteractiveAit(ctx: ExtensionContext): boolean {
 	return ctx.mode === "tui" && ctx.hasUI && ctx.model?.provider === "AIT" && ctx.model.api === "anthropic-messages";
 }
 
-const cliSettings = join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "AIThread", "cli.json");
+const PROGRESS = "aithread-progress";
+
+function interactive(ctx: ExtensionContext) {
+	return ctx.mode === "tui" && ctx.hasUI && ctx.agent?.kind !== "sub";
+}
+
+function styled(theme: ExtensionContext["ui"]["theme"], rows: { text: string; tone: string }[]) {
+	return rows.map(({ text, tone }) => {
+		if (tone === "active") return theme.fg("accent", text.slice(0, 1)) + text.slice(1);
+		if (tone === "warning" || tone === "error" || tone === "dim") return theme.fg(tone, text);
+		return text;
+	});
+}
+
+interface ProgressSession {
+	sessionId: string;
+	monitor: ProgressMonitor;
+	dispose(): void;
+	history(): Promise<void>;
+}
+
+function progressSession(pi: ExtensionAPI, ctx: ExtensionContext): ProgressSession {
+	const sessionId = ctx.sessionManager.getSessionId();
+	const settings = cliSettings();
+	let widget = false;
+	let redraw: (() => void) | undefined;
+	let overlay: (() => void) | undefined;
+	let dialog: AbortController | undefined;
+	const monitor = new ProgressMonitor({
+		settings,
+		remember(threadId: string, origin: string) {
+			if (ctx.sessionManager.getSessionId() === sessionId) pi.appendEntry(PROGRESS, { sessionId, threadId, origin });
+		},
+		changed() {
+			overlay?.();
+			const visible = monitor.visible && !dialog;
+			if (widget === visible) return redraw?.();
+			widget = visible;
+			if (!visible) {
+				redraw = undefined;
+				ctx.ui.setWidget(PROGRESS, undefined);
+				return;
+			}
+			ctx.ui.setWidget(PROGRESS, (ui, theme) => {
+				redraw = () => ui.requestRender();
+				return { render: width => styled(theme, monitor.rows(width, false, Math.max(6, Math.floor(ui.size().rows / 2)))) };
+			});
+		}
+	});
+	return {
+		sessionId, monitor,
+		dispose() { dialog?.abort(); monitor.stop(); },
+		async history() {
+			if (dialog) return;
+			const branch = ctx.sessionManager.getBranch();
+			let last: unknown;
+			for (let i = branch.length - 1; i >= 0; i--) {
+				const item = branch[i];
+				if (item.type !== "custom" || item.customType !== PROGRESS) continue;
+				const data = item.data;
+				if (data && typeof data === "object" && "sessionId" in data && data.sessionId === sessionId &&
+					"threadId" in data && typeof data.threadId === "string") {
+					last = data;
+					break;
+				}
+			}
+			const controller = new AbortController();
+			dialog = controller;
+			try {
+				const renderRows = await monitor.history(last, controller.signal);
+				if (controller.signal.aborted) return;
+				monitor.changed();
+				await ctx.ui.custom<void>((ui, theme, _keys, done) => {
+					let offset = 0;
+					overlay = () => ui.requestRender();
+					return {
+						render(width) {
+							const rows = styled(theme, renderRows(width));
+							const limit = Math.max(1, ui.size().rows - 4);
+							offset = Math.max(0, Math.min(offset, rows.length - limit));
+							const hint = settings.english ? "Esc  Close" : "Esc  Tutup";
+							return [...rows.slice(offset, offset + limit), theme.fg("dim", (hint + (rows.length > limit ? "  ↑ ↓" : "")).slice(0, width))];
+						},
+						handleInput(data) {
+							if (data === "\x1b" || data === "\x1b[27u" || data === "q") return done();
+							if (data === "\x1b[A" || data === "k") offset--;
+							if (data === "\x1b[B" || data === "j") offset++;
+							ui.requestRender();
+						}
+					};
+				}, { overlay: true, signal: controller.signal });
+			} catch (error) {
+				if (!controller.signal.aborted) throw error;
+			} finally {
+				dialog = overlay = undefined;
+				if (!controller.signal.aborted) {
+					controller.abort();
+					monitor.changed();
+				}
+			}
+		}
+	};
+}
 
 async function remindMyTasks(ctx: ExtensionContext): Promise<void> {
 	try {
-		const settings = await readFile(cliSettings, "utf8").then(text => JSON.parse(text.replace(/^\uFEFF/, "")), () => null);
-		const configured = settings?.Port;
-		const port = Number.isInteger(configured) && configured > 0 && configured <= 65535 ? configured : 5225;
+		const settings = cliSettings();
 		const options = { proxy: false, redirect: "error" as const, signal: AbortSignal.timeout(500) };
-		const response = await fetch(`http://127.0.0.1:${port}/api/my-tasks/count`, options);
+		const response = await fetch(`${settings.origin}/api/my-tasks/count`, options);
 		if (!response.ok) return;
 		const result = await response.json();
 		if (result?.success === true && Number.isSafeInteger(result.data) && result.data > 0) {
-			ctx.ui.notify(settings?.Language === "en" ? `My Tasks: ${result.data}` : `Tugas Saya: ${result.data}`, "info");
+			ctx.ui.notify(settings.english ? `My Tasks: ${result.data}` : `Tugas Saya: ${result.data}`, "info");
 		}
 	} catch {
 		// The reminder is optional and never changes the input or starts AIT.
@@ -75,6 +173,48 @@ function askGate(payload: unknown): Promise<GateAnswer | null> {
 }
 
 export default function (pi: ExtensionAPI): void {
+	let session: ProgressSession | undefined;
+	let running = false;
+	const shells = new Set<string>();
+	const reset = () => {
+		running = false;
+		shells.clear();
+		session?.dispose();
+		session = undefined;
+	};
+	const current = (ctx: ExtensionContext) => {
+		if (session && session.sessionId !== ctx.sessionManager.getSessionId()) reset();
+		return session ??= progressSession(pi, ctx);
+	};
+	pi.on("session_switch", reset);
+	pi.on("session_clear", reset);
+	pi.on("session_shutdown", reset);
+	pi.on("agent_start", (_event, ctx) => {
+		if (!interactive(ctx)) return;
+		current(ctx).monitor.stop();
+		running = true;
+		shells.clear();
+	});
+	pi.on("agent_end", (_event, ctx) => {
+		if (!interactive(ctx) || session?.sessionId !== ctx.sessionManager.getSessionId()) return;
+		running = false;
+		shells.clear();
+		session?.monitor.finish();
+	});
+	pi.registerCommand("progress", {
+		description: cliSettings().english ? "Show AIT progress for this session" : "Lihat progres AIT untuk sesi ini",
+		async handler(_args, ctx) {
+			if (interactive(ctx)) await current(ctx).history();
+		}
+	});
+	pi.on("tool_result", (event, ctx) => {
+		if (event.toolName !== "bash" || !interactive(ctx) || !running || session?.sessionId !== ctx.sessionManager.getSessionId() ||
+			!shells.delete(event.toolCallId) || event.isError) return;
+		const text = event.content[0];
+		if (text?.type !== "text") return;
+		const thread = delegatedThread(event.input.command, text.text);
+		if (thread) session?.monitor.follow(thread);
+	});
 	pi.registerTool({
 		name: SELECT_TOOL,
 		label: "AIT",
@@ -104,7 +244,13 @@ export default function (pi: ExtensionAPI): void {
 	pi.on("before_provider_request", ({ payload }, ctx) => {
 		if (!isInteractiveAit(ctx) || !payload || typeof payload !== "object" || !("messages" in payload)) return;
 		const metadata = "metadata" in payload && payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {};
-		return { ...payload, metadata: { ...metadata, aithread_choice: "omp-v1" } };
+		const next = { ...metadata, aithread_choice: "omp-v1" };
+		if (!running || !interactive(ctx) || !session || session.sessionId !== ctx.sessionManager.getSessionId() ||
+			!localOrigin(ctx.model!.baseUrl))
+			return { ...payload, metadata: next };
+		const requestId = crypto.randomUUID();
+		session.monitor.request(requestId, ctx.model!.baseUrl);
+		return { ...payload, metadata: { ...next, aithread_progress: requestId } };
 	});
 
 	pi.on("input", (event, ctx) => {
@@ -121,6 +267,8 @@ export default function (pi: ExtensionAPI): void {
 	});
 
 	pi.on("tool_call", async (event, ctx) => {
+		if (event.toolName === "bash" && interactive(ctx) && running && session?.sessionId === ctx.sessionManager.getSessionId())
+			shells.add(event.toolCallId);
 		if (!Object.hasOwn(EDIT_TOOLS, event.toolName)) return;
 		const answer = await askGate({ hook_event_name: "PreToolUse", cwd: ctx.cwd, tool_name: event.toolName, tool_input: event.input });
 		if (answer?.permissionDecision === "deny") return { block: true, reason: answer.permissionDecisionReason };

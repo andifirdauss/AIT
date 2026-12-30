@@ -16,6 +16,9 @@ public sealed partial class ReviewerAgent
         Func<NodeSwitch, Task>? onSwitch = null,
         string? evidence = null)
     {
+        const int maxEvidenceChars = 34_000;
+        if (evidence is { Length: > maxEvidenceChars })
+            evidence = evidence[..maxEvidenceChars] + "\n(Additional evidence omitted.)\n";
         var input = BuildInput(userRequest, plan, tasks, results, buildReport) + evidence;
         var reply = await caller.ChatAsync(node, async candidate => new ChatCompletionRequest
         {

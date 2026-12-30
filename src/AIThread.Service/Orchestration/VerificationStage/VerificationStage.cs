@@ -1,9 +1,11 @@
 using System.Text.Json;
 using AIThread.Common.Entities;
+using AIThread.Data.Context;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.Service.Verification;
 using AIThread.Service.Workspace;
+using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Orchestration;
 
@@ -95,10 +97,10 @@ public sealed class ReviewRoundReport
 // on a build that passes, then hand the problems to executors as fix tasks and check again, for at most MaxFixRounds
 // rounds (unit test regressions: UnitTestStage.MaxFixRounds). Never fails the thread: problems that remain are reported
 // to the developer.
-public sealed partial class VerificationStage(IBuildRunner buildRunner, IReviewerAgent reviewerAgent, IExecutionEngine executionEngine, IUnitTestStage unitTestStage)
+public sealed partial class VerificationStage(IBuildRunner buildRunner, IReviewerAgent reviewerAgent, IExecutionEngine executionEngine,
+    IUnitTestStage unitTestStage, IDbContextFactory<AIThreadDbContext> dbFactory, ISecretGuard secrets)
     : IVerificationStage
 {
     private const int MaxErrorsInReport = 30;
-    private const int MaxErrorsInProgress = 5;
     private const int MaxOutputChars = 3000;
 }

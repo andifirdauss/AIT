@@ -10,7 +10,7 @@ public sealed partial class PlannerToolRunner
 {
     // The first URL was checked by the caller (local, granted or allowed just now). A redirect stays allowed on the same
     // host (http → https, a trailing slash) and on this machine; another host needs its own Host grant.
-    private async Task<string> FetchAsync(Uri url, int maxChars, PlannerInput input, string prefix, ThreadRecorder recorder, ClientProgress progress,
+    private async Task<string> FetchAsync(Uri url, int maxChars, PlannerInput input, ThreadRecorder recorder,
         CancellationToken cancellationToken)
     {
         var result = await webFetcher.FetchAsync(url, async (next, token) =>
@@ -24,8 +24,6 @@ public sealed partial class PlannerToolRunner
             : $"{(result.StatusCode is >= 200 and < 300 ? "✅" : "⚠️")} {result.StatusCode} · {result.ContentType ?? "?"} · {Size(result.Bytes)} · {seconds}";
         recorder.Log(result.Error is null && result.StatusCode is >= 200 and < 400 ? ActivityLevel.Info : ActivityLevel.Warning,
             $"Planner → web_fetch {secrets.Redact(url.ToString())}: {headline}");
-        if (progress.Detailed || result.Error is not null || result.BlockedRedirect is not null || result.StatusCode is not (>= 200 and < 300))
-            await progress.DetailAsync(headline, cancellationToken, hang: Hang(prefix));
 
         if (result.BlockedRedirect is { } redirect)
             return $"The page redirects to {secrets.Redact(redirect.ToString())}, on another host that needs the developer's permission. Call web_fetch with that URL to read it.";

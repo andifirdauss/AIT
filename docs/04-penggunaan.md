@@ -12,137 +12,26 @@
 
 ## Membaca output di CLI
 
-Di **Pengaturan → Output CLI**, pilih tingkat detail dan gaya secara terpisah. Bawaan: **Standar + Visual**.
-Pilihan berlaku untuk thread baru melalui proxy dan saat memulai sesi interaktif `aithread chat`.
+AIT memakai satu format. Identitas proyek dan thread muncul sekali. Panel interaktif muncul setelah 2 detik, jadi jawaban cepat tidak didahului panel yang berkedip. Jika ada aktivitas yang bisa dilaporkan, setelah 5 detik AIT menambahkan satu baris detail. Setelah 30 detik tanpa pekerjaan baru, baris itu menunjukkan kapan aktivitas terakhir terjadi. Ping bukan tanda pekerjaan maju. Permintaan izin dan perpindahan ke model cadangan tidak menunggu ambang ini.
 
-| Tingkat detail | Yang ditampilkan |
-|---|---|
-| Ringkas | Tahap, hasil, dan masalah yang perlu ditindaklanjuti. |
-| Standar | Tambahan rencana, tugas, model, hasil pemeriksaan, dan statistik. |
-| Terperinci | Tambahan panggilan tool, keterangan argumen, waktu tunggu yang tercatat, dan rincian tugas. |
+Contoh saat verifikasi:
 
-**Teks biasa** tidak menggambar grafik. **Visual** memakai batang progres dan durasi. **Dasbor** juga menampilkan
-linimasa tugas dengan titik awal yang sama, sehingga tugas yang tumpang tindih mudah dikenali. Linimasa juga tampil
-pada Terperinci + Visual. Hanya tugas dengan waktu yang tercatat yang bisa digambar.
+```text
+AIT · SampleApp · 5e469b54
 
-`aithread chat` memperbarui tampilan di tempat pada terminal yang mendukungnya; `-p` tetap memakai teks biasa.
-CLI melalui proxy menerima blok teks yang bertambah, tanpa kode warna ANSI. Jumlah tugas bisa bertambah selama
-planning. Selama totalnya belum diketahui, proxy hanya menyebut jumlah yang selesai. Batang durasi dibandingkan
-dengan tahap terlama, bukan perkiraan sisa waktu. Persentase cache adalah bagian dari token masukan, bukan token
-tambahan. Bila data tidak tersedia, AIT tidak menampilkan persentase.
+✓  Planner      2 tugas · 12s
+✓  Eksekusi     2/2 berhasil · 5s
+   T1  ────────        Index.cshtml
+   T2     ───────────  UserService.cs
+⠋  Verifikasi   Memperbaiki 2 temuan · 18s
+   Putaran 1 · 1 tugas perbaikan
+```
 
-Contoh progres proxy untuk perubahan form user dengan Standar + Visual:
+Linimasa dimulai saat tugas pertama berjalan. Posisi garis menunjukkan kapan tugas berjalan, bukan persentase selesai. Tugas dapat dimulai sebelum Planner selesai. Waktu total tidak menjumlahkan durasi pekerjaan yang tumpang tindih. Masalah yang sedang diperbaiki cukup diringkas. Hasil akhir menyebut pemeriksaan gagal atau dilewati, masalah yang masih tersisa, dan tindakan yang dibutuhkan.
 
-`````
-**AIT** · `SampleApp` · thread `5e469b54`
-````text
-01 ━ 🧠 Planner · cc/claude-opus
-  │  🔖 Label · 1 file → User·UI · 3 memory relevan
-  └─ 12.3s · 4 giliran · 6 panggilan tool
+Panel menghilang setelah pekerjaan berakhir. Ketik `/progress` untuk melihat tahap, durasi, linimasa, putaran perbaikan, dan status thread AIT di sesi yang sama. Perintah ini tidak mengulang pekerjaan atau memanggil model. Tutup dengan `Esc`. Thread lama hanya menampilkan data yang tersimpan.
 
-02 ━ 📋 Rencana · 4 tugas
-  │  Tambahkan Deskripsi pada form User beserta validasi dan kolom database.
-  │  T1 src/Web/Views/User/Index.cshtml
-  │  T2 src/Web/wwwroot/js/user.js
-  │  T3 database/AddUserDescription.sql
-  └─ T4 src/Service/UserService.cs ← T3
-
-03 ━ 🚀 Eksekusi · 2 executor paralel
-  │  ██░░░░░░░░ 1/4  ✓ T2  src/Web/wwwroot/js/user.js  combo  1.7s
-  │  █████░░░░░ 2/4  ✓ T3  database/AddUserDescription.sql  glm  1.7s
-  │  ███████░░░ 3/4  ✓ T1  src/Web/Views/User/Index.cshtml  glm  1.8s
-  │  ██████████ 4/4  ✓ T4  src/Service/UserService.cs  combo  3.3s
-  └─ ████████████████ 4/4 berhasil · 5.0s · paralelisme 1.7x
-
-04 ━ 🔍 Verifikasi · dotnet build SampleApp.sln + reviewer cc/claude-sonnet
-  │  🔨 Build gagal: 1 error (14.2s)
-  │     src/Service/UserService.cs(48,13): CS0103: MaxDescriptionLength
-  │  🔧 Perbaikan 1 · 1 tugas
-  │     ██████████ 1/1  ✓ V1-1  src/Service/UserService.cs  glm  2.1s
-  │  ✅ Build berhasil (9.8s)
-  └─ lolos setelah 1 putaran perbaikan
-
-05 ━ 📦 Rangkuman · glm/glm-cheap
-````
-
----
-
-✅ **Selesai** · 4/4 tugas · build lolos · reviewer setuju
-
-Field **Deskripsi** sudah ditambahkan end-to-end. Jalankan `database/AddUserDescription.sql` di database sebelum
-mencoba form-nya.
-
-**File berubah**
-
-| File | Aksi | Baris | Tugas |
-|---|---|---|---|
-| `src/Web/Views/User/Index.cshtml` | ubah | +4 | T1 |
-| `src/Web/wwwroot/js/user.js` | ubah | +1 −1 | T2 |
-| `database/AddUserDescription.sql` | baru | +9 | T3 |
-| `src/Service/UserService.cs` | ubah | +7 | T4, V1-1 |
-
-⏱️  48.6s · 🪙  41.2k token · 🧠 2 memory dipakai, +2 memory baru · 📚 Wiki masuk antrian rangkuman berikutnya (tiap 6 jam)
-
-📊 **Sisa kuota**
-- **Antigravity · DS997**
-  - 🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 98% · Gemini 3.8 Flash (High) · reset 1j 56m
-- **Claude Code · Andi**
-  - 🟥⬜⬜⬜⬜⬜⬜⬜⬜⬜ 17% · session (5h) · reset 1j 20m
-  - 🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 69% · weekly (7d) · reset 4h 18j
-
-🔗 Detail & rollback: http://localhost:5225/Thread/Detail/5e469b54-…
-`````
-
-Output terdiri dari tiga bagian:
-
-1. **Baris anchor** `**AIT** · project · thread …`: nama project yang terdeteksi dan id thread (cari di Dasbor). Baris
-   ini hanya muncul untuk sesi di dalam sebuah project (folder dengan `.git` atau file build), dan selalu tampil
-   walaupun progres disembunyikan — AIT memakainya untuk mengenali thread sebelumnya di percakapan. Balasan lama yang
-   masih bertuliskan `**AIThread**` tetap dikenali.
-2. **Progres** dalam blok teks, dengan fase bernomor sesuai urutan yang dijalankan. Baris panjang dibungkus.
-3. **Jawaban akhir** setelah `---`.
-
-Di proxy, AIT mengikuti bahasa prompt. `aithread chat` memakai bahasa tampilan untuk antarmuka terminal.
-
-| Fase / baris | Arti |
-|---|---|
-| `🧠 Planner` | [Planner](07-cara-kerja.md#3-planner) membaca kode. Label menyebut modul, layer, dan memory terkait. `dari sesi (thread …)` berarti label diambil dari thread sebelumnya. Mode Terperinci menampilkan panggilan tool satu per satu. |
-| `🧷 Pemulihan unit test` | Hanya bila test katalog project tidak ada di repository Anda: satu baris per test yang dipulihkan (dari snapshot, disisipkan kembali, atau ditulis ulang executor) dan catatan git. Lihat [Pemulihan](07-cara-kerja.md#pemulihan-test-yang-hilang). |
-| `📋 Rencana` | Ringkasan, id tugas, path, dan dependensi (`← T3` = menunggu T3). Terperinci menambahkan judul tugas. |
-| `🚀 Eksekusi` | Status, file, model dan durasi. Tugas gagal dan dilewati ikut dihitung sebagai selesai, bukan berhasil. Paralelisme = jumlah durasi tugas dibagi waktu nyata eksekusi, bukan hasil uji pembanding sekuensial. |
-| `🧪 Unit test · baseline` | Hanya dengan [katalog unit test](07-cara-kerja.md#unit-test): hasil test terkait sebelum perubahan (dijalankan paralel dengan planner, atau diambil dari hasil sebelumnya untuk kode yang sama). |
-| `🔍 Verifikasi` | AIT membuild project, menjalankan unit test terkait, dan/atau node Reviewer memeriksa hasil (lihat [Verifikasi](07-cara-kerja.md#5-verifikasi-build-dan-reviewer)). `🔨` build gagal (error maks 5 baris), `🔎` temuan reviewer, `✅`/`🔴 Unit test · 14 test · 12 lolos, 1 regresi` hasil unit test (test yang gagal di bawahnya), `🩺 Triase` node Tester mendiagnosis test yang gagal, `🔧 Perbaikan` = putaran tugas perbaikan `V1-1`, …, `🟡` peringatan. |
-| `🧪 Testing` | Dengan [Auto Testing](02-konfigurasi.md#auto-testing-node-tester), Tester mencoba skenario dan memberi tahu bila perlu login. Terperinci juga menampilkan panggilan tool dan cuplikan respons HTTP. |
-| `📦 Rangkuman` | Node Wrapper sedang menulis jawaban akhir. Tidak muncul bila tidak ada Wrapper aktif. |
-
-Jawaban akhir disusun sebagian oleh AIT sendiri (dari hasil, bukan dari model) dan sebagian oleh Wrapper:
-
-| Bagian | Dibuat oleh | Isi |
-|---|---|---|
-| Baris status | AIT | `✅ Selesai` / `🟡 Selesai sebagian` / `❌ Gagal`, jumlah tugas rencana yang berhasil (tugas perbaikan `V` tidak dihitung), hasil build dan reviewer terakhir, hasil unit test (`unit test lolos (12)`, `unit test: 1 regresi`, …), dan hasil testing (`testing lolos`, `testing: 1 gagal`, …). Skenario testing yang gagal, regresi unit test, atau test baru yang gagal membuat status *Selesai sebagian*. Thread yang hanya menguji memakai `🧪 Pengujian selesai · tanpa perubahan kode`. |
-| **Perlu perhatian** | AIT | Hanya bila ada tugas gagal/dilewati, error build/temuan reviewer, atau unit test yang masih gagal. |
-| Teks | Wrapper | 1–3 kalimat tentang apa yang dikerjakan, saran untuk masalah yang tersisa, dan langkah lanjutan bila perlu. Tanpa node Wrapper (atau bila Wrapper gagal), ringkasan rencana yang tampil. |
-| **File berubah** | AIT | Satu baris per file dari diff: aksi (`baru`/`ubah`/`hapus`/`pindah`), baris `+`/`−`, dan tugas yang menyentuhnya. |
-| **🧪 Unit test** | AIT | Hanya bila unit test katalog dijalankan atau dipulihkan: ringkasan, lalu test yang perlu perhatian (maks 10) — `❌` regresi/gagal beserta pesannya, `✅` gagal sebelum perubahan dan sekarang lolos, `🟠` sudah gagal sebelum perubahan, `〰️` tidak stabil, `⏭️` dilewati beserta alasannya — test yang ditandai obsolete (`🗃️`, menunggu konfirmasi hapus), test yang dipulihkan (`🔄`), dan catatan. Test yang tetap lolos hanya dihitung. |
-| **🧪 Testing** | AIT | Hanya dengan Auto Testing: level, URL aplikasi, browser, ringkasan tester, `✅`/`❌`/`🚫` per skenario dengan penjelasannya, *Error di browser* (maks 5), lalu **Output API**: tiap request (maks 5) dengan status, durasi, dan body respons dalam blok kode (maks 30 baris / 2.000 karakter; selengkapnya di detail thread). Bila tester butuh login, ditutup dengan pertanyaan **🔐 Tester butuh login** — lihat [Login untuk testing](#login-untuk-testing). |
-| Footer | AIT | Durasi total, total token (planner + executor + reviewer + wrapper + ekstraksi memory), memory yang dipakai planner dan memory baru, antrian wiki bisnis (bila *Business memory* aktif), *Sisa kuota* provider, dan link ke halaman thread untuk detail & rollback. |
-
-Jawaban tidak menunggu ekstraksi memory (`AIThread:MemoryWaitSeconds`, bawaan `0`): ekstraksi berjalan di latar
-belakang, dan saat selesai Dasbor serta halaman thread menampilkan notifikasi; saat AIT berjalan di tray, Windows juga
-menampilkannya sebagai notifikasi desktop. Footer hanya menyebut memory baru bila
-batas itu dinaikkan dan ekstraksi sempat selesai. Yang disimpan sebagai jawaban thread
-(Dasbor, Telegram, context keeper) hanya teks Wrapper atau ringkasan otomatis.
-
-**Sisa kuota** dibaca dari 9router (`/api/usage/{koneksi}`) dan hanya mencakup akun provider yang modelnya dipakai
-node aktif beserta node cadangannya (anggota combo ikut dihitung). Per akun 9router, tiap batas (mis. jendela 5 jam /
-7 hari Claude) tampil sebagai bar 10 kotak (1 kotak = 10%, sisa berapa pun minimal 1 kotak) beserta persen sisa dan
-waktu reset (`m` menit, `j` jam, `h` hari). Warna bar: 🟩 sisa > 50%, 🟨 > 35%, 🟥 > 0%, dan semua ⬜ bila habis —
-terminal hanya bisa mewarnai emoji, dan tidak ada emoji kotak abu-abu. Untuk kuota
-per model (mis. Antigravity) hanya model yang dipakai node yang tampil. Akun API key biasa dan provider yang kuotanya
-tidak bisa dibaca 9router tidak tampil. Hasil di-cache 60 detik; bila 9router tidak menjawab dalam 10 detik atau
-dashboard-nya mewajibkan login, bagian ini dilewati — lihat [Troubleshooting](08-troubleshooting.md#9router).
-
-Progres bisa disembunyikan lewat Pengaturan → *Tampilkan progres di CLI*; anchor dan jawaban akhir tetap tampil.
+Gunakan [chat terminal atau adapter interaktif](03-integrasi-cli.md). CLI yang hanya menerima teks menampilkan ringkasan statis tanpa animasi. Saklar **Pengaturan → Proxy & orkestrasi → Tampilkan progres di CLI** menyembunyikan progres otomatis tanpa menghilangkan identitas atau hasil akhir. Pilihan gaya dan tingkat detail lama tidak dipakai lagi. Informasi teknis lanjutan tersedia di halaman thread.
 
 ## Menulis prompt yang efektif
 
@@ -212,11 +101,13 @@ rencana yang belum berhasil), atau langsung dari chat CLI: balas **`ulangi`** (j
 bawah *Perlu perhatian*.
 
 - Dari chat, yang diulang adalah thread AIT terakhir di chat itu (dan project yang sama), dengan progres dan
-  jawaban tampil di chat seperti thread biasa; **Esc** membatalkannya. Hanya balasan pendek itu sendiri yang
+  jawaban tampil di chat seperti thread biasa. Di `aithread chat`, tekan **Ctrl+C** dua kali untuk membatalkan. Hanya balasan pendek itu sendiri yang
   dikenali — "ulangi validasi di UserService" tetap jadi prompt biasa. Bila thread terakhir tidak punya tugas yang
   bisa diulang (planner yang gagal sebelum membuat rencana, atau semua tugas sudah berhasil), `ulangi` juga
   dijalankan sebagai prompt biasa: planner membacanya bersama percakapan sebelumnya.
 
+- Setelah terputus, kirim `lanjutkan sisa` di sesi yang sama. `ulangi cadangan` memakai Executor cadangan yang dikonfigurasi tanpa mengganti routing. `berhenti simpan` membatalkan sisa tugas tanpa menghapus hasil. Untuk membatalkan perubahan, periksa pratinjau **Rollback** di halaman thread. AIT tidak menjalankan ulang tugas otomatis saat server menyala.
+- AIT memeriksa checkpoint, proyek, branch dan HEAD, rencana dan dependensinya, file target, referensi, konfigurasi proyek serta jurnal tulisan. Jika ada perubahan di luar thread, catatan tidak konsisten, atau rencana lama tidak punya checkpoint yang dapat diverifikasi, minta rencana baru. Perbaikan saat pemulihan hanya boleh menulis target asli.
 - Rencana yang tersimpan dipakai lagi; **planner tidak dipanggil**, jadi tidak ada biaya planner.
 - Yang dijalankan ulang hanya tugas rencana yang gagal, dilewati, atau dibatalkan. Tugas yang sudah berhasil tidak
   diulang, dan dependensi ke tugas itu dianggap terpenuhi.

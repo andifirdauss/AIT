@@ -18,7 +18,7 @@ public sealed partial class ThreadOrchestrator
     {
         var (thread, project, plan, execution, tester) = (prepared.Thread, prepared.Project, prepared.Plan, prepared.Execution, prepared.Tester);
         var cancellationToken = prepared.Cancellation.Token;
-        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
+        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread, registry);
         var request = new ThreadRequest(thread.Source, thread.Prompt, null, null, thread.WorkingDirectory, project.ProjectId, thread.SessionId);
         var clock = Stopwatch.StartNew();
         try
@@ -49,7 +49,6 @@ public sealed partial class ThreadOrchestrator
                 t.Status = ThreadStatus.Testing;
                 t.TesterModel = tester.Model;
             });
-            await progress.PhaseAsync("🧭", Lang.T($"Test lanjutan {number} · {followUp.Title} · {tester.Model}", $"Follow-up test {number} · {followUp.Title} · {tester.Model}"), cancellationToken);
             var result = AskForLogin(await testerAgent.RunAsync(new TestingInput(tester, request, followUpPlan, execution, project, null, canAskLogin, report.Values),
                 recorder, progress, cancellationToken), thread.SessionId, project.ProjectId, thread.Id);
 
@@ -76,7 +75,7 @@ public sealed partial class ThreadOrchestrator
             });
             var closing = TestingClosing(run);
             recorder.Log(run.Outcome == TestingReport.Passed ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Test lanjutan {number}: {closing}.", $"Follow-up test {number}: {closing}."));
-            await progress.StepAsync(closing, cancellationToken, last: true);
+            await progress.StageAsync("Testing", closing, clock.ElapsedMilliseconds, cancellationToken);
             // The parent's suggestions (with the new ones) go along, so the answer says what can run next.
             return result with { Report = WithFollowUps(run, report) };
         }

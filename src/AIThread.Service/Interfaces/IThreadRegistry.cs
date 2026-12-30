@@ -1,4 +1,5 @@
 using AIThread.Common.DTOs;
+using AIThread.Service.Orchestration;
 
 namespace AIThread.Service.Interfaces;
 
@@ -9,6 +10,12 @@ public interface IThreadRegistry
     CancellationTokenSource Register(Guid threadId, CancellationToken externalToken, Func<ThreadTokenUsage?>? usage = null);
 
     ThreadTokenUsage? TokenUsage(Guid threadId);
+
+    internal ProgressState? Progress(Guid threadId);
+
+    void BindRequest(Guid requestId, Guid threadId);
+
+    Guid? ResolveRequest(Guid requestId);
 
     CancellationTokenSource? TryRegister(Guid threadId, CancellationToken externalToken);
 

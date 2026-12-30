@@ -27,6 +27,9 @@ public sealed partial class ExecutorAgent
         if (!string.IsNullOrWhiteSpace(job.Plan.Summary))
             builder.Append("## Overall goal (context only — other tasks handle the other files)\n").Append(job.Plan.Summary.Trim()).Append("\n\n");
 
+        if (job.Workflow is { DeveloperContext.Length: > 0 } workflow)
+            builder.Append(secrets.RedactFile(string.Empty, workflow.DeveloperContext, job.Scope.Secrets.Keys)).Append('\n');
+
         builder.Append($"# Task {task.Id}: {task.Title}\n");
         builder.Append($"Action: {(task.IsCreate ? "create a new file" : "edit an existing file")}\n");
         builder.Append($"Target file: {task.File}\n\n");
@@ -40,7 +43,7 @@ public sealed partial class ExecutorAgent
             : await BuildReferencesAsync(job, cancellationToken, context == RecoveryContext.Expanded);
         if (references.Length > 0) builder.Append("## Reference excerpts (read-only, from other files)\n").Append(references).Append('\n');
 
-        builder.Append(FileSection(task, file, job.Scope, context));
+        builder.Append(FileSection(task, file, job.Scope, context, job.Plan.Direct));
         builder.Append("\nRespond with SEARCH/REPLACE blocks and the SUMMARY line only.");
         return builder.ToString();
     }

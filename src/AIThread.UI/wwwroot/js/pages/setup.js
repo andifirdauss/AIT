@@ -354,6 +354,7 @@
       <div class="flex-grow-1" style="min-width: 0">
         <div class="fw-semibold">${escapeHtml(cli.name)}</div>
         <div class="small text-secondary">${escapeHtml(cli.description)}</div>
+        ${cli.adapter ? `<div class="small text-break ${global?.adapter?.ready === false ? 'text-warning-emphasis' : 'text-body-secondary'}">${escapeHtml(global?.adapter?.message ?? cli.note)}</div>` : ''}
       </div>
       <div class="text-end text-nowrap">${cliBadge(row)}</div>
     </div>`;
@@ -390,8 +391,10 @@
 
     input.disabled = true;
     try {
-      await api.put(`/api/cli/${cli.id}/toggle`, { scope: 'Global', projectId: null, enabled, proxyBaseUrl: proxyUrl });
-      toast(enabled ? (isEn ? `${cli.name} now points to AIT. ${cli.note || ''}` : `${cli.name} diarahkan ke AIT. ${cli.note || ''}`) : (isEn ? `${cli.name} no longer points to AIT.` : `${cli.name} tidak lagi diarahkan ke AIT.`), enabled ? 'success' : 'info');
+      const { adapter } = await api.put(`/api/cli/${cli.id}/toggle`, { scope: 'Global', projectId: null, enabled, proxyBaseUrl: proxyUrl });
+      const note = adapter?.message ?? cli.note ?? '';
+      toast(enabled ? (isEn ? `${cli.name} now points to AIT. ${note}` : `${cli.name} diarahkan ke AIT. ${note}`) : (isEn ? `${cli.name} no longer points to AIT.` : `${cli.name} tidak lagi diarahkan ke AIT.`),
+        !enabled ? 'info' : adapter?.ready === false ? 'warning' : 'success');
     } catch (error) {
       toast(error.message, 'error');
     }

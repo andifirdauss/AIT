@@ -14,15 +14,14 @@ public sealed partial class ExecutionEngine
         PreparedEdit? prepared,
         ExecutionRequest request,
         ExecutorRoutingSnapshot? snapshot,
-        TaskLine columns,
         ThreadRecorder recorder,
         ClientProgress progress,
         CancellationToken cancellationToken)
     {
         var (task, entity, plan, _) = step;
         var benchmark = ThreadBenchmark.Current;
-        var kind = snapshot is null ? null : ExecutorEvidence.Kind(task.File);
-        var evidence = ExecutorEvidence.ForTask(snapshot, task, kind);
+        var kind = step.Kind;
+        var evidence = step.Evidence;
         AiNode node;
         string reason;
         Task<NodeSlot> reservation;
@@ -43,7 +42,6 @@ public sealed partial class ExecutionEngine
 
         var switched = false;
         var stopwatch = Stopwatch.StartNew();
-        columns.Started();
         await recorder.UpdateTaskAsync(entity, e =>
         {
             e.Status = ThreadTaskStatus.Running;
@@ -102,6 +100,6 @@ public sealed partial class ExecutionEngine
         if (kind is not null && outcome.Success && !switched && !job.UsedPreparedReply)
             benchmark?.ExecutorFinished(task.Id, node.Id, task.IsCreate ? PlanTask.Create : PlanTask.Edit, stopwatch.ElapsedMilliseconds);
         recorder.TaskOutput(entity, string.Empty, flush: true);
-        return await FinishAsync(task, entity, outcome, stopwatch, columns, recorder, cancellationToken);
+        return await FinishAsync(task, entity, outcome, stopwatch, recorder);
     }
 }

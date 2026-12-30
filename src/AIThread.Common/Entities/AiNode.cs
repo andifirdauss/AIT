@@ -29,6 +29,15 @@ public class AiNode : BaseEntity
     // forms a chain; cycles are rejected when saving.
     public Guid? FallbackNodeId { get; set; }
 
+    // An explicitly selected backup may be inactive in the normal pool. Keep the turn's node snapshot unchanged.
+    public AiNode ForFallbackDispatch()
+    {
+        if (IsActive) return this;
+        var selected = (AiNode)MemberwiseClone();
+        selected.IsActive = true;
+        return selected;
+    }
+
     // Skills from the skill store, put in the system prompt after the additional instructions.
     public List<NodeSkill> Skills { get; set; } = [];
 

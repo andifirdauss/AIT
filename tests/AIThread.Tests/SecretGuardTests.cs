@@ -472,7 +472,7 @@ public sealed class SecretGuardTests : IDisposable
 
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.DoesNotContain("Old-Pass#2024", thread.Tasks.Single().Diff);
-        Assert.Contains("🔒 1 secret disamarkan", observer.Final);
+        Assert.Contains("1 secret disamarkan", observer.Final);
     }
 
     private sealed class NullActivityLog : IActivityLogService

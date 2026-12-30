@@ -1,17 +1,17 @@
 using System.Diagnostics;
+using AIThread.Common.Chat;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    // Verification (build and/or reviewer, with fix rounds), testing (Auto Testing), then the final answer, then the
-    // thread is finished. plan and execution cover every task the developer should hear about. The answer is the status
-    // (FinalReport), the wrapper's text, the changed files, the test with its API output and, once the memory extraction
-    // is done, the footer; the thread stores only the wrapper's text (or the automatic summary) as its final response.
+    // Stream the wrapper first. Its duration is then known, and a fallback notice can still be sent before
+    // the first delta. The thread keeps the narration, not the CLI's presentation.
     private async Task<ThreadResult> CompleteAsync(Pipeline pipeline, ThreadPlan plan, ExecutionSummary execution, int nextTaskOrder, int firstRound, CancellationToken cancellationToken)
     {
         var (recorder, progress, request) = (pipeline.Recorder, pipeline.Progress, pipeline.Request);
@@ -44,11 +44,11 @@ public sealed partial class ThreadOrchestrator
             t.WrapperModel = wrapper?.Model;
         });
 
-        if (wrapper is not null) await progress.PhaseAsync("📦", Lang.T($"Rangkuman · {wrapper.Model}", $"Summary · {wrapper.Model}"), cancellationToken);
-        await progress.FinalAsync(FinalReport.Status(execution, verification?.Report, testing?.Report, unitReport,
-            retryHint: request.Source == ThreadSource.ClaudeCode, visual: progress.Visual), cancellationToken);
-
-        // Without the wrapper's text the developer still gets the plan summary between the status and the files.
+        // Count final changes, not attempts: a file edited by several tasks or fixes still counts once.
+        int changed;
+        await using (var db = await dbFactory.CreateDbContextAsync(cancellationToken))
+            changed = await db.ThreadFileSnapshots.CountAsync(s => s.ThreadRunId == thread.Id &&
+                (s.Removed ? s.Existed : s.AfterHash != null && s.AfterHash != s.OriginalHash), cancellationToken);
         var wrapClock = Stopwatch.StartNew();
         string finalText;
         var wrapTokens = 0;
@@ -85,19 +85,26 @@ public sealed partial class ThreadOrchestrator
             }
         }
         wrapClock.Stop();
-        await progress.FinalAsync(FinalReport.ChangedFiles(execution), cancellationToken);
+        var technical = FinalReport.Status(execution, verification?.Report, changed, (thread.TotalMs ?? 0) + pipeline.Total.ElapsedMilliseconds,
+            testing?.Report, unitReport, retryHint: request.Source == ThreadSource.ClaudeCode && RecoveryCheckpoint.Available(thread.PlanJson), testsSkipped: pipeline.TestsSkipped);
+        await progress.FinalAsync("\n\n" + technical, cancellationToken);
         if (pipeline.Journal.BackupWarning is { } warning)
         {
             finalText += "\n\n" + warning;
             await progress.FinalAsync("\n\n" + warning + "\n", cancellationToken);
         }
-        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport, progress.Visual), cancellationToken);
-        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report, progress.Visual), cancellationToken);
+        if (unitReport is not null) await progress.FinalAsync(FinalReport.UnitTests(unitReport), cancellationToken);
+        if (testing is not null) await progress.FinalAsync(FinalReport.Testing(testing.Report), cancellationToken);
 
         var succeeded = execution.Results.Count(r => r.Status == ThreadTaskStatus.Succeeded);
         var status = succeeded == 0 ? ThreadStatus.Failed : ThreadStatus.Completed;
         var notes = new List<string>();
         if (succeeded < execution.Results.Count) notes.Add(Lang.T($"{execution.Results.Count - succeeded} tugas tidak berhasil.", $"{execution.Results.Count - succeeded} task(s) did not succeed."));
+        if (ChatSessionKey.IsValid(request.SessionId) && RecoveryCheckpoint.Available(thread.PlanJson))
+        {
+            var remaining = original.Results.Count(r => r.Status != ThreadTaskStatus.Succeeded && !FinalReport.IsFixTask(r.TaskKey));
+            if (remaining > 0) notes.Add(RetryReply.Hint(remaining));
+        }
         if (verification?.Report is { Outcome: not VerificationReport.Passed } report) notes.Add(report.Reason ?? VerificationNote(report));
         if (testing?.Report.Outcome == TestingReport.Failed) notes.Add(TestingNote(testing.Report));
         if (unitReport?.Outcome == UnitTestReport.Failed) notes.Add(UnitTestNote(unitReport));
@@ -110,17 +117,11 @@ public sealed partial class ThreadOrchestrator
         recorder.Log(status == ThreadStatus.Completed ? ActivityLevel.Success : ActivityLevel.Error,
             Lang.T($"Thread selesai: {succeeded}/{execution.Results.Count} tugas berhasil dalam {Seconds(pipeline.Total.ElapsedMilliseconds)}.", $"Thread finished: {succeeded}/{execution.Results.Count} tasks succeeded in {Seconds(pipeline.Total.ElapsedMilliseconds)}."));
 
-        var learned = unitReport is null ? 0 : await LearnAsync(pipeline, execution, verification?.Report, testing?.Report);
+        if (unitReport is not null) await LearnAsync(pipeline, execution, verification?.Report, testing?.Report);
         MemoryExtraction? memory = null;
         if (succeeded > 0 && pipeline.MemoryNode is { } memoryNode)
             memory = await ExtractMemoryAsync(memoryNode, thread, plan, execution, finalText, cancellationToken);
-        if (learned > 0)
-        {
-            if (memory is not null) memory = memory with { Saved = memory.Saved + learned };
-            else if (!cancellationToken.IsCancellationRequested)
-                await progress.FinalAsync(Lang.T($"\n{learned} pelajaran regresi disimpan.\n", $"\nSaved {learned} regression lesson(s).\n"), cancellationToken);
-        }
-        await FooterAsync(progress, request, pipeline.Settings, recorder, status, pipeline.Total, pipeline.MemoriesUsed, memory, cancellationToken);
+        await ReportNoticesAsync(progress, recorder, memory, cancellationToken);
 
         // Last, so the permission request is what the developer reads at the end.
         await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, progress, cancellationToken);

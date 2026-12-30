@@ -80,6 +80,8 @@ public static class ProjectLocator
         [".vbproj"] = new(DotNet)
     };
 
+    internal static bool IsManifest(string name) => FileMarkers.ContainsKey(name) || ExtensionMarkers.ContainsKey(Path.GetExtension(name));
+
     // Build output that is only noise for one stack; folders like "build" or "vendor" are not hidden in general
     // because in other stacks they can hold real source.
     private static readonly Dictionary<string, string[]> StackIgnoredDirectories = new()

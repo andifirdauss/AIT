@@ -15,7 +15,6 @@ public sealed partial class ToolsNodeAgent
         string actor,
         ThreadRecorder recorder,
         ClientProgress progress,
-        string? badge,
         CancellationToken cancellationToken)
     {
         if (!available.Contains(call.Name))
@@ -24,7 +23,7 @@ public sealed partial class ToolsNodeAgent
         var args = PlannerToolRunner.ParseArguments(call.Arguments, out var error);
         if (args is null) return error!;
 
-        await PlannerToolRunner.AnnounceAsync(call.Name, args, actor, prefix, recorder, progress, cancellationToken, badge);
+        PlannerToolRunner.Announce(call.Name, args, actor, prefix, recorder);
         // A tools node cannot pause the thread for the developer's permission: such a call fails with a note for the planner.
         return await runner.RunAsync(call.Name, args, input with { CanApprove = false }, tools, memoriesRead, prefix, recorder, progress, cancellationToken);
     }

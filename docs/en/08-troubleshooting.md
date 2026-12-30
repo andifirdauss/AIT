@@ -62,14 +62,8 @@ column in the thread detail shows the real usage with its cache share. Solutions
 - Or make the planner model a 9router **combo** (e.g. Claude → another model) so the fallback happens in 9router.
 - Reduce the planner node's slots when several threads run at once, or lower Setting → *Planner steps*.
 
-**The footer does not show *Quota left***
-- A 9router on another computer with *Require login* on (the 9router default): the `/api/usage` API refuses AIT, and the
-  AIT log writes *Provider quota cannot be read* once. Turn *Require login* off on that 9router. A 9router on the same
-  computer needs no change because AIT logs in with the local CLI token. When the log says *rejects the local CLI token*,
-  restart 9router (or turn *Require login* off).
-- The node's model comes from a plain API key account (e.g. a *compatible* provider) or a provider whose quota 9router
-  cannot read — this part is only for subscriptions/OAuth that 9router shows on its *Usage* page.
-- 9router does not answer within 10 seconds; the footer is sent without the quota. The next thread tries again.
+**No progress panel**
+Answers under two seconds and passthrough requests do not open the panel. Check that CLI progress is enabled, the adapter is up to date, and the terminal is interactive. Use `/progress` to see session history in supported clients. Provider quotas are on the 9router *Usage* page, not in CLI answers.
 
 **"Model '…' did not respond within N seconds"** / **"… CLI did not finish its answer within N seconds"**
 Raise Setting → *Timeout (seconds)*, or use a faster model (e.g. Planner node `cli:claude:sonnet`). Such a call is not

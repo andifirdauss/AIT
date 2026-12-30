@@ -23,7 +23,7 @@ public sealed partial class ThreadOrchestrator
         var blocker = await PublishBlockerAsync(project.ProjectId, sourceThreadIds, cancellationToken);
         if (blocker is not null)
         {
-            await progress.FinalAsync(Lang.T($"\n\n📤 Commit/push tidak dijalankan: {blocker}", $"\n\n📤 Commit/push was not done: {blocker}"), cancellationToken);
+            await progress.FinalAsync(Lang.T($"\n\nCommit/push tidak dijalankan: {blocker}", $"\n\nCommit/push was not done: {blocker}"), cancellationToken);
             return;
         }
 
@@ -31,7 +31,7 @@ public sealed partial class ThreadOrchestrator
         var (job, error) = await gitPublisher.PrepareAsync(files, new PublishRequest(publish.Commit, publish.Push, publish.Message, publish.Branch, pullRequest), cancellationToken);
         if (job is null)
         {
-            await progress.FinalAsync(Lang.T($"\n\n📤 Commit/push tidak dijalankan: {error}.", $"\n\n📤 Commit/push was not done: {error}."), cancellationToken);
+            await progress.FinalAsync(Lang.T($"\n\nCommit/push tidak dijalankan: {error}.", $"\n\nCommit/push was not done: {error}."), cancellationToken);
             return;
         }
 
@@ -51,7 +51,7 @@ public sealed partial class ThreadOrchestrator
 
         if (string.IsNullOrEmpty(request.SessionId) && request.Source != ThreadSource.Dashboard)
         {
-            await progress.FinalAsync(Lang.T("\n\n📤 Commit/push butuh izin developer, yang tidak bisa ditanyakan dari sini.", "\n\n📤 Commit/push needs the developer's permission, which cannot be asked from here."), cancellationToken);
+            await progress.FinalAsync(Lang.T("\n\nCommit/push butuh izin developer, yang tidak bisa ditanyakan dari sini.", "\n\nCommit/push needs the developer's permission, which cannot be asked from here."), cancellationToken);
             return;
         }
 

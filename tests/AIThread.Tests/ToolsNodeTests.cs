@@ -15,7 +15,7 @@ public class ToolsNodeTests
     [Fact]
     public async Task Planner_asks_a_sub_node_for_delegated_tools_and_only_sees_its_findings()
     {
-        await using var harness = await CreateAsync(addNodes: false, detail: CliOutputDetail.Detailed);
+        await using var harness = await CreateAsync(addNodes: false);
         var planner = await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
         await harness.AddNodeAsync(NodeRole.Wrapper, "wrapper-model");
@@ -54,15 +54,14 @@ public class ToolsNodeTests
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal(20, thread.ToolsNodeTokens);
         Assert.Equal(220, thread.PlannerTokens);
-        Assert.Contains(observer.Lines, l => l.Contains("investigate") && l.Contains("#1"));
-        Assert.Contains(observer.Lines, l => l.Contains("#1 › read_file"));
-        Assert.Contains(observer.Lines, l => l.Contains("#1 › complete") && l.Contains("2 langkah"));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("investigate") || l.Contains("read_file"));
+        Assert.Contains("Hello mengembalikan Hi.", observer.Final);
     }
 
     [Fact]
     public async Task Excerpts_a_sub_node_names_reach_the_planner_copied_from_the_file()
     {
-        await using var harness = await CreateAsync(addNodes: false, detail: CliOutputDetail.Detailed);
+        await using var harness = await CreateAsync(addNodes: false);
         var planner = await harness.AddNodeAsync(NodeRole.Planner, "planner-model");
         await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
         await harness.AddNodeAsync(NodeRole.Wrapper, "wrapper-model");
@@ -89,7 +88,7 @@ public class ToolsNodeTests
         Assert.Contains("1 more excerpt(s) left out", answer);
         // The tools node wrote no code: one turn, the lines came from the file.
         Assert.Single(router.CallsTo(ScriptedAgent.ToolsNode));
-        Assert.Contains(observer.Lines, l => l.Contains("#1 › read_file") && l.Contains("3-6"));
+        Assert.DoesNotContain(observer.Lines, l => l.Contains("read_file"));
     }
 
     [Fact]
@@ -354,27 +353,11 @@ public class ToolsNodeTests
         Assert.Empty((await nodes.GetAsync(planner.Id))!.ToolDelegations!);
     }
 
-    [Theory]
-    [InlineData("src/Greeter.cs", "src/Greeter.cs")]
-    [InlineData("KN2022_KCO_KDS.MVC/Scripts/customs/transactions/mkppdf/mkppscript.js", "KN2022_KCO_KDS.MVC/…/mkppdf/mkppscript.js")]
-    [InlineData(@"D:\Work\Very\Long\Folder\Chain\That\Keeps\Going\Program.cs", "D:/…/Folder/Chain/That/Keeps/Going/Program.cs")]
-    public void Long_paths_are_shortened_for_the_progress(string path, string expected)
-    {
-        var compact = ClientProgress.CompactPath(path, 48);
-        Assert.Equal(expected, compact);
-        Assert.True(compact.Length <= 48);
-    }
-
     [Fact]
-    public void A_tool_line_with_a_long_path_stays_on_one_line()
+    public void Tool_log_keeps_full_path_even_when_the_panel_shows_only_a_file_name()
     {
-        var args = new JsonObject { ["path"] = "KN2022_KCO_KDS.MVC/Scripts/customs/transactions/mkppdf/mkppscript.js", ["startLine"] = 1990, ["endLine"] = 2080 };
-        var line = "#12 › " + ClientProgress.Pad(PlannerTools.ReadFile, PlannerTools.NameColumn) + PlannerToolRunner.Describe(PlannerTools.ReadFile, args, compact: true);
-
-        var wrapped = ClientProgress.Wrap(line, "│  ├─ ", "│  │  ");
-
-        Assert.Equal("│  ├─ #12 › read_file        KN2022_KCO_KDS.MVC/…/mkppdf/mkppscript.js (1990-2080)\n", wrapped);
-        Assert.Contains("transactions", PlannerToolRunner.Describe(PlannerTools.ReadFile, args));
+        var args = new JsonObject { ["path"] = "src/transactions/consumers/Greeting.cs", ["startLine"] = 15, ["endLine"] = 18 };
+        Assert.Contains("src/transactions/consumers/Greeting.cs", PlannerToolRunner.Describe(PlannerTools.ReadFile, args));
     }
 
     internal static async Task DelegateAsync(OrchestrationHarness harness, Guid plannerId, Guid toolsNodeId, params string[] tools)

@@ -8,7 +8,7 @@ public sealed partial class PlannerAgent
 {
     // commit_tasks: a batch of final tasks before the whole plan. It is validated together with the batches committed
     // before it (files as they were when committed), then fixed; with early execution its tasks start at once.
-    private async Task<PlannerToolOutcome> CommitTasksAsync(string arguments, PlannerInput input, ThreadRecorder recorder, ClientProgress progress,
+    private async Task<PlannerToolOutcome> CommitTasksAsync(string arguments, PlannerInput input, ThreadRecorder recorder,
         CancellationToken cancellationToken)
     {
         if (input.Stream is not { } stream)
@@ -48,6 +48,8 @@ public sealed partial class PlannerAgent
             if (missing.Count > 0)
                 return new PlannerToolOutcome($"Batch rejected: its tasks change files outside the project root ({string.Join(", ", missing)}), which needs the developer's permission. Commit the other tasks, and send these with submit_plan (AIT asks the developer then).", null, true);
 
+            // A migration can surface only after investigation. Hold this batch and its successors for the full plan.
+            if (stream.ExecutesEarly && WorkflowPaths.HasHighImpactTarget(merged)) stream.Defer();
             if (stream.ExecutesEarly && recorder.Team is { } session)
             {
                 var overlaps = await team.AnnounceAsync(session, batch.Tasks, cancellationToken);
@@ -64,10 +66,8 @@ public sealed partial class PlannerAgent
 
         var running = stream.ExecutesEarly;
         var ids = string.Join(", ", added.Select(t => t.Id));
-        var files = string.Join(", ", added.Select(t => $"{t.Id} {t.Target}"));
-        await progress.StepAsync(Lang.T(
-            $"📦 batch {stream.Batches} · {added.Count} tugas{(running ? " langsung dijalankan" : " menunggu rencana akhir")}: {files}",
-            $"📦 batch {stream.Batches} · {added.Count} task(s){(running ? " running now" : " waiting for the final plan")}: {files}"), cancellationToken, hang: 3);
+        recorder.Activity(Lang.T("Menyusun rencana perubahan", "Planning changes"),
+            Lang.T($"{stream.Committed.Tasks.Count} tugas ditetapkan", $"{stream.Committed.Tasks.Count} tasks committed"));
         recorder.Log(ActivityLevel.Info, Lang.T(
             $"Planner meng-commit batch {stream.Batches} ({added.Count} tugas: {ids}){(running ? "; eksekusi dimulai selagi planner lanjut" : string.Empty)}.",
             $"The planner committed batch {stream.Batches} ({added.Count} tasks: {ids}){(running ? "; execution started while the planner goes on" : string.Empty)}."));

@@ -19,6 +19,8 @@
     <EmbeddedResource Include="..\..\integrations\adapters\opencode-v2.js" LogicalName="ait.opencode-v2.js" />
     <EmbeddedResource Include="..\..\integrations\adapters\opencode-tui.js" LogicalName="ait.opencode-tui.js" />
     <EmbeddedResource Include="..\..\integrations\adapters\omp.ts" LogicalName="ait.omp.ts" />
+    <EmbeddedResource Include="..\..\integrations\adapters\aithread-progress.mjs" LogicalName="ait.progress.mjs" />
+    <EmbeddedResource Include="..\..\integrations\adapters\opencode-progress.mjs" LogicalName="ait.opencode-progress.mjs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -58,7 +60,7 @@
     <AssemblyTitle>AIT</AssemblyTitle>
     <Product>AIT</Product>
     <Company>AIT</Company>
-    <Version>1.32.6</Version>
+    <Version>1.32.7</Version>
   </PropertyGroup>
 
 </Project>

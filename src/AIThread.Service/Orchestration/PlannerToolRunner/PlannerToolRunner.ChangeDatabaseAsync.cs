@@ -15,7 +15,6 @@ public sealed partial class PlannerToolRunner
     private async Task<PlannerToolOutcome> ChangeDatabaseAsync(PlannerInput input, JsonObject args, JsonObject shown, string prefix, ThreadRecorder recorder,
         ClientProgress progress, CancellationToken cancellationToken)
     {
-        var hang = Hang(prefix);
         if (prefix.Length > 0) return new PlannerToolOutcome("Error: only the planner can change a database; name the change in report_findings.", null, true);
         var database = FindDatabase(input, args, out var error);
         if (database is null) return new PlannerToolOutcome(error!, null, true);
@@ -35,8 +34,7 @@ public sealed partial class PlannerToolRunner
 
         // 1. The restore point. Without it nothing else happens. No row limit: only what the statement can change is
         // backed up (the rows its WHERE matches, or the whole table), streamed to disk.
-        await progress.DetailAsync(Lang.T($"💾 backup {check.Target.Display} ({ScopeText(check.Scope)})…", $"💾 backing up {check.Target.Display} ({ScopeText(check.Scope)})…"),
-            cancellationToken, hang: hang);
+        recorder.Activity(Lang.T("Mencadangkan data", "Backing up data"));
         StoredBackup stored;
         try
         {
@@ -53,9 +51,7 @@ public sealed partial class PlannerToolRunner
         var backupSize = DiskSpace.Format(stored.Snapshot.Bytes);
 
         // 2. Dry test and restore test, rolled back.
-        await progress.DetailAsync(Lang.T($"🧪 dry test + test restore (rollback) · backup {stored.Snapshot.Rows} baris, {backupSize}, {Seconds(stored.Elapsed)}",
-                $"🧪 dry test + restore test (rolled back) · backup {stored.Snapshot.Rows} rows, {backupSize}, {Seconds(stored.Elapsed)}"),
-            cancellationToken, hang: hang);
+        recorder.Activity(Lang.T("Menguji perubahan dan pemulihan data", "Checking the change and data restore"));
         DryRunResult dry;
         try
         {
@@ -95,10 +91,10 @@ public sealed partial class PlannerToolRunner
                    "\n" + Lang.T($"Dry test berjalan {Seconds(dry.Elapsed)}; perubahan sungguhan akan memegang transaksi (dan lock-nya) kira-kira {Seconds(dry.Hold)}. Bila tabel sedang sibuk, pertimbangkan latihan lokal atau menjalankannya di luar jam sibuk.",
                        $"The dry test took {Seconds(dry.Elapsed)}; the real change will hold its transaction (and its locks) for about {Seconds(dry.Hold)}. If the table is busy, consider a local rehearsal or running it outside peak hours.") +
                    (rehearsed is null ? string.Empty : "\n\n" + Lang.T("Hasil latihan lokal (SQLite): ", "Local rehearsal (SQLite): ") + rehearsed) +
-                   (database.IsProd ? "\n\n" + Lang.T("⚠️ Ini database **PROD**.", "⚠️ This is a **PROD** database.") : string.Empty);
+                   (database.IsProd ? "\n\n" + Lang.T("Peringatan: ini database **PROD**.", "Warning: this is a **PROD** database.") : string.Empty);
         recorder.Log(ActivityLevel.Info, Lang.T($"Planner minta izin mengubah {database.Name}: {check.Verb} {check.Target.Display}, {dry.Affected} baris (backup {backup.Id})",
             $"The planner asks permission to change {database.Name}: {check.Verb} {check.Target.Display}, {dry.Affected} rows (backup {backup.Id})"));
-        await progress.DetailAsync(Lang.T("🔐 menunggu izin developer", "🔐 waiting for the developer's permission"), cancellationToken, hang: hang);
+        recorder.Activity(Lang.T("Menunggu persetujuan", "Waiting for approval"), urgent: true);
         var request = new ApprovalRequest([item], text, AllowAlways: !database.IsProd) { AllowRehearse = database.IsProd && rehearsed is null };
         var approval = new PlannerApproval(request, DatabaseChange: change);
         return new PlannerToolOutcome(string.Empty, null, Question: PlannerQuestion.ForApproval(approval));

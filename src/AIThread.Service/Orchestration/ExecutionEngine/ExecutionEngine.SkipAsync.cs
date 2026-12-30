@@ -5,7 +5,7 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ExecutionEngine
 {
-    private static async Task<TaskResult> SkipAsync(PlanTask task, ThreadTask entity, string reason, TaskLine columns, ThreadRecorder recorder, CancellationToken cancellationToken)
+    private static async Task<TaskResult> SkipAsync(PlanTask task, ThreadTask entity, string reason, ThreadRecorder recorder)
     {
         await recorder.UpdateTaskAsync(entity, e =>
         {
@@ -13,7 +13,6 @@ public sealed partial class ExecutionEngine
             e.Error = reason;
             e.CompletedAt = DateTime.UtcNow;
         });
-        await columns.WriteAsync(entity, task.Target, cancellationToken);
         return new TaskResult(task.Id, task.File, ThreadTaskStatus.Skipped, null, null, reason, 0, 0);
     }
 }

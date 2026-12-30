@@ -193,7 +193,7 @@
       ${cli.note ? `<p class="small text-secondary mb-0">${escapeHtml(cli.note)}</p>` : ''}`;
   }
 
-  async function refreshFull(card) {
+  async function refreshFull(card, activation) {
     const revision = card.statusRevision = (card.statusRevision ?? 0) + 1;
     const input = el(`sw-${card.id}-full`);
     const box = el(`cli-config-${card.id}`);
@@ -217,6 +217,13 @@
     const projectState = activeProjects === 1 ? t('1 proyek aktif', '1 project on')
       : (isEn ? `${activeProjects} projects on` : `${activeProjects} proyek aktif`);
     state.innerHTML = `Global: ${stateHtml(global.value.enabled, global.value.currentBaseUrl)}${activeProjects ? ` · ${projectState}` : ''}`;
+    const adapter = activation ?? global.value.adapter;
+    if (adapter) {
+      const note = document.createElement('div');
+      note.className = `mt-1 text-break ${adapter.ready ? 'text-body-secondary' : 'text-warning-emphasis'}`;
+      note.textContent = adapter.message;
+      state.append(note);
+    }
     box.innerHTML = fullDetails(card, global.value, statuses);
     input.disabled = box.disabled = false;
   }
@@ -253,14 +260,17 @@
         : cli.projectFile
           ? (isEn ? `Enable Full AIT globally for ${cli.name}? Sessions using the global configuration will use the AIT proxy.` : `Aktifkan Full AIT secara global untuk ${cli.name}? Sesi yang memakai konfigurasi global akan menggunakan proxy AIT.`)
           : (isEn ? `Enable Full AIT globally for ${cli.name}?` : `Aktifkan Full AIT secara global untuk ${cli.name}?`);
-      if (!await window.AIThread.ui.confirmAction(`${prompt}\n\n${cli.description}`, t('Aktifkan Full AIT', 'Enable Full AIT'))) return;
+      const detail = cli.adapter ? `${cli.description}\n\n${cli.note}` : cli.description;
+      if (!await window.AIThread.ui.confirmAction(`${prompt}\n\n${detail}`, t('Aktifkan Full AIT', 'Enable Full AIT'))) return;
     }
+    let result;
     try {
-      await api.put(`${fullPath(card)}/toggle`, { scope: projectId ? 'Project' : 'Global', projectId, enabled, proxyBaseUrl: proxyUrl() });
-      toast(enabled ? `${t('Konfigurasi Full AIT disimpan.', 'Full AIT configuration saved.')} ${cli.note || ''}`.trim()
-        : t('Konfigurasi Full AIT untuk cakupan ini dilepas. Buka sesi baru agar berlaku.', 'Full AIT configuration removed for this scope. Open a new session for it to apply.'), enabled ? 'success' : 'info');
+      result = await api.put(`${fullPath(card)}/toggle`, { scope: projectId ? 'Project' : 'Global', projectId, enabled, proxyBaseUrl: proxyUrl() });
+      toast(enabled ? `${t('Konfigurasi Full AIT disimpan.', 'Full AIT configuration saved.')} ${result.adapter?.message ?? cli.note ?? ''}`.trim()
+        : t('Konfigurasi Full AIT untuk cakupan ini dilepas. Buka sesi baru agar berlaku.', 'Full AIT configuration removed for this scope. Open a new session for it to apply.'),
+        !enabled ? 'info' : result.adapter?.ready === false ? 'warning' : 'success');
     } finally {
-      await refreshFull(card);
+      await refreshFull(card, result?.adapter);
       if (cli.id === CLAUDE) await refreshHooks();
     }
   }

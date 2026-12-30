@@ -17,7 +17,7 @@ public sealed partial class UnitTestStage
         UnitTestTriageResult? triage = null;
         if (input.Tester is { } tester)
         {
-            await progress.StepAsync(Lang.T($"🩺 Triase · {problems.Count} test gagal · {tester.Model}", $"🩺 Triage · {problems.Count} failing test(s) · {tester.Model}"), cancellationToken, hang: 3);
+            recorder.Activity(Lang.T($"Menganalisis {problems.Count} test gagal", $"Analyzing {problems.Count} failing tests"));
             var failures = problems.Select(p => new UnitTestFailure(p.Label, p.Test.Title, p.Test.Purpose ?? p.Test.Scenario, p.Item.Decision ?? PlanTests.Keep,
                 p.Test.TestFile, Source(session, p.Test), p.Item.Message)).ToList();
             triage = await testerAgent.TriageAsync(new UnitTestTriageInput(tester, input.Request, input.Plan, input.Tasks, input.Results, failures),
@@ -26,7 +26,6 @@ public sealed partial class UnitTestStage
             session.Report.TesterModel = round.TesterModel;
             if (triage.Error is not null)
             {
-                await progress.DetailAsync(Lang.T($"🟡 Tester tidak memberi hasil: {triage.Error} — perbaikan diarahkan ke kode yang diuji.", $"🟡 The Tester gave no result: {triage.Error} — the fix goes to the code under test."), cancellationToken);
                 recorder.Log(ActivityLevel.Warning, Lang.T($"Triase unit test gagal: {triage.Error}", $"Unit test triage failed: {triage.Error}"));
             }
             round.Triage = triage.Summary;

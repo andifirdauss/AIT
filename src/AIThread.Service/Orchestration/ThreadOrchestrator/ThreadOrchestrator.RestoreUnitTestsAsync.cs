@@ -17,7 +17,7 @@ public sealed partial class ThreadOrchestrator
         if (tasks.Count == 0) return;
         if (executors.Count == 0)
         {
-            await progress.StepAsync(Lang.T("🟡 Belum ada node Executor aktif untuk menulis ulang test yang hilang", "🟡 No active Executor node yet to rewrite the missing tests"), cancellationToken, last: true);
+            await progress.NoticeAsync(Lang.T("Belum ada node Executor aktif untuk menulis ulang test yang hilang", "No active Executor node yet to rewrite the missing tests"), cancellationToken);
             return;
         }
 
@@ -29,6 +29,7 @@ public sealed partial class ThreadOrchestrator
         await recorder.UpdateThreadAsync(t => t.ExecutorTokens += execution.Tokens);
         var done = execution.Results.Count(r => r.Status == ThreadTaskStatus.Succeeded);
         recorder.Log(done == tasks.Count ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Pemulihan unit test oleh executor: {done}/{tasks.Count} tugas berhasil.", $"Unit test restore by executors: {done}/{tasks.Count} tasks succeeded."));
-        await progress.StepAsync(Lang.T($"{done}/{tasks.Count} tugas pemulihan selesai", $"{done}/{tasks.Count} restore tasks done"), cancellationToken, last: true);
+        foreach (var failure in execution.Results.Where(r => r.Status != ThreadTaskStatus.Succeeded))
+            await progress.NoticeAsync(Lang.T($"Pemulihan {failure.File} gagal: {failure.Error}", $"Could not restore {failure.File}: {failure.Error}"), cancellationToken);
     }
 }

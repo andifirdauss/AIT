@@ -44,7 +44,7 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
     // Shown to the developer (CLI, Telegram, the thread page) as the thread's reply.
     public string ToText()
     {
-        var builder = new StringBuilder(Lang.T("🔐 **AIT minta izin**\n\n", "🔐 **AIT asks for permission**\n\n"));
+        var builder = new StringBuilder(Lang.T("**AIT minta izin**\n\n", "**AIT asks for permission**\n\n"));
         if (!string.IsNullOrWhiteSpace(Reason)) builder.Append(Reason.Trim()).Append("\n\n");
         foreach (var item in Items)
         {

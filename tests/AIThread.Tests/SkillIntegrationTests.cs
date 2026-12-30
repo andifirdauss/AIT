@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AIThread.API.Controllers;
@@ -5,10 +6,13 @@ using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Implementations;
+using AIThread.Service.Implementations.Cli;
 using AIThread.Service.Interfaces;
 using AIThread.Service.Models;
 using AIThread.UI.Hosting;
 using AIThread.UI.Hosting.Agent;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AIThread.Tests;
@@ -184,7 +188,7 @@ public class SkillIntegrationTests
     public void Hooks_join_the_developers_own_and_leave_with_only_ours_gone(string cli, string config, string promptEvent, string editEvent, string matcher, string skills)
     {
         using var workspace = new TempWorkspace();
-        var installer = new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread"));
+        var installer = AdapterInstaller(workspace.Root, () => null);
         var path = Path.Combine(workspace.Root, config);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var own = $$$"""{"model":"x","hooks":{"{{{editEvent}}}":[{"matcher":"mine","hooks":[{"type":"command","command":"mine.sh"}]}]}}""";
@@ -219,7 +223,7 @@ public class SkillIntegrationTests
     public void Uninstall_does_not_leave_a_backup_of_a_config_with_or_without_an_AIT_hook(bool installed)
     {
         using var workspace = new TempWorkspace();
-        var installer = new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread"));
+        var installer = AdapterInstaller(workspace.Root, () => null);
         var config = Path.Combine(workspace.Root, ".gemini", "settings.json");
         const string unrelated = "{ \"hooks\": { \"BeforeAgent\": [] }, \"model\": \"my-model\" }";
         if (installed) installer.Install("gemini");
@@ -281,7 +285,7 @@ public class SkillIntegrationTests
         const string commented = "{ // mine\n \"a\": 1 }";
         File.WriteAllText(path, commented);
 
-        Assert.Throws<AppValidationException>(() => new SkillInstaller(workspace.Root, Path.Combine(workspace.Root, "AIThread")).Install("qwen"));
+        Assert.Throws<AppValidationException>(() => AdapterInstaller(workspace.Root, () => null).Install("qwen"));
 
         Assert.Equal(commented, File.ReadAllText(path));
     }
@@ -296,12 +300,16 @@ public class SkillIntegrationTests
         var server = Path.Combine(plugins, "aithread.js");
         var companion = Path.Combine(plugins, "aithread-tui", "tui.js");
         var unrelated = Path.Combine(plugins, "aithread-tui", "my-file.txt");
+        var progress = Path.Combine(plugins, "aithread-tui", "aithread-progress.mjs");
+        var bridge = Path.Combine(plugins, "aithread-tui", "opencode-progress.mjs");
 
         installer.Install("opencode");
         version = "opencode v2.4.6";
         installer.Install("opencode");
         Assert.Equal([server], Directory.GetFiles(plugins));
         Assert.True(File.Exists(companion));
+        Assert.True(File.Exists(progress));
+        Assert.True(File.Exists(bridge));
         File.WriteAllText(unrelated, "mine");
 
         version = null;
@@ -311,6 +319,8 @@ public class SkillIntegrationTests
         version = "1.2.27";
         installer.Install("opencode");
         Assert.False(File.Exists(companion));
+        Assert.False(File.Exists(progress));
+        Assert.False(File.Exists(bridge));
         Assert.Equal("mine", File.ReadAllText(unrelated));
         Assert.True(File.Exists(server));
 
@@ -319,6 +329,8 @@ public class SkillIntegrationTests
         installer.Uninstall("opencode");
         Assert.False(File.Exists(server));
         Assert.False(File.Exists(companion));
+        Assert.False(File.Exists(progress));
+        Assert.False(File.Exists(bridge));
         Assert.Equal("mine", File.ReadAllText(unrelated));
     }
 
@@ -332,14 +344,298 @@ public class SkillIntegrationTests
         Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
         File.WriteAllText(legacy, "old gate");
 
-        installer.Install("omp");
+        Assert.Equal("legacy", installer.RefreshAdapters().Single(x => x.Cli == "omp").State);
+        Assert.Throws<AppValidationException>(() => installer.Install("omp"));
+        Assert.Equal("old gate", File.ReadAllText(legacy));
+        installer.Repair("omp");
 
         Assert.False(File.Exists(legacy));
         Assert.True(File.Exists(Path.Combine(agent, "extensions", "aithread.ts")));
+        var helper = Path.Combine(agent, "extensions", "aithread-progress.mjs");
+        Assert.True(File.Exists(helper));
+        installer.Uninstall("omp");
+        Assert.False(File.Exists(helper));
+    }
+
+    [Fact]
+    public void Refresh_never_installs_from_an_empty_profile_or_a_deleted_entrypoint()
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => throw new InvalidOperationException());
+        workspace.Write(".omp/agent/models.yml", "my provider");
+        workspace.Write(".config/opencode/opencode.json", "my port");
+        Assert.All(installer.RefreshAdapters(), s => Assert.Equal("absent", s.State));
+        Assert.False(File.Exists(installer.GatePath));
+
+        installer.Install("omp");
+        var entry = Path.Combine(workspace.Root, ".omp/agent/extensions/aithread.ts");
+        File.Delete(entry);
+        Assert.All(installer.RefreshAdapters(), s => Assert.Equal("absent", s.State));
+        Assert.False(File.Exists(entry));
+        Assert.Equal("my provider", File.ReadAllText(Path.Combine(workspace.Root, ".omp/agent/models.yml")));
+        Assert.Equal("my port", File.ReadAllText(Path.Combine(workspace.Root, ".config/opencode/opencode.json")));
+    }
+
+    [Theory]
+    [InlineData("omp", ".omp/agent/extensions/aithread-progress.mjs")]
+    [InlineData("opencode", ".config/opencode/plugins/aithread-tui/tui.js")]
+    public void Upgrade_replaces_only_verified_older_bytes_once_and_manual_rollback_survives_restart(string cli, string file)
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => "2.4.6");
+        installer.Install(cli);
+        var path = Path.Combine(workspace.Root, file);
+        var latest = File.ReadAllBytes(path);
+        var receipt = PreviousRelease(workspace, path, cli == "omp" ? "progress" : "tui");
+        var other = workspace.Write(".config/opencode/plugins/aithread-tui/extra.js", "my plugin");
+
+        Assert.Equal("outdated", installer.InspectAdapters().Single(x => x.Cli == cli).State);
+        Assert.Equal("previous release", File.ReadAllText(path));
+        var update = installer.RefreshAdapters().Single(x => x.Cli == cli);
+        Assert.Equal("updated", update.State);
+        Assert.True(File.Exists(update.Backup));
+        Assert.Equal($"aithread skill rollback {cli}", update.RollbackCommand);
+        Assert.Equal(latest, File.ReadAllBytes(path));
+        var timestamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(path, timestamp);
+        File.SetLastWriteTimeUtc(receipt, timestamp);
+        Assert.Equal("current", installer.RefreshAdapters().Single(x => x.Cli == cli).State);
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
+        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(receipt));
+
+        installer.Rollback(cli);
+        Assert.Equal("paused", AdapterInstaller(workspace.Root, () => "2.4.6").RefreshAdapters().Single(x => x.Cli == cli).State);
+        Assert.Equal("previous release", File.ReadAllText(path));
+        Assert.Equal("my plugin", File.ReadAllText(other));
+        installer.Install(cli);
+        Assert.Equal(latest, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Legacy_files_are_adopted_only_on_exact_match_and_edits_need_explicit_repair()
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => "2.4.6");
+        installer.Install("omp");
+        var metadata = Assert.Single(Directory.GetFiles(workspace.Root, "installed.json", SearchOption.AllDirectories));
+        File.Delete(metadata);
+        Assert.Equal("untracked", installer.InspectAdapters().Single(s => s.Cli == "omp").State);
+        Assert.False(File.Exists(metadata));
+        installer.RefreshAdapters();
+        Assert.True(File.Exists(metadata));
+        var helper = workspace.Write(".omp/agent/extensions/aithread-progress.mjs", "personal settings");
+        Assert.Equal("modified", installer.RefreshAdapters().Single(s => s.Cli == "omp").State);
+        Assert.Throws<AppValidationException>(() => installer.Install("omp"));
+        Assert.Throws<AppValidationException>(() => installer.Uninstall("omp"));
+        File.Delete(metadata);
+        var status = installer.RefreshAdapters().Single(s => s.Cli == "omp");
+        Assert.Equal("legacy", status.State);
+        Assert.Contains("skill repair omp", status.Message);
+        Assert.Equal("personal settings", File.ReadAllText(helper));
+        installer.Repair("omp");
+        Assert.NotEqual("personal settings", File.ReadAllText(helper));
+        installer.Rollback("omp");
+        Assert.Equal("personal settings", File.ReadAllText(helper));
+    }
+
+    [Fact]
+    public void Unknown_receipt_and_tampered_backup_are_not_trusted()
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => "2.4.6");
+        installer.Install("omp");
+        var metadata = Assert.Single(Directory.GetFiles(workspace.Root, "installed.json", SearchOption.AllDirectories));
+        File.WriteAllText(metadata, "{broken");
+        var path = workspace.Write(".omp/agent/extensions/aithread.ts", "custom extension");
+        Assert.Equal("unrecognized", installer.RefreshAdapters().Single(s => s.Cli == "omp").State);
+        Assert.Equal("custom extension", File.ReadAllText(path));
+        installer.Repair("omp");
+        var installed = File.ReadAllBytes(path);
+        var backup = installer.InspectAdapters().Single(s => s.Cli == "omp").Backup;
+        File.WriteAllText(backup!, "{}");
+        Assert.Equal("backup-error", installer.InspectAdapters().Single(s => s.Cli == "omp").State);
+        Assert.Throws<AppValidationException>(() => installer.Rollback("omp"));
+        Assert.Equal(installed, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void OpenCode_requires_a_supported_major_for_auto_update_and_preserves_unrelated_plugins_on_downgrade()
+    {
+        using var workspace = new TempWorkspace();
+        string? version = "2.4.6";
+        var installer = AdapterInstaller(workspace.Root, () => version);
+        installer.Install("opencode");
+        var tui = Path.Combine(workspace.Root, ".config/opencode/plugins/aithread-tui/tui.js");
+        PreviousRelease(workspace, tui, "tui");
+        var other = workspace.Write(".config/opencode/plugins/aithread-tui/other.js", "mine");
+        foreach (var incompatible in new[] { null, "3.0.0" })
+        {
+            version = incompatible;
+            Assert.Equal("incompatible", installer.RefreshAdapters().Single(s => s.Cli == "opencode").State);
+            Assert.Equal("previous release", File.ReadAllText(tui));
+        }
+        version = "opencode v1.2.27";
+        var status = installer.RefreshAdapters().Single(s => s.Cli == "opencode");
+        Assert.Equal("updated", status.State);
+        Assert.Equal("v1", status.Variant);
+        Assert.False(File.Exists(tui));
+        Assert.Equal("mine", File.ReadAllText(other));
+        installer.Rollback("opencode");
+        Assert.Equal("previous release", File.ReadAllText(tui));
+    }
+
+    [Fact]
+    public void Busy_installer_or_failed_metadata_commit_keeps_the_previous_bundle_intact()
+    {
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => "2.4.6");
+        installer.Install("omp");
+        var helper = Path.Combine(workspace.Root, ".omp/agent/extensions/aithread-progress.mjs");
+        var path = PreviousRelease(workspace, helper, "progress");
+        var receipt = File.ReadAllBytes(path);
+        using (File.Open(Path.Combine(workspace.Root, "AIThread/agent/install.lock"), FileMode.Open, FileAccess.Write, FileShare.None))
+            Assert.Equal("error", installer.RefreshAdapters().Single(x => x.Cli == "omp").State);
+        Assert.Equal("previous release", File.ReadAllText(helper));
+        // A Windows reader that does not share Delete lets validation finish, but prevents the final atomic replacement.
+        if (OperatingSystem.IsWindows())
+        {
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Equal("error", installer.RefreshAdapters().Single(x => x.Cli == "omp").State);
+            Assert.Equal(receipt, File.ReadAllBytes(path));
+            Assert.Equal("previous release", File.ReadAllText(helper));
+        }
+        Assert.Equal("updated", installer.RefreshAdapters().Single(x => x.Cli == "omp").State);
+    }
+
+    [Theory]
+    [InlineData("omp", "19.8.14", "omp", false)]
+    [InlineData("omp", "19.8.14", "omp", true)]
+    [InlineData("opencode", "2.4.6", "v2", false)]
+    [InlineData("opencode", "2.4.6", "v2", true)]
+    [InlineData("opencode", "1.2.27", "v1", false)]
+    public async Task Full_AIT_installs_the_matching_adapter_and_reactivation_keeps_preferences(string cli, string version, string variant, bool delegateEdits)
+    {
+        using var language = Lang.Use("en");
+        await using var h = await OrchestrationHarness.CreateAsync();
+        using var workspace = new TempWorkspace();
+        var root = workspace.Root;
+        var home = Path.Combine(root, "AIThread");
+        var delegation = new CliDelegationSettings(home);
+        delegation.SetEnabled(delegateEdits);
+        const string settings = """{"declined":true,"disabledRoots":["C:/work/private"]}""";
+        var exclusions = workspace.Write("AIThread/skill.json", settings);
+        var config = cli == "omp" ? ".omp/agent/models.yml" : ".config/opencode/opencode.json";
+        var original = cli == "omp" ? "providers:\n  personal:\n    api: openai-completions\n" : "{\"provider\":{\"personal\":{}}}";
+        var path = workspace.Write(config, original);
+        var installer = new SkillInstaller(root, home, () => version, Path.Combine(root, ".config/opencode"), () => version);
+        var (api, id) = FullController(h, cli, path, installer);
+        var request = new CliToggleRequest(CliScope.Global, null, true, "http://localhost:5225");
+        async Task<CliStatusDto> Toggle(bool enabled) => (await api.Toggle(id, request with { Enabled = enabled }, default)).Value!.Data!;
+        var plugin = Path.Combine(root, cli == "omp" ? ".omp/agent/extensions/aithread.ts" : ".config/opencode/plugins/aithread.js");
+        var progress = Path.Combine(root, cli == "omp" ? ".omp/agent/extensions/aithread-progress.mjs" : ".config/opencode/plugins/aithread-tui/aithread-progress.mjs");
+        var first = await Toggle(true);
+        Assert.True(first.Enabled);
+        Assert.Equal("installed", first.Adapter!.State);
+        Assert.Equal(variant, first.Adapter.Variant);
+        Assert.Contains("Reopen", first.Adapter.Message);
+        Assert.Contains("personal", File.ReadAllText(path));
+        Assert.Equal(original, File.ReadAllText(path + ".aithread-backup"));
+        Assert.True(File.Exists(installer.GatePath));
+        Assert.Equal(variant != "v1", File.Exists(progress));
+        if (cli == "opencode") Assert.Equal(variant == "v2", File.Exists(Path.Combine(root, ".config/opencode/plugins/aithread-tui/tui.js")));
+        var published = File.ReadAllBytes(plugin);
+        var firstConfig = File.ReadAllText(path);
+        Assert.Equal("current", (await Toggle(true)).Adapter!.State);
+        Assert.Equal(firstConfig, File.ReadAllText(path));
+        Assert.False((await Toggle(false)).Enabled);
+        Assert.Equal(published, File.ReadAllBytes(plugin));
+        PreviousRelease(workspace, plugin, "entry");
+        var upgraded = await Toggle(true);
+        Assert.Equal("updated", upgraded.Adapter!.State);
+        Assert.Equal(published, File.ReadAllBytes(plugin));
+        Assert.True(File.Exists(installer.InspectAdapters().Single(a => a.Cli == cli).Backup));
+        File.Delete(plugin);
+        Assert.Equal("installed", (await Toggle(true)).Adapter!.State);
+        Assert.Equal(published, File.ReadAllBytes(plugin));
+        File.WriteAllText(plugin, "// customized by developer");
+        var result = await Toggle(true);
+        Assert.True(result.Enabled);
+        Assert.Equal("modified", result.Adapter!.State);
+        Assert.False(result.Adapter.Ready);
+        Assert.Contains($"skill repair {cli}", result.Adapter.Message);
+        var status = await api.Status(id, CliScope.Global, null, request.ProxyBaseUrl, default);
+        Assert.Equal("modified", status.Value!.Data!.Adapter!.State);
+        Assert.Equal("// customized by developer", File.ReadAllText(plugin));
+        Assert.Equal(original, File.ReadAllText(path + ".aithread-backup"));
+        Assert.Equal(delegateEdits, new CliDelegationSettings(home).IsEnabled());
+        Assert.Equal(settings, File.ReadAllText(exclusions));
+    }
+
+    [Theory]
+    [InlineData("opencode", "3.0.0")]
+    [InlineData("omp", "18.0.0")]
+    [InlineData("omp", null)]
+    public async Task Full_AIT_keeps_the_provider_without_guessing_an_unsupported_plugin(string cli, string? version)
+    {
+        using var workspace = new TempWorkspace();
+        await using var h = await OrchestrationHarness.CreateAsync();
+        var root = workspace.Root;
+        var installer = new SkillInstaller(root, Path.Combine(root, "AIThread"), () => version, Path.Combine(root, "opencode"), () => version);
+        var (api, id) = FullController(h, cli, Path.Combine(root, cli == "omp" ? "models.yml" : "opencode.json"), installer);
+        var request = new CliToggleRequest(CliScope.Global, null, true, "http://localhost:5225");
+        var response = (await api.Toggle(id, request, default)).Value!.Data!;
+        Assert.True(response.Enabled);
+        Assert.Equal("incompatible", response.Adapter!.State);
+        Assert.False(File.Exists(installer.GatePath));
+        Assert.False(File.Exists(Path.Combine(root, "AIThread", "cli-delegation.json")));
+    }
+
+    [Theory]
+    [InlineData("omp")]
+    [InlineData("opencode")]
+    public async Task Provider_conflict_or_foreign_origin_never_installs_a_plugin(string cli)
+    {
+        await using var h = await OrchestrationHarness.CreateAsync();
+        using var workspace = new TempWorkspace();
+        var installer = AdapterInstaller(workspace.Root, () => "2.4.6");
+        var original = cli == "omp" ? "providers:\n  AIT:\n    api: personal\n" : "{\"provider\":{\"aithread\":{\"name\":\"personal\"}}}";
+        var file = workspace.Write(cli == "omp" ? "models.yml" : "opencode.json", original);
+        var (api, id) = FullController(h, cli, file, installer);
+        var request = new CliToggleRequest(CliScope.Global, null, true, "http://localhost:5225");
+        api.Request.Headers.Origin = "https://unrelated.example";
+        Assert.Equal(403, Assert.IsType<ObjectResult>((await api.Toggle(id, request, default)).Result).StatusCode);
+        api.Request.Headers.Remove("Origin");
+        await Assert.ThrowsAsync<AppValidationException>(() => api.Toggle(id, request, default));
+        Assert.Equal(original, File.ReadAllText(file));
+        Assert.False(File.Exists(installer.GatePath));
+    }
+
+    private static (CliIntegrationsController Controller, string Id) FullController(OrchestrationHarness h, string cli, string path, SkillInstaller installer)
+    {
+        var settings = new CliTestSettings(null);
+        ICliIntegration provider = cli == "omp" ? new OhMyPiProviderIntegration(settings, path) : new OpenCodeIntegration(settings, path);
+        var http = new DefaultHttpContext { RequestServices = h.Services };
+        http.Request.Scheme = "http";
+        http.Request.Host = new HostString("localhost", 5225);
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        return (new CliIntegrationsController([provider], h.Service<IActivityLogService>(), installer)
+            { ControllerContext = new ControllerContext { HttpContext = http } }, provider.Info.Id);
+    }
+
+    private static string PreviousRelease(TempWorkspace workspace, string path, string role)
+    {
+        // Model an earlier AIT build that shipped different bytes, not a post-install user edit.
+        var metadata = Assert.Single(Directory.GetFiles(workspace.Root, "installed.json", SearchOption.AllDirectories));
+        var receipt = JsonNode.Parse(File.ReadAllBytes(metadata))!;
+        File.WriteAllText(path, "previous release");
+        receipt["Version"] = "1.0.0.0";
+        receipt["Hashes"]![role] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+        File.WriteAllText(metadata, receipt.ToJsonString());
+        return metadata;
     }
 
     private static SkillInstaller AdapterInstaller(string home, Func<string?> openCodeVersion) =>
-        new(home, Path.Combine(home, "AIThread"), openCodeVersion, Path.Combine(home, ".config", "opencode"));
+        new(home, Path.Combine(home, "AIThread"), openCodeVersion, Path.Combine(home, ".config", "opencode"), () => "19.8.14");
 
     private static string OnlyFix(DoctorFacts facts) => Assert.Single(DoctorCommand.FixesFor(facts)).Id;
 

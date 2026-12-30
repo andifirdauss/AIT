@@ -47,13 +47,15 @@ public sealed record PlannerApproval(ApprovalRequest Request, ThreadPlan? Plan =
 // the developer's permission (not counted as a question).
 public sealed record PlannerQuestion(string Question, IReadOnlyList<QuestionOption> Options, PlannerApproval? Approval = null)
 {
+    internal TechnicalPrompt? Technical { get; init; }
+
     public static PlannerQuestion ForApproval(PlannerApproval approval) => new(approval.Request.Reason, [], approval);
 
     // Shown to the developer (Claude Code, Codex, Gemini CLI, Telegram) as the thread's reply.
     public string ToText()
     {
         if (Approval is not null) return Approval.Request.ToText();
-        var builder = new StringBuilder(Lang.T("❓ **Pertanyaan dari planner**\n\n", "❓ **Question from the planner**\n\n")).Append(Question.Trim()).Append('\n');
+        var builder = new StringBuilder(Lang.T("**Pertanyaan dari planner**\n\n", "**Question from the planner**\n\n")).Append(Question.Trim()).Append('\n');
         if (Options.Count > 0)
         {
             builder.Append('\n');
@@ -80,13 +82,13 @@ public sealed record PlannerQuestion(string Question, IReadOnlyList<QuestionOpti
         var text = reply.Trim();
         var number = text.TrimEnd('.', ')');
         if (int.TryParse(number, out var index) && index >= 1 && index <= Options.Count)
-        {
-            var option = Options[index - 1];
-            return $"The developer chose option {index}: {option.Label}" +
-                   (string.IsNullOrWhiteSpace(option.Description) ? "." : $" — {option.Description}.");
-        }
+            return OptionAnswer(index, Options[index - 1]);
         return FreeTextAnswer(text);
     }
+
+    internal static string OptionAnswer(int index, QuestionOption option) =>
+        $"The developer chose option {index}: {option.Label}" +
+        (string.IsNullOrWhiteSpace(option.Description) ? "." : $" — {option.Description}.");
 
     internal static string FreeTextAnswer(string reply) =>
         $"The developer replied (it may answer your question or change the request):\n{reply}";
@@ -112,6 +114,9 @@ public sealed record PlannerConversation(
     // Pending questions are kept in memory. Reuse only this thread's test session on resume.
     internal UnitTestSession? UnitTests { get; init; }
     internal bool InteractiveWorkspace { get; init; }
+    internal bool AnswerOnly { get; init; }
+    internal bool DeferEarly { get; init; }
+    internal TechnicalPrompt? Technical { get; init; }
     internal SessionContext? Session { get; init; }
     internal IReadOnlyList<MemoryItemDto> Lessons { get; init; } = [];
 }

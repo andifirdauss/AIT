@@ -42,6 +42,9 @@ public sealed class WorkspaceScope
 
     public string Root { get; }
 
+    // A manual recovery reuses a closed set of targets. This narrows, never grants, normal write access.
+    internal IReadOnlySet<string>? RecoveryTargets { get; init; }
+
     // Local, bounded warmup only; no source text is retained with a prepared declaration tree.
     internal System.Collections.Concurrent.ConcurrentDictionary<string, (string Hash, Structure.FileOutline Outline)>? PreparedOutlines { get; set; }
     internal System.Collections.Concurrent.ConcurrentDictionary<string, (string Hash, string Name, IReadOnlyList<SymbolReference> Matches)>? PreparedReferences { get; set; }
@@ -116,6 +119,13 @@ public sealed class WorkspaceScope
     public bool TryResolveForWrite(string? path, out string fullPath, out string? error)
     {
         if (!TryNormalize(path, out fullPath, out error) || Refuse(path, ref fullPath, out error)) return false;
+        if (RecoveryTargets is not null && !RecoveryTargets.Contains(fullPath))
+        {
+            fullPath = string.Empty;
+            error = AIThread.Common.Localization.Lang.T("File ini bukan target checkpoint. Buat rencana baru.",
+                "This file is not a checkpoint target. Create a new plan.");
+            return false;
+        }
         if (IsInside(fullPath) || IsWritableOutside(fullPath)) return true;
 
         fullPath = string.Empty;

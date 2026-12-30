@@ -1,11 +1,8 @@
-using AIThread.Common.DTOs;
 using AIThread.Service.Implementations;
-using AIThread.Service.Orchestration;
 
 namespace AIThread.Tests;
 
-// Remaining provider quota in the answer's footer: which 9router accounts serve the nodes' models, the parsing of
-// 9router's usage API, and the footer lines.
+// Provider mapping and parsing of 9router's usage API.
 public class RouterQuotaTests
 {
     private static readonly RouterConnection Claude = new("c1", "claude", "Andi");
@@ -101,46 +98,4 @@ public class RouterQuotaTests
         Assert.Equal(["cc/a", "ag/b"], Assert.Single(combos).Value);
     }
 
-    [Fact]
-    public void Footer_lists_remaining_quota_before_the_thread_link()
-    {
-        var now = new DateTime(2026, 10, 15, 2, 50, 0, DateTimeKind.Utc);
-        var quotas = new List<RouterQuotaDto>
-        {
-            new("c1", "claude", "Andi", "Claude Code",
-            [
-                new("session (5h)", 17, false, now.AddMinutes(80)),
-                new("weekly (7d)", 69.4, false, now.AddDays(4).AddHours(20))
-            ]),
-            new("a1", "antigravity", "DS997", "Antigravity", [new("Gemini 3.8 Flash (High)", 0, false, now.AddMinutes(-5))]),
-            new("g1", "github", "github", "github", [new("chat", null, true, null)])
-        };
-
-        var footer = FinalReport.Footer(TimeSpan.FromSeconds(5), 100, 0, null, null, "http://localhost:5225", Guid.Empty, quotas, now);
-
-        Assert.Contains("""
-            📊 **Sisa kuota**
-            - **Antigravity · DS997**
-              - ⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 0% habis · Gemini 3.8 Flash (High)
-            - **Claude Code · Andi**
-              - 🟥⬜⬜⬜⬜⬜⬜⬜⬜⬜ 17% · session (5h) · reset 1j 20m
-              - 🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 69% · weekly (7d) · reset 4h 20j
-            - **github**
-              - 🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 tanpa batas · chat
-
-            🔗 Detail & rollback:
-            """.ReplaceLineEndings("\n"), footer);
-    }
-
-    [Theory]
-    [InlineData(100, "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩")]
-    [InlineData(95, "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜")]
-    [InlineData(51, "🟩🟩🟩🟩🟩⬜⬜⬜⬜⬜")]
-    [InlineData(50, "🟨🟨🟨🟨🟨⬜⬜⬜⬜⬜")]
-    [InlineData(36, "🟨🟨🟨⬜⬜⬜⬜⬜⬜⬜")]
-    [InlineData(35, "🟥🟥🟥⬜⬜⬜⬜⬜⬜⬜")]
-    [InlineData(0.4, "🟥⬜⬜⬜⬜⬜⬜⬜⬜⬜")]
-    [InlineData(0, "⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜")]
-    public void Quota_bar_is_green_above_50_yellow_above_35_red_above_0_and_empty_when_used_up(double percent, string bar) =>
-        Assert.Equal(bar, FinalReport.QuotaBar(percent));
 }

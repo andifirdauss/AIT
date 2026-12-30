@@ -20,7 +20,7 @@ public sealed partial class ThreadOrchestrator
     {
         var (thread, project, plan, execution, tester) = (prepared.Thread, prepared.Project, prepared.Plan, prepared.Execution, prepared.Tester);
         var cancellationToken = prepared.Cancellation.Token;
-        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
+        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread, registry);
         var request = new ThreadRequest(thread.Source, thread.Prompt, null, null, thread.WorkingDirectory, project.ProjectId, thread.SessionId);
         var steps = ScenarioText.Steps(scenario);
         var roles = ScenarioText.Roles(scenario);
@@ -60,8 +60,6 @@ public sealed partial class ThreadOrchestrator
                     }
                 };
 
-                await progress.PhaseAsync("🧩", Lang.T($"Skenario {scenario.Slug} · langkah {step.Order}/{steps.Count} · {step.Action}", $"Scenario {scenario.Slug} · step {step.Order}/{steps.Count} · {step.Action}") +
-                                               (username is null ? string.Empty : $" · {username}") + $" · {tester.Model}", cancellationToken);
                 var result = AskForLogin(await testerAgent.RunAsync(new TestingInput(tester, request, stepPlan, execution, project, null, canAskLogin, values),
                     recorder, progress, cancellationToken), thread.SessionId, project.ProjectId, thread.Id);
                 tokens += result.Tokens;
@@ -132,7 +130,7 @@ public sealed partial class ThreadOrchestrator
             });
             var closing = TestingClosing(combined);
             recorder.Log(combined.Outcome == TestingReport.Passed ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Skenario {scenario.Slug}: {closing}.", $"Scenario {scenario.Slug}: {closing}."));
-            await progress.StepAsync(closing, cancellationToken, last: true);
+            await progress.StageAsync("Testing", closing, clock.ElapsedMilliseconds, cancellationToken);
             return new TestingResult(combined, tokens, TesterAgent.ForModels(combined), node);
         }
         catch (Exception ex)

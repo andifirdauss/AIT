@@ -53,6 +53,12 @@ public interface IThreadObserver
     Task OnFinalDeltaAsync(string delta, CancellationToken cancellationToken);
 }
 
+// Only interactive adapters can replace their transient panel. The permanent anchor and answer still stream.
+public interface ILiveProgressObserver : IThreadObserver
+{
+    void Bind(Guid threadId);
+}
+
 public sealed class NullThreadObserver : IThreadObserver
 {
     public static readonly NullThreadObserver Instance = new();

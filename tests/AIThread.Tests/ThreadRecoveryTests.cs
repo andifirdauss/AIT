@@ -284,7 +284,8 @@ public class ThreadRecoveryTests
         Assert.False(File.Exists(Path.Combine(root, "src", "Greeter.cs")));
         Assert.False(File.Exists(Path.Combine(root, "src", "Old.cs")));
         Assert.Contains(HalloLine, harness.ReadFile(movedFile));
-        Assert.Contains(observer.Lines, l => l.Contains($"{GreeterFile} → {movedFile}"));
+        Assert.Contains(observer.Lines, l => l.Contains("src/Greeter.cs") && l.Contains("Greeting/Greeter.cs"));
+        Assert.Contains("3 file berubah", observer.Final);
 
         await using (var db = await harness.CreateDbAsync())
         {

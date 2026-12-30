@@ -7,10 +7,10 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class CodeSkeletonTools
 {
-    private async Task<string> FileAsync(ProjectContext project, WorkspaceScope scope, string full, string? name, CancellationToken cancellationToken)
+    private async Task<string> FileAsync(ProjectContext project, WorkspaceScope scope, string full, string? name, CancellationToken cancellationToken, OutlinedFile? source = null)
     {
         var display = scope.ToDisplay(full);
-        if (Read(scope, full) is not { } file)
+        if ((source ?? Read(scope, full)) is not { } file)
             return $"Error: no outline for '{display}' (C#, PHP, JavaScript/TypeScript, Python, Java and Kotlin files up to 2 MB only). Use read_file.";
 
         var types = name is null ? file.Outline.Types : file.Outline.Types.Where(t => TypeMatches(t, name)).ToList();

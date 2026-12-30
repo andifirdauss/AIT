@@ -41,7 +41,6 @@ public sealed partial class TesterAgent
             {
                 report.Error = unreachable;
                 foreach (var scenario in report.Scenarios) scenario.Details = unreachable;
-                await progress.StepAsync($"🟡 {unreachable}", cancellationToken, hang: 3);
                 recorder.Log(ActivityLevel.Warning, $"Testing: {unreachable}");
                 return Done(run, 0, input.Tester);
             }
@@ -114,7 +113,7 @@ public sealed partial class TesterAgent
                     ? TestingReport.LoginKindDevPassword
                     : TestingReport.LoginKindLogin;
                 recorder.Log(ActivityLevel.Info, Lang.T($"Tester meminta login: {run.Report.LoginNeeded}", $"Tester asks for a login: {run.Report.LoginNeeded}"));
-                await progress.StepAsync(Lang.T($"🔐 Butuh login: {run.Report.LoginNeeded}", $"🔐 Login needed: {run.Report.LoginNeeded}"), cancellationToken, hang: 3);
+                recorder.Activity(Lang.T("Menunggu login", "Waiting for login"), urgent: true);
                 ApplyVerdict(run.Report, null);
                 return Done(run, tokens, node);
             }
@@ -126,13 +125,10 @@ public sealed partial class TesterAgent
             }
 
             messages.Add(ChatMessages.Assistant(string.IsNullOrWhiteSpace(result.Content) ? null : result.Content, result.ToolCalls));
-            // Browser actions build on each other, so the calls of a turn run in the order written. The turn's token
-            // badge goes on its first tool line.
-            var badge = progress.Detailed ? ClientProgress.TokenBadge(result.PromptTokens, result.CompletionTokens, result.CachedTokens, reply.Elapsed) : null;
-            for (var i = 0; i < result.ToolCalls.Count; i++)
+            // Browser actions build on each other, so execute them in order.
+            foreach (var call in result.ToolCalls)
             {
-                var call = result.ToolCalls[i];
-                var output = await RunToolAsync(call, run, recorder, progress, i == 0 ? badge : null, cancellationToken);
+                var output = await RunToolAsync(call, run, recorder, progress, cancellationToken);
                 messages.Add(ChatMessages.Tool(call.Id, output));
             }
         }

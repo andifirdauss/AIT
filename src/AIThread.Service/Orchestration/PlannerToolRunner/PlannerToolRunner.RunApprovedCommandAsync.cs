@@ -13,8 +13,10 @@ public sealed partial class PlannerToolRunner
     public async Task<string> RunApprovedCommandAsync(PendingCommand command, PlannerInput input, ThreadRecorder recorder, ClientProgress progress,
         CancellationToken cancellationToken)
     {
+        if (ThreadTestPolicy.Skip(input.Request.Prompt) && ThreadTestPolicy.IsTestCommand(command.Command))
+            return $"Error: {ThreadTestPolicy.Skipped}";
         if (command.Background) return await RunApprovedProcessAsync(command, input, recorder, progress, cancellationToken);
-        await AnnounceAsync(PlannerTools.RunCommand, new JsonObject { ["command"] = secrets.Redact(command.Command) }, "Planner", string.Empty, recorder, progress, cancellationToken);
-        return secrets.Redact(await ExecuteAsync(command.Command, command.WorkingDirectory, input, string.Empty, recorder, progress, command.OutputFiles, cancellationToken));
+        Announce(PlannerTools.RunCommand, new JsonObject { ["command"] = secrets.Redact(command.Command) }, "Planner", string.Empty, recorder);
+        return secrets.Redact(await ExecuteAsync(command.Command, command.WorkingDirectory, input, recorder, command.OutputFiles, cancellationToken));
     }
 }

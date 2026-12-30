@@ -26,6 +26,10 @@ public static class ChatSessions
         };
     }
 
+    // Never borrow another session's thread, even if a server ignores the session filter.
+    public static Guid? LastThread(IEnumerable<ThreadSummaryDto> newestFirst, Guid projectId, string sessionId) =>
+        newestFirst.FirstOrDefault(t => t.ProjectId == projectId && t.SessionId == sessionId)?.Id;
+
     // "a1b2c3d4 · Rubah registry ke AIT · 7 prompt · 2 jam lalu", as the resume list shows a session.
     public static string Describe(ChatSessionDto session, DateTime now) =>
         $"{ChatSessionKey.Short(session.SessionId)} · {session.Title} · " +

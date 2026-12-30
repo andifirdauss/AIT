@@ -9,15 +9,16 @@ namespace AIThread.Service.Orchestration;
 public sealed partial class ExecutorRouting
 {
     private async Task<ExecutorRoutingSnapshot> LoadAsync(AIThreadDbContext db, Guid? projectId, IReadOnlyList<AiNode> pool,
-        string scope, bool report, CancellationToken cancellationToken)
+        string scope, bool report, bool automaticScheduling, CancellationToken cancellationToken)
     {
         var mode = await db.SystemSettings.AsNoTracking().Where(s => s.Id == SystemSetting.SingletonId)
             .Select(s => s.ExecutorRoutingMode).SingleOrDefaultAsync(cancellationToken);
         if (mode is not (ExecutorRoutingMode.Adaptive or ExecutorRoutingMode.Recommendation)) mode = ExecutorRoutingMode.Capacity;
-        if (!report && mode == ExecutorRoutingMode.Capacity) return new ExecutorRoutingSnapshot(mode, scope, []);
+        if (!report && !automaticScheduling && mode == ExecutorRoutingMode.Capacity) return new ExecutorRoutingSnapshot(mode, scope, []);
 
         var samples = new List<Sample>();
-        if (projectId.HasValue && pool.Count > 0 && (report || pool.Count > 1))
+        // One model cannot win a comparison, but its verified durations still distinguish task profiles.
+        if (projectId.HasValue && pool.Count > 0 && (report || pool.Count > 1 || automaticScheduling || mode == ExecutorRoutingMode.Adaptive))
         {
             var now = clock.GetUtcNow().UtcDateTime;
             var cutoff = now.AddDays(-Days);

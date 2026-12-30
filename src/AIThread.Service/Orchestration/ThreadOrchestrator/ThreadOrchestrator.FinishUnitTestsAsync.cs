@@ -2,11 +2,12 @@ namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    // The report for the answer, or null when no unit test ran and none was restored.
+    // Keep notes about checks that could not run even when there are no test rows.
     private async Task<UnitTestReport?> FinishUnitTestsAsync(UnitTestSession unitTests, ThreadPlan plan, ExecutionSummary execution, ThreadRecorder recorder,
         CancellationToken cancellationToken)
     {
         await unitTestStage.FinishAsync(unitTests, plan, execution, recorder.Thread.Id, recorder, cancellationToken);
-        return unitTests.Report.Tests.Count > 0 || unitTests.Report.Restored.Count > 0 ? unitTests.Report : null;
+        var report = unitTests.Report;
+        return report.Tests.Count > 0 || report.Restored.Count > 0 || report.Notes.Count > 0 ? report : null;
     }
 }

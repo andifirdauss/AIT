@@ -56,16 +56,20 @@ public class ThreadOrchestratorTests
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Contains(HalloLine, harness.ReadFile(GreeterFile));
         Assert.Contains("public class Farewell", harness.ReadFile(FarewellFile));
-        // Progress is a stepper inside a ````text block; the answer is status, wrapper text, changed files, footer.
-        Assert.StartsWith("````text\n01 ━ 🧠 Planner · planner-model\n", observer.Lines[1]);
-        Assert.DoesNotContain(observer.Lines, line => line.Contains("read_file"));
-        Assert.Contains(observer.Lines, line => line.Contains("█████░░░░░ 1/2") && line.Contains("executor-model"));
-        Assert.Contains("Token  ↑ 50  ↓ 50", observer.Final);
-        Assert.StartsWith("````\n\n---\n\n✅ **Selesai** · 2/2 tugas\n\n", observer.Final);
+        var progress = string.Concat(observer.Lines);
+        Assert.Equal([ThreadAnchor.ShortId(result.ThreadId)], ThreadAnchor.Find(result.FinalText));
+        Assert.Contains("2 tugas · ", Assert.Single(observer.Lines, line => line.Contains("Planner")));
+        Assert.Contains("2/2 berhasil · ", Assert.Single(observer.Lines, line => line.Contains("Eksekusi")));
+        Assert.Single(progress.Split('\n'), line => line.Contains("T1") && line.Contains("Greeter.cs"));
+        Assert.Single(progress.Split('\n'), line => line.Contains("T2") && line.Contains("Farewell.cs"));
+        Assert.DoesNotContain("Rencana", progress);
+        Assert.DoesNotContain("read_file", progress);
+        Assert.DoesNotContain("executor-model", progress);
         Assert.Contains("Selesai: sapaan jadi Halo dan Farewell ditambahkan.", observer.Final);
-        Assert.Contains("| `src/Greeter.cs` | ubah | +1 −1 | T1 |", observer.Final);
-        Assert.Contains("| `src/Farewell.cs` | baru | +3 | T2 |", observer.Final);
-        Assert.Contains("+1 memory baru", observer.Final);
+        Assert.Contains("2 file berubah", observer.Final);
+        Assert.Contains("verifikasi dilewati", observer.Final);
+        Assert.DoesNotContain("| File |", observer.Final);
+        Assert.DoesNotContain("token", observer.Final, StringComparison.OrdinalIgnoreCase);
 
         // The planner saw the file it asked for before submitting.
         var plannerCalls = router.CallsTo(ScriptedAgent.Planner);
@@ -125,9 +129,9 @@ public class ThreadOrchestratorTests
         var (result, observer) = await harness.RunAsync("Apa yang dikembalikan Greeter.Hello()?");
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
-        Assert.Contains("````\n\n---\n\nGreeter.Hello() mengembalikan \"Hi\".", observer.Final);
-        Assert.DoesNotContain("**File berubah**", observer.Final);
-        Assert.Contains("🪙", observer.Final);
+        Assert.Contains("Greeter.Hello() mengembalikan \"Hi\".", observer.Final);
+        Assert.DoesNotContain("file berubah", observer.Final);
+        Assert.DoesNotContain("Eksekusi", result.FinalText);
         Assert.Empty(harness.Router.CallsTo(ScriptedAgent.Executor));
         Assert.Empty(harness.Router.CallsTo(ScriptedAgent.Wrapper));
 
@@ -160,14 +164,27 @@ public class ThreadOrchestratorTests
             .On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""{"approved": true, "summary": "Sesuai permintaan.", "issues": []}"""))
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sapaan sekarang \"Halo!\"."));
 
-        var (result, _) = await harness.RunAsync("Sapaan jadi \"Halo!\"");
+        var (result, observer) = await harness.RunAsync("Sapaan jadi \"Halo!\"");
+        Assert.Contains("1 putaran perbaikan", Assert.Single(observer.Lines, line => line.Contains("Verifikasi")));
+        Assert.Contains("1 file berubah", observer.Final);
+        Assert.DoesNotContain("V1-1", result.FinalText);
+        Assert.DoesNotContain("Missing exclamation mark.", result.FinalText);
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Contains("""    public string Hello() => "Halo!";""", harness.ReadFile(GreeterFile));
 
-        // The fix executor is told what the reviewer found.
+        // The fix executor is told what the reviewer found. The next review sees one diff from before the thread,
+        // not the original task's patch followed by the patch that superseded it.
         var fixCall = harness.Router.CallsTo(ScriptedAgent.Executor)[1];
         Assert.Contains("Missing exclamation mark.", fixCall.LastUser);
+        var reviews = harness.Router.CallsTo(ScriptedAgent.Reviewer);
+        Assert.Contains($"+{HalloLine}", reviews[0].LastUser);
+        var current = reviews[1].LastUser;
+        Assert.Single(current.Split('\n').Where(line => line == $"+++ b/{GreeterFile}"));
+        Assert.Contains($"-{HelloLine}", current);
+        Assert.Contains("""+    public string Hello() => "Halo!";""", current);
+        Assert.DoesNotContain($"+{HalloLine}", current);
+        Assert.DoesNotContain($"-{HalloLine}", current);
 
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal("reviewer-model", thread.ReviewerModel);
@@ -188,6 +205,36 @@ public class ThreadOrchestratorTests
         Assert.False(sample.FirstPass);
         Assert.Equal(("singleEdit", 1, 1), (sample.Kind, sample.Tasks, sample.FixRounds));
         Assert.Equal(0, Assert.Single(sample.Usage, u => u.Role == NodeRole.Executor).Corrections);
+    }
+
+    [Fact]
+    public async Task Reviewer_omits_a_patch_when_the_fix_restores_the_original_file()
+    {
+        await using var harness = await CreateAsync();
+        await harness.AddNodeAsync(NodeRole.Reviewer, "reviewer-model");
+        var router = harness.Router;
+        const string temporary = """    public string Hello() => "TransientGreeting";""";
+        router
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+            {
+                Summary = "Periksa sapaan.",
+                Tasks = [Step("T1", GreeterFile, "Check the greeting.")]
+            }))
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, temporary, "TransientGreeting added."))
+            .On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""
+                {"approved": false, "issues": [{"file": "src/Greeter.cs", "problem": "The greeting should stay unchanged.", "fix": "Restore the original line."}]}
+                """))
+            .OnExecutor(GreeterFile, ScriptedRouter.Edit(temporary, HelloLine, "Original restored."))
+            .On(ScriptedAgent.Reviewer, ScriptedRouter.Text("""{"approved": true, "issues": []}"""))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Tidak ada perubahan sapaan."));
+
+        await harness.RunAsync("Pertahankan sapaan asli");
+
+        var reviews = harness.Router.CallsTo(ScriptedAgent.Reviewer);
+        Assert.Contains($"+{temporary}", reviews[0].LastUser);
+        Assert.Contains("No net change from before this thread", reviews[1].LastUser);
+        Assert.DoesNotContain($"+++ b/{GreeterFile}", reviews[1].LastUser);
+        Assert.DoesNotContain("TransientGreeting", reviews[1].LastUser);
     }
 
     [Fact]
@@ -248,7 +295,8 @@ public class ThreadOrchestratorTests
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Equal(["planner-main", "planner-backup"], router.CallsTo(ScriptedAgent.Planner).Select(c => c.Model));
-        Assert.Contains(observer.Lines, l => l.Contains("→ pindah ke planner-backup"));
+        Assert.Contains(observer.Lines, l => l.Contains("Beralih ke model cadangan"));
+        Assert.DoesNotContain("Too many requests", result.FinalText);
 
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal("planner-backup", thread.PlannerModel);
@@ -311,13 +359,11 @@ public class ThreadOrchestratorTests
 
         Assert.Equal(ThreadStatus.Completed, result.Status);
         Assert.Contains("Sapaan jadi Halo.", observer.Final);
-        Assert.Contains(GreeterFile, observer.Final);
+        Assert.Contains("1 file berubah", observer.Final);
 
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.StartsWith("**Ringkasan:**", thread.FinalResponse);
-        // The client gets the plan summary between the status and the files instead of the stored automatic summary.
         Assert.DoesNotContain("**Ringkasan:**", observer.Final);
-        Assert.Contains("| `src/Greeter.cs` | ubah | +1 −1 | T1 |", observer.Final);
         Assert.Equal(0, thread.WrapperTokens);
     }
 
@@ -367,24 +413,16 @@ public class ThreadOrchestratorTests
         var (result, _) = await harness.RunAsync("Ubah Greeter", cancellationToken: cancellation.Token);
 
         Assert.Equal(ThreadStatus.Cancelled, result.Status);
+        Assert.Contains("Thread dibatalkan.", result.FinalText);
         var thread = await harness.LoadThreadAsync(result.ThreadId);
         Assert.Equal(ThreadStatus.Cancelled, thread.Status);
         Assert.NotNull(thread.CompletedAt);
     }
 
-    [Theory]
-    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Plain)]
-    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Visual)]
-    [InlineData(CliOutputDetail.Compact, CliOutputStyle.Dashboard)]
-    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Plain)]
-    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Visual)]
-    [InlineData(CliOutputDetail.Standard, CliOutputStyle.Dashboard)]
-    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Plain)]
-    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Visual)]
-    [InlineData(CliOutputDetail.Detailed, CliOutputStyle.Dashboard)]
-    public async Task Proxy_detail_and_style_are_independent(CliOutputDetail detail, CliOutputStyle style)
+    [Fact]
+    public async Task Hidden_progress_keeps_answer_and_cost_data_stays_available_in_thread_detail()
     {
-        await using var harness = await OrchestrationHarness.CreateAsync(s => { s.CliOutputDetail = detail; s.CliOutputStyle = style; });
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.StreamProgressToClient = false);
         harness.Project.Write(GreeterFile, Greeter);
         await harness.AddStandardNodesAsync();
         var router = harness.Router;
@@ -393,24 +431,21 @@ public class ThreadOrchestratorTests
             .OnExecutor(GreeterFile, ScriptedRouter.Edit(HelloLine, HalloLine, "Sapaan diganti."))
             .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Sudah diubah."));
         var (result, observer) = await harness.RunAsync("Ubah sapaan menjadi Halo", ThreadSource.ClaudeCode);
-        var progress = string.Concat(observer.Lines);
         Assert.Equal(ThreadStatus.Completed, result.Status);
-        Assert.Equal(detail == CliOutputDetail.Detailed, progress.Contains("read_file"));
-        Assert.Equal(detail != CliOutputDetail.Compact, progress.Contains("executor-model"));
-        Assert.Equal(style != CliOutputStyle.Plain, progress.Contains('█'));
-        Assert.Equal(style == CliOutputStyle.Dashboard || (style == CliOutputStyle.Visual && detail == CliOutputDetail.Detailed), progress.Contains("Linimasa tugas"));
+        Assert.Equal(ThreadAnchor.Line("Demo", result.ThreadId) + "\n", Assert.Single(observer.Lines));
         Assert.DoesNotContain('\u001b', result.FinalText);
         Assert.Contains("Sudah diubah.", observer.Final);
-        if (detail != CliOutputDetail.Compact) Assert.Contains("20%", observer.Final);
+        Assert.Contains("1 file berubah", observer.Final);
+        Assert.DoesNotContain("20%", observer.Final);
         var snapshot = await harness.Service<AIThread.Service.Interfaces.IThreadService>().GetDetailAsync(result.ThreadId);
         Assert.Equal(40L, snapshot!.InputTokens);
         Assert.Equal(40L, snapshot.OutputTokens);
         Assert.Equal(8L, snapshot.CachedInputTokens);
     }
 
-    internal static async Task<OrchestrationHarness> CreateAsync(bool addNodes = true, CliOutputDetail detail = CliOutputDetail.Standard)
+    internal static async Task<OrchestrationHarness> CreateAsync(bool addNodes = true)
     {
-        var harness = await OrchestrationHarness.CreateAsync(s => s.CliOutputDetail = detail);
+        var harness = await OrchestrationHarness.CreateAsync();
         harness.Project.Write(GreeterFile, Greeter);
         if (addNodes) await harness.AddStandardNodesAsync();
         return harness;

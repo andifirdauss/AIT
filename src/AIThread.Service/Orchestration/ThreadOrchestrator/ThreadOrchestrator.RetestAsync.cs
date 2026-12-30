@@ -15,9 +15,8 @@ public sealed partial class ThreadOrchestrator
     private async Task<TestingResult?> RetestAsync(PreparedRetest prepared, TestLogin? login, ClientProgress progress, bool canAskLogin)
     {
         var (thread, project, plan, execution, tester) = (prepared.Thread, prepared.Project, prepared.Plan, prepared.Execution, prepared.Tester);
-        var test = plan.Test!;
         var cancellationToken = prepared.Cancellation.Token;
-        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread);
+        var recorder = new ThreadRecorder(dbFactory, eventBus, activityLog, thread, registry);
         var request = new ThreadRequest(thread.Source, thread.Prompt, null, null, thread.WorkingDirectory, project.ProjectId, thread.SessionId);
         login ??= testLogins.Recall(thread.SessionId, project.ProjectId);
         var clock = Stopwatch.StartNew();
@@ -29,8 +28,6 @@ public sealed partial class ThreadOrchestrator
                 t.Status = ThreadStatus.Testing;
                 t.TesterModel = tester.Model;
             });
-            await progress.PhaseAsync("🧪", Lang.T($"Testing ulang · {(test.Level == TestPlan.Ui ? "UI" : "API")} · {test.BaseUrl} · {tester.Model}", $"Testing again · {(test.Level == TestPlan.Ui ? "UI" : "API")} · {test.BaseUrl} · {tester.Model}") +
-                                           (login is null ? string.Empty : $" · login {login.Username}"), cancellationToken);
             // Values remembered by earlier runs (a document number) carry over; so do the suggestions when this run makes
             // none.
             var previous = TestingReport.FromJson(thread.TestingJson);
@@ -48,7 +45,7 @@ public sealed partial class ThreadOrchestrator
             });
             var closing = TestingClosing(result.Report);
             recorder.Log(result.Report.Outcome == TestingReport.Passed ? ActivityLevel.Success : ActivityLevel.Warning, Lang.T($"Testing ulang: {closing}.", $"Testing again: {closing}."));
-            await progress.StepAsync(closing, cancellationToken, last: true);
+            await progress.StageAsync("Testing", closing, clock.ElapsedMilliseconds, cancellationToken);
             return result;
         }
         catch (Exception ex)

@@ -25,7 +25,7 @@ sebenarnya dipakai ditentukan Pengaturan *Passthrough model* dan Node.
 
 `aithread task add "Cek export invoice yang gagal"` langsung menyimpan catatan tanpa model AI. Jika AIT tidak berjalan, catatan disimpan di penyimpanan lokal yang sama tanpa pengelompokan. Saat AIT berjalan, folder yang dikenali dapat mengisi repo dan proyek; AIT tidak menebak proyek yang ambigu.
 
-`aithread chat` interaktif menampilkan jumlah tugas belum selesai pada prompt. Untuk oh-my-pi dan OpenCode v2, pasang ulang adapter (`aithread skill install omp` atau `aithread skill install opencode`) dan buka ulang terminal. Pengingat ini tidak menampilkan judul, tidak muncul saat jumlah nol, dan tidak masuk ke output headless atau model. CLI tanpa adapter interaktif tidak menampilkan pengingat.
+`aithread chat` interaktif menampilkan jumlah tugas belum selesai pada prompt. Untuk omp dan OpenCode v2, aktifkan **Full AIT** dan buka ulang CLI. Pengingat ini tidak menampilkan judul, tidak muncul saat jumlah nol, dan tidak masuk ke output headless atau model. CLI tanpa adapter interaktif tidak menampilkan pengingat.
 
 ## Lewat menu CLI
 
@@ -322,14 +322,7 @@ aithread chat [--project <nama|path>] [--port <n>] [-c | -r [id]] [-p "<prompt>"
   daftar sesi untuk dipilih. Di dalam chat: `/resume [id]` pindah ke sesi lain, `/new` memulai sesi baru, dan
   `/project` juga memulai sesi baru. Saat dilanjutkan, chat menampilkan 5 prompt terakhir sesi beserta hasilnya. Mode
   `-p` juga memakai sesi: baris pertamanya menyebut id sesi, jadi `-p` berikutnya bisa memakai `-c` atau `-r <id>`.
-- **Progress**: tampil langsung sebagai stepper vertikal 🧠 Planner → 🚀 Eksekusi → 🔍 Verifikasi → 🧪 Testing →
-  📦 Rangkuman. Tiap tahap menunjukkan statusnya (menunggu, berjalan, selesai, berhenti), model, dan durasinya. Tahap
-  yang sedang berjalan menampilkan isinya: alat terakhir planner, tugas beserta file, node, dan waktunya, serta log
-  verifikasi dan testing. Tahap yang selesai dilipat menjadi satu baris (rencana, jumlah tugas per status, hasil cek),
-  dan tahap yang tidak dijalani (mis. testing) tidak ditampilkan.
-- **Kesimpulan**: garis status memuat total waktu dan token. Jawaban dirender dari Markdown (judul, daftar, kutipan,
-  tabel, blok kode). Sesudahnya tampil tabel file per tugas dengan waktunya, hasil verifikasi, unit test, dan testing,
-  model yang dipakai, lalu link halaman thread.
+- **[Progres](04-penggunaan.md#membaca-output-di-cli)**: satu panel sementara menampilkan tahap, durasi, dan linimasa. Saat selesai, jawaban dan hasil pemeriksaan tetap terbaca. Gunakan `/progress` di sesi ini untuk melihat kembali riwayat tanpa mengirim prompt.
 - **Izin**: aturannya sama dengan Dasbor. Thread berhenti hanya bila planner meminta izin, mis. menulis di luar
   folder project, menjalankan perintah, atau commit/push. Di bawah kartu izin muncul daftar pilihan yang dipilih
   dengan `↑`/`↓` lalu `Enter`. Pilihan juga bisa langsung dengan hurufnya: `y` sekali, `a` selalu, `p` selalu untuk
@@ -343,10 +336,10 @@ penanda `[Paste #N, +L lines]` / `[Paste #N, C chars]` (batas yang sama dengan o
 kesatuan; saat dikirim, penanda diganti lagi dengan teks aslinya. `↑`/`↓` membuka riwayat. `Esc` mengosongkan input, dan
 `Ctrl+C` di prompt kosong keluar dari chat.
 **Saat thread berjalan:** tekan `Ctrl+C` dua kali untuk membatalkan thread, `Esc` untuk melepas (thread lanjut di latar
-belakang), atau `v` untuk menampilkan output tugas.
+belakang), atau ketik `/progress` lalu `Enter`. Di riwayat, gunakan `↑`/`↓` untuk menggulir dan `Esc` untuk menutup tanpa melepas thread.
 
 **Daftar perintah.** Mengetik `/` di awal prompt membuka daftar perintah beserta deskripsinya, dan daftar itu tersaring
-sambil mengetik (`/pr` → `/project`). `↑`/`↓` memilih, `Tab` melengkapi nama perintah, `Enter` menjalankan perintah
+sambil mengetik (`/pro` menampilkan `/project` dan `/progress`). `↑`/`↓` memilih, `Tab` melengkapi nama perintah, `Enter` menjalankan perintah
 terpilih, dan `Esc` menutup daftar. Teks diawali `/` yang tidak cocok dengan perintah mana pun dikirim sebagai prompt
 biasa.
 
@@ -357,7 +350,7 @@ biasa.
 | `/cancel` | batalkan thread terakhir yang masih berjalan |
 | `/retry` | jalankan ulang tugas yang gagal dari thread terakhir |
 | `/open` | buka halaman thread terakhir di browser |
-| `/verbose` | tampilkan/sembunyikan output tugas |
+| `/progress` | lihat progres thread AIT yang aktif atau terakhir di sesi ini |
 | `/clear` | hapus lampiran gambar |
 | `/resume [id]` | lanjutkan sesi chat lain (tanpa id: pilih dari daftar) |
 | `/new` | mulai sesi chat baru |
@@ -468,12 +461,23 @@ aithread skill uninstall gemini        # melepas lagi; hook buatan Anda tidak di
 
 Perilakunya sama dengan plugin Claude Code, termasuk konfirmasi sekali, `aithread skill off`, dan batasan di atas. File
 konfigurasi yang berisi komentar tidak ditulis; AIT melaporkannya. File lama disimpan sebagai `*.aithread-backup`.
-Salinan skill dan skrip hook berasal dari versi AIT saat perintah dijalankan, jadi ulangi `skill install` setelah
-memperbarui AIT.
+Untuk CLI selain omp dan OpenCode, ulangi `skill install` setelah memperbarui AIT agar skill dan hook ikut diperbarui.
+
+#### Progres di CLI lain
+
+Aktifkan **Full AIT** di komputer ini lewat menu CLI atau Penyiapan. Setelah provider tersimpan, AIT memeriksa versi CLI dan memasang adapter omp 19+ atau OpenCode v1/v2. Buka ulang CLI dan pilih model AIT. Jika versi tidak dikenali atau adapter dilindungi, provider tetap tersimpan; ikuti petunjuk pada kartu. Aktivasi ulang memeriksa adapter lagi dan tidak mengubah pilihan delegasi otomatis atau pengecualian proyek. Mematikan Full AIT melepas provider saja.
+
+Saat server menyala, AIT memperbarui adapter terpasang yang dikenali, kompatibel, dan tidak diubah sendiri setelah mencadangkannya. Periksa status lewat `aithread doctor` atau `aithread doctor --json`. Untuk memakai adapter tanpa mengganti provider, jalankan `aithread skill install omp` atau `aithread skill install opencode`.
+
+Jika file lama tidak dikenali atau telah diedit, periksa dulu perbedaannya. Jalankan `aithread skill repair omp` hanya untuk menyetujui pencadangan dan penggantian. `aithread skill rollback omp` memulihkan cadangan dan menjeda pembaruan sampai `aithread skill install omp`. Untuk OpenCode, ganti `omp` dengan `opencode`. Cadangan berada di `%LOCALAPPDATA%\AIThread\agent\adapters`.
+
+Adapter interaktif yang kompatibel menampilkan panel dan menyediakan `/progress` di sesi itu. Ini berlaku untuk thread yang dimulai melalui proxy AIT atau didelegasikan lewat skill dari provider lain. Percakapan tanpa thread AIT dan permintaan *passthrough* tidak memunculkan panel. Tanpa adapter, gunakan ringkasan teks dan halaman thread.
+
+Panel memerlukan AIT lokal. Adapter mengikuti alamat proxy atau URL thread yang dikembalikan oleh perintah delegasi, bukan thread terbaru di folder itu. Acuan kompatibilitas: omp 19.8.14 dan OpenCode 2.4.6. OpenCode v1 dan klien tanpa dukungan panel interaktif tetap menerima teks statis. Tekan `Esc` untuk menutup riwayat tanpa menghentikan pekerjaan.
 
 #### Pertanyaan planner dengan pemilih bawaan
 
-> Jalankan `aithread skill install omp` atau `aithread skill install opencode`, lalu buka ulang CLI dan pilih model AIT.
+> Setelah Full AIT memasang adapter, buka ulang CLI dan pilih model AIT.
 
 Di terminal interaktif oh-my-pi dan opencode, pertanyaan planner dengan 2–4 opsi bisa dijawab lewat menu pilihan bawaan. Pilih dengan panah dan Enter, atau masukkan jawaban sendiri. AIT melanjutkan thread yang sama. Jika menu dibatalkan, Anda masih bisa membalas dengan nomor opsi atau teks di sesi yang sama selama pertanyaan belum kedaluwarsa.
 

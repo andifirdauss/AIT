@@ -20,7 +20,7 @@ public sealed partial class OhMyPiProviderIntegration(ISettingService settingSer
     private readonly string _modelsPath = modelsPath ?? Path.Combine(OmpAgentDirectory, "models.yml");
 
     private static string OmpAgentDirectory =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".omp", "agent");
+        Path.Combine(CliProfilePaths.Home, ".omp", "agent");
 
     public CliInfoDto Info => new(
         Id,
@@ -28,5 +28,6 @@ public sealed partial class OhMyPiProviderIntegration(ISettingService settingSer
         Lang.T($"Menambah provider \"{ProviderId}\" di models.yml omp. Pilih model {ProviderId}/{ModelId} lewat /model (atau --model {ProviderId}/{ModelId}); provider Anthropic asli tetap bisa dipakai.", $"Adds the provider \"{ProviderId}\" to the omp models.yml. Choose the model {ProviderId}/{ModelId} with /model (or --model {ProviderId}/{ModelId}); the original Anthropic provider can still be used."),
         _modelsPath,
         null,
-        Lang.T("Berlaku untuk sesi omp berikutnya. Project tetap terdeteksi dari folder tempat omp dijalankan.", "Takes effect for the next omp session. The project is still detected from the folder omp runs in."));
+        Lang.T("AIT juga memasang adapter omp tanpa mengubah preferensi delegasi otomatis. Buka ulang omp setelah aktivasi.", "AIT also installs the omp adapter without changing automatic delegation preferences. Reopen omp after activation."))
+        { Adapter = "omp" };
 }

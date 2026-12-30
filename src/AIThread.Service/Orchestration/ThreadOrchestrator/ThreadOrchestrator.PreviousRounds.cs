@@ -1,20 +1,16 @@
-using System.Text.Json;
+using AIThread.Common.Entities;
 
 namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    // Verification rounds already stored on the thread; a retry numbers its rounds after them.
-    private static int PreviousRounds(string? verificationJson)
+    // A crash can leave fix rows before their report is written. Number the next round after either source.
+    private static int PreviousRounds(string? verificationJson, IReadOnlyList<ThreadTask> rows)
     {
-        if (string.IsNullOrWhiteSpace(verificationJson)) return 0;
-        try
-        {
-            return JsonSerializer.Deserialize<VerificationReport>(verificationJson, ThreadPlan.JsonOptions)?.Rounds.Count ?? 0;
-        }
-        catch (JsonException)
-        {
-            return 0;
-        }
+        var round = VerificationReport.FromJson(verificationJson)?.Rounds.LastOrDefault()?.Round ?? 0;
+        foreach (var row in rows)
+            if (FinalReport.IsFixTask(row.TaskKey) && int.TryParse(row.TaskKey.AsSpan(1, row.TaskKey.IndexOf('-') - 1), out var n))
+                round = Math.Max(round, n);
+        return round;
     }
 }

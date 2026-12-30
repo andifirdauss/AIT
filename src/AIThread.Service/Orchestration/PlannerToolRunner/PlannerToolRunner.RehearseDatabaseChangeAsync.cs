@@ -16,8 +16,7 @@ public sealed partial class PlannerToolRunner
         if (database is not { AllowWrites: true }) return $"Error: writes are no longer enabled for '{change.DatabaseName}' in this project; nothing was run.";
         if (change.SqliteSql is null) return "Error: there is no sqlite_sql to rehearse. Call change_database again with sqlite_sql.";
 
-        await progress.StepAsync(Lang.T($"🧪 Latihan lokal: salin {change.Target.Display} dari {database.Name} ke SQLite", $"🧪 Local rehearsal: copying {change.Target.Display} from {database.Name} to SQLite"),
-            cancellationToken);
+        recorder.Activity(Lang.T("Menguji perubahan di salinan lokal", "Rehearsing changes on a local copy"));
         var tables = new[] { change.Target }.Concat(change.Tables.Where(t => t != change.Target)).Take(MaxRehearsalTables).ToList();
         var result = await databases.RehearseAsync(database, tables, change.Target, change.SqliteSql, recorder.Thread.Id, cancellationToken);
         if (result.Problem is not null)
@@ -31,7 +30,7 @@ public sealed partial class PlannerToolRunner
             $"{result.Affected} rows affected on the local copy (dry test on {database.Name}: {change.ExpectedRows}){(match ? string.Empty : " — DIFFERENT")}.");
         _rehearsed[RehearsalKey(recorder.Thread.Id, change)] = summary + Lang.T(" Latihan di SQLite hanya mendekati perilaku database target.", " A SQLite rehearsal only approximates the target database.");
         recorder.Log(match ? ActivityLevel.Info : ActivityLevel.Warning, Lang.T($"Latihan lokal {database.Name}: {summary}", $"Local rehearsal on {database.Name}: {summary}"));
-        await progress.DetailAsync(match ? $"✅ {summary}" : $"⚠️ {summary}", cancellationToken, hang: Hang(string.Empty));
+        await progress.NoticeAsync(summary, cancellationToken);
 
         var sample = DatabaseToolText.DryRun(new DryRunResult(result.Affected, result.Sample, result.ChangedRows, new RestoreCounts(0, 0, 0), true, null), database)
             .Split('\n').Where(l => !l.StartsWith("Restore test", StringComparison.Ordinal)).ToArray();

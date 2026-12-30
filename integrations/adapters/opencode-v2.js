@@ -1,4 +1,6 @@
 // OpenCode v2 server adapter. The TUI companion marks the user turn, not the shared server process.
+import { delegatedThread, localOrigin, progressBridge } from "./opencode-progress.mjs";
+
 const PROVIDER = "aithread";
 const AIT_TUI_METADATA = "aithread_native_choice";
 const AIT_TOOL_ID = /^toolu_ait_[a-f0-9]{32}$/i;
@@ -21,7 +23,8 @@ function choiceMarker(input, answers) {
 export default {
   id: "aithread",
   async setup(ctx) {
-    const interactive = new Set();
+    const turns = new Map();
+    const progress = await progressBridge(ctx).catch(() => undefined);
     const directory = ctx.location.directory;
     const addGateContext = async event => {
       const answer = await askGate({ hook_event_name: "UserPromptSubmit", cwd: directory });
@@ -32,26 +35,38 @@ export default {
       await addGateContext(event);
       if (event.model.providerID !== PROVIDER) return;
       const user = event.messages.findLast(message => message.role === "user" && message.id !== undefined);
-      if (user?.metadata?.[AIT_TUI_METADATA] === true) interactive.add(event.sessionID);
-      else interactive.delete(event.sessionID);
+      if (user) turns.set(event.sessionID, { inboxID: user.id, choice: user.metadata?.[AIT_TUI_METADATA] === true });
+      else turns.delete(event.sessionID);
     });
     await ctx.session.hook("compaction", addGateContext);
     await ctx.session.hook("generate", addGateContext);
     await ctx.session.hook("title", addGateContext);
     await ctx.session.hook("model.request", async event => {
-      const canChoose = event.kind === "primary" && interactive.delete(event.sessionID);
+      const turn = event.kind === "primary" && turns.get(event.sessionID);
+      if (turn) turns.delete(event.sessionID);
       const session = await ctx.session.get({ sessionID: event.sessionID }).catch(() => undefined);
       setAitHeaders(event.headers, event.sessionID, session?.location.directory);
-      if (session && canChoose) event.headers["X-AIThread-Choice"] = "opencode-v1";
+      if (session && turn?.choice) event.headers["X-AIThread-Choice"] = "opencode-v1";
+      const origin = localOrigin(event.baseURL);
+      if (!progress || !turn || !session || !origin) return;
+      const id = await progress.request(event.sessionID, turn.inboxID, origin).catch(() => undefined);
+      if (id) event.headers["X-AIThread-Progress"] = id;
     }, { providerID: PROVIDER });
 
     await ctx.tool.hook("execute.before", async event => {
       if (EDIT_TOOLS.has(event.tool)) await guardEdit(directory, event.tool, event.input);
     });
-    await ctx.tool.hook("execute.after", event => {
-      if (event.tool !== "question" || !AIT_TOOL_ID.test(event.id) || event.status !== "completed") return;
+    await ctx.tool.hook("execute.after", async event => {
+      if (event.status !== "completed") return;
+      if (event.tool === "shell" && progress && event.result.output?.exitCode === 0) {
+        const id = delegatedThread(event.input?.command, event.result.output.output);
+        if (id) await progress.delegated(event.sessionID, event.messageID, id).catch(() => {});
+        return;
+      }
+      if (event.tool !== "question" || !AIT_TOOL_ID.test(event.id)) return;
       const marker = choiceMarker(event.input, event.result.output?.answers);
       event.result.content = [{ type: "text", text: marker }];
     });
+    return () => progress?.dispose();
   }
 };

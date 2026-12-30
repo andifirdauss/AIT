@@ -14,11 +14,11 @@ public sealed partial class ThreadOrchestrator
         if (decision == ApprovalDecision.Deny)
         {
             activityLog.Info("thread", Lang.T("Developer menolak commit/push.", "The developer denied the commit/push."), pending.ThreadId, pending.ProjectId);
-            return Lang.T("📤 Commit/push dibatalkan; perubahan tetap di working tree.", "📤 Commit/push cancelled; the change stays in the working tree.");
+            return Lang.T("Commit/push dibatalkan; perubahan tetap di working tree.", "Commit/push cancelled; the change stays in the working tree.");
         }
 
         if (await PublishBlockerAsync(pending.ProjectId, pending.SourceThreadIds, cancellationToken) is { } blocker)
-            return Lang.T($"📤 Commit/push tidak dijalankan: {blocker}", $"📤 Commit/push was not done: {blocker}");
+            return Lang.T($"Commit/push tidak dijalankan: {blocker}", $"Commit/push was not done: {blocker}");
 
         var note = string.Empty;
         // A commit/push has no pattern nor command: "always allow the pattern" and "allow all commands" count as "always".
