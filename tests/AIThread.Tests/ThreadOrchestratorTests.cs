@@ -303,6 +303,49 @@ public class ThreadOrchestratorTests
     }
 
     [Fact]
+    public async Task Unlimited_planner_can_ask_after_24_steps_and_continue_beyond_the_answer_grace_period()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.PlannerMaxSteps = 0);
+        await harness.AddStandardNodesAsync();
+        harness.Project.Write(GreeterFile, Greeter);
+        var router = harness.Router;
+        for (var i = 0; i < 24; i++)
+            router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadFile, new { path = GreeterFile }));
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.AskUser, new { question = "Sapaan mana?" }));
+        var (paused, _) = await harness.RunAsync("Ganti sapaannya", ThreadSource.Telegram, "long-plan");
+        Assert.Equal(ThreadStatus.AwaitingInput, paused.Status);
+        Assert.Contains(PlannerTools.AskUser, router.CallsTo(ScriptedAgent.Planner)[24].ToolNames!);
+
+        for (var i = 0; i < 5; i++)
+            router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadFile, new { path = GreeterFile }));
+        router.On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Jawab.", Answer = "Halo." }));
+        var (done, _) = await harness.RunAsync("Halo", ThreadSource.Telegram, "long-plan");
+        Assert.Equal(paused.ThreadId, done.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, done.Status);
+        Assert.Equal(31, (await harness.LoadThreadAsync(done.ThreadId)).PlannerSteps);
+        var last = router.CallsTo(ScriptedAgent.Planner)[^1];
+        Assert.Contains(PlannerTools.ReadFile, last.ToolNames!);
+        Assert.DoesNotContain("reached the investigation limit", last.Messages.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Limited_planner_keeps_one_submit_only_turn_before_failing()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.PlannerMaxSteps = 3);
+        await harness.AddStandardNodesAsync();
+        harness.Project.Write(GreeterFile, Greeter);
+        var router = harness.Router;
+        for (var i = 0; i < 4; i++)
+            router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.ReadFile, new { path = GreeterFile }));
+        var (failed, _) = await harness.RunAsync("Ganti sapaannya");
+        Assert.Equal(ThreadStatus.Failed, failed.Status);
+        var calls = router.CallsTo(ScriptedAgent.Planner);
+        Assert.Equal(4, calls.Count);
+        Assert.Contains("reached the investigation limit", calls[2].LastUser);
+        Assert.Equal("submit_plan", Assert.Single(calls[3].ToolNames!));
+    }
+
+    [Fact]
     public async Task Planner_question_pauses_the_thread_and_the_next_prompt_resumes_it()
     {
         await using var harness = await CreateAsync();
@@ -399,10 +442,14 @@ public class ThreadOrchestratorTests
         Assert.Empty(harness.Router.Calls);
     }
 
-    [Fact]
-    public async Task Cancellation_during_planning_marks_the_thread_cancelled()
+    [Theory]
+    [InlineData(24)]
+    [InlineData(0)]
+    public async Task Cancellation_during_planning_marks_the_thread_cancelled(int limit)
     {
-        await using var harness = await CreateAsync();
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.PlannerMaxSteps = limit);
+        await harness.AddStandardNodesAsync();
+        harness.Project.Write(GreeterFile, Greeter);
         using var cancellation = new CancellationTokenSource();
         harness.Router.On(ScriptedAgent.Planner, _ =>
         {

@@ -64,7 +64,9 @@
     if (!target) return;
     el('btnApprovalAdd').disabled = true;
     try {
-      render(await api.post(`/api/projects/${projectId}/approvals`, { kind: 'Command', target }));
+      const confirmAll = target === '*';
+      if (confirmAll && !await window.AIThread.ui.confirmAction(t('Jalankan semua perintah di proyek ini tanpa bertanya lagi, termasuk hapus, push, dan publish?', 'Run all commands in this project without asking again, including delete, push and publish?'), t('Izinkan semua perintah', 'Allow all commands'), true)) return;
+      render(await api.post(`/api/projects/${projectId}/approvals`, { kind: 'Command', target, confirmAll }));
       input.value = '';
       toast(t('Izin disimpan.', 'Permission saved.'), 'success');
     } catch (error) {

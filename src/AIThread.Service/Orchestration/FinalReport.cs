@@ -213,7 +213,7 @@ public static partial class FinalReport
     {
         var listed = report.Tests.Where(t => t.Verdict is not (UnitTestReportItem.Ok or UnitTestReportItem.Retired or UnitTestReportItem.Fixed))
             .OrderByDescending(t => t.IsProblem || t.Verdict == UnitTestReportItem.Failing).ToList();
-        if (listed.Count == 0 && report.Restored.Count == 0 && report.Notes.Count == 0 && !report.Tests.Any(t => t.Verdict == UnitTestReportItem.Retired))
+        if (listed.Count == 0 && report.Restored.Count == 0 && report.Notes.Count == report.AnnouncedNotes && !report.Tests.Any(t => t.Verdict == UnitTestReportItem.Retired))
             return string.Empty;
         var builder = new StringBuilder("\n\n**Unit test**\n");
         foreach (var test in listed.Take(MaxReportedUnitTests))
@@ -228,7 +228,7 @@ public static partial class FinalReport
             builder.Append($"- **{retired.Number}** {OneLine(retired.Title)} — ").Append(Lang.T("ditandai obsolete, menunggu konfirmasi hapus di Proyek > Detail\n", "marked obsolete, waiting for the deletion to be confirmed in Project > Detail\n"));
         foreach (var restored in report.Restored.Take(MaxReportedUnitTests))
             builder.Append($"- **{restored.Number}** {Code(restored.File)} — {UnitTestStage.RestoreLabel(restored)}\n");
-        foreach (var note in report.Notes) builder.Append("- ").Append(OneLine(note)).Append('\n');
+        foreach (var note in report.Notes.Skip(report.AnnouncedNotes)) builder.Append("- ").Append(OneLine(note)).Append('\n');
         return builder.ToString().TrimEnd('\n');
     }
 

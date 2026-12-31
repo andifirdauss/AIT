@@ -13,6 +13,25 @@ namespace AIThread.Tests;
 public class SetupTests
 {
     [Fact]
+    public async Task Planner_step_limit_requires_explicit_zero_or_a_valid_finite_budget()
+    {
+        await using var harness = await CreateAsync();
+        var settings = harness.Service<ISettingService>();
+        var request = new UpdateSystemSettingRequest("http://localhost:20128", null, false, null, null, true, true, 0, 1, 8, 300);
+        foreach (var steps in new[] { 3, 100, 0 })
+        {
+            await settings.UpdateAsync(request with { PlannerMaxSteps = steps }, string.Empty);
+            Assert.Equal(steps, (await settings.GetRuntimeAsync()).PlannerMaxSteps);
+        }
+        foreach (var steps in new[] { -1, 1, 2, 101 })
+            await Assert.ThrowsAsync<AIThread.Service.Models.AppValidationException>(() =>
+                settings.UpdateAsync(request with { PlannerMaxSteps = steps }, string.Empty));
+        Assert.Equal(0, (await settings.GetAsync(string.Empty)).PlannerMaxSteps);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UpdateSystemSettingRequest>("{}"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SetupProfileOrchestration>("{}"));
+    }
+
+    [Fact]
     public async Task Preset_builds_a_ready_pipeline_with_the_heavy_tools_on_the_tools_node()
     {
         await using var harness = await CreateAsync();

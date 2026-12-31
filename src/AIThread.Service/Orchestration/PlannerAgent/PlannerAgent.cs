@@ -44,6 +44,8 @@ public sealed record PlannerInput(
     PlanStream? Stream = null)
 {
     internal bool AnswerOnly { get; init; }
+    internal GitOperation? GitOnly { get; init; }
+    internal bool NoEdits => AnswerOnly || GitOnly is not null;
     internal string? FocusedMember { get; init; }
     internal string? Impact { get; init; }
     internal IReadOnlyList<UnitTestCase>? ImpactTests { get; init; }
@@ -149,7 +151,8 @@ public sealed partial class PlannerAgent(
         public TimeSpan QueueTime { get; set; }
         public bool CanBuild { get; init; }
         public bool CanGit { get; init; }
-        public int MaxSteps { get; init; }
+        public required int MaxSteps { get; init; }
+        public bool Unlimited => MaxSteps == 0;
         public IReadOnlyList<ToolsNodeGroup> Groups { get; init; } = [];
         public HashSet<Guid> MemoriesRead { get; } = [];
     }

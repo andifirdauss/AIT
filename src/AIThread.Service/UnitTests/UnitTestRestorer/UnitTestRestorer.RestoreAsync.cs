@@ -61,14 +61,7 @@ public sealed partial class UnitTestRestorer
         }
         missingMethods.RemoveAll(leftOut.Contains);
 
-        var notes = await GitNotesAsync(project, missingFiles.Values.SelectMany(t => t).Concat(missingMethods).ToList(), cancellationToken);
-        if (uncommitted.Count > 0)
-        {
-            var numbers = string.Join(", ", uncommitted.Select(t => t.DisplayNumber));
-            notes.Add(Lang.T(
-                $"{numbers} tidak dipulihkan: tidak ada commit di repository ini yang memuatnya (hanya ada di working copy tempat test dibuat, perubahannya sudah dibuang, atau commit-nya belum di-fetch). Commit dari asalnya lalu pull, atau tandai obsolete kalau memang dibuang.",
-                $"{numbers} not restored: no commit in this repository holds them (they only exist in the working copy they were written in, the change was thrown away, or the commit is not fetched yet). Commit them where they came from and pull, or mark them obsolete if they were dropped."));
-        }
+        var notes = new List<string>();
         var inserts = new List<UnitTestCase>(missingMethods);
         var regenerate = new List<UnitTestCase>();
 
@@ -115,12 +108,10 @@ public sealed partial class UnitTestRestorer
             tasks.Add(InsertTask($"R{tasks.Count + 1}", group.Key, group.ToList()));
             items.AddRange(group.Select(t => new UnitTestRestoreItem(t.DisplayNumber, t.TestFile, UnitTestRestoreItem.Task)));
         }
-        foreach (var group in regenerate.GroupBy(t => t.TestFile, StringComparer.OrdinalIgnoreCase))
+        var withoutSource = regenerate.Where(t => string.IsNullOrWhiteSpace(t.Scenario)).ToArray();
+        foreach (var group in regenerate.Where(t => !string.IsNullOrWhiteSpace(t.Scenario)).GroupBy(t => t.TestFile, StringComparer.OrdinalIgnoreCase))
         {
-            var writable = group.Where(t => !string.IsNullOrWhiteSpace(t.Scenario)).ToList();
-            items.AddRange(group.Where(t => string.IsNullOrWhiteSpace(t.Scenario))
-                .Select(t => new UnitTestRestoreItem(t.DisplayNumber, t.TestFile, UnitTestRestoreItem.Missing, Lang.T("tidak ada snapshot maupun skenario untuk menulisnya lagi", "no snapshot or scenario to write it again"))));
-            if (writable.Count == 0) continue;
+            var writable = group.ToList();
             var suite = TestCommandResolver.SuiteFor(suites, root, group.Key);
             tasks.Add(RegenerateTask($"R{tasks.Count + 1}", group.Key, File.Exists(Full(root, group.Key)), writable, suite, Example(discovered, suite, group.Key)));
             foreach (var test in writable)
@@ -131,7 +122,13 @@ public sealed partial class UnitTestRestorer
             }
         }
 
+        // No per-commit list for an unavailable test: its reason and safe next steps belong in explicit history.
+        var missing = missingFiles.Values.SelectMany(t => t).Concat(missingMethods);
+        if (withoutSource.Length > 0) missing = missing.Except(withoutSource);
+        notes.AddRange(await GitNotesAsync(project, missing.ToList(), cancellationToken));
         await catalog.UpdateAsync(changed.Distinct().ToList(), cancellationToken);
-        return new UnitTestRestoreResult(items, tasks, notes, uncommitted.Select(t => t.Id).ToList());
+        if (uncommitted.Count == 0 && withoutSource.Length == 0) return new(items, tasks, notes, []);
+        var warning = new UnitTestRestoreWarning(uncommitted.Select(t => t.Number).ToArray(), withoutSource.Select(t => t.Number).ToArray());
+        return new(items, tasks, notes, uncommitted.Concat(withoutSource).Select(t => t.Id).ToArray(), warning);
     }
 }

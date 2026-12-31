@@ -36,6 +36,7 @@ public sealed class AgentProxyHandler(
     ILogger<AgentProxyHandler> logger,
     IRepoMemoryService repoMemory,
     IPendingQuestionStore questions,
+    IPendingApprovalStore publishApprovals,
     IThreadRegistry registry)
 {
     private static readonly string[] AnthropicForwardedHeaders = ["anthropic-version", "anthropic-beta"];
@@ -72,13 +73,15 @@ public sealed class AgentProxyHandler(
         var info = ClaudeRequestInspector.Inspect(canonical, InspectedHeaderValues(http.Request, call.Protocol), raw.Length);
         NativeChoiceClient? choiceClient = null;
         string? choiceTool = null;
+        var approvals = false;
         if (call.Protocol == ClientProtocol.AnthropicMessages)
         {
             choiceClient = NativeCliChoices.Client(http.Request, body, info.SessionId);
+            approvals = NativeCliChoices.SupportsApproval(http.Request, body, choiceClient) && LocalOnlyAttribute.Allowed(http);
             (body["metadata"] as JsonObject)?.Remove("aithread_choice");
             if (NativeCliChoices.ReadResult(body) is { } reply)
             {
-                await ResumeChoiceAsync(http, call, info, body, settings.OrchestrationEnabled ? choiceClient : null, reply, cancellationToken);
+                await ResumeChoiceAsync(http, call, info, body, settings.OrchestrationEnabled ? choiceClient : null, reply, approvals, cancellationToken);
                 return;
             }
             choiceTool = NativeCliChoices.OfferedTool(body, choiceClient);
@@ -99,7 +102,7 @@ public sealed class AgentProxyHandler(
 
             if (project is not null)
             {
-                await OrchestrateAsync(http, call, info, project, canonical, userTurn, choiceClient, choiceTool, cancellationToken);
+                await OrchestrateAsync(http, call, info, project, canonical, userTurn, choiceClient, choiceTool, approvals, cancellationToken);
                 return;
             }
             reason = "session outside any project (no project marker)";
@@ -130,7 +133,7 @@ public sealed class AgentProxyHandler(
     }
 
     private async Task OrchestrateAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, ProjectContext project, JsonObject canonical,
-        bool userTurn, NativeChoiceClient? choiceClient, string? choiceTool, CancellationToken cancellationToken)
+        bool userTurn, NativeChoiceClient? choiceClient, string? choiceTool, bool approvals, CancellationToken cancellationToken)
     {
         // With a context pack, only the turns after the thread that wrote it still need to travel as conversation.
         var session = await ResolveSessionAsync(info, project, cancellationToken);
@@ -152,13 +155,13 @@ public sealed class AgentProxyHandler(
             info.SessionId,
             session?.Context,
             info.Images,
-            ProxyUrlResolver.Resolve(http)) { NativeChoiceClient = userTurn && choiceTool is not null ? choiceClient : null };
+            ProxyUrlResolver.Resolve(http)) { NativeChoiceClient = userTurn && choiceTool is not null ? choiceClient : null, NativeApprovals = approvals };
         await WriteThreadAsync(http, call, info, notice, userTurn ? choiceTool : null,
             async (observer, ct) => await orchestrator.RunAsync(request, observer, ct), null, cancellationToken);
     }
 
     private async Task ResumeChoiceAsync(HttpContext http, ProxyCall call, ClaudeRequestInfo info, JsonObject body,
-        NativeChoiceClient? client, NativeCliChoices.Result reply, CancellationToken cancellationToken)
+        NativeChoiceClient? client, NativeCliChoices.Result reply, bool approvals, CancellationToken cancellationToken)
     {
         // Resolve the project independently of the wire tool id. Never treat tool output as a user prompt.
         var session = info.SessionId;
@@ -166,22 +169,29 @@ public sealed class AgentProxyHandler(
             ? await ResolveSessionProjectAsync(info, cancellationToken) : null;
         var pending = project is not null && client is { } source
             ? questions.FindNative(session!, project.ProjectId, source, reply.Id) : null;
-        using var language = Lang.Use(pending?.NativeChoice?.Language ?? TextLanguage.LangOfPrompt(info.Prompt));
+        var publish = pending is null && project is not null && client is { } host
+            ? publishApprovals.FindNative(session!, project.ProjectId, host, reply.Id) : null;
+        var picker = pending?.NativeChoice ?? publish?.NativeChoice;
+        using var language = Lang.Use(picker?.Language ?? TextLanguage.LangOfPrompt(info.Prompt));
         string Rejected()
         {
             var message = Lang.T("Pilihan tidak diterapkan. Jika AIT masih menunggu, balas dengan nomor pilihan atau jawaban Anda.",
                 "The choice was not applied. If AIT is still waiting, reply with the option number or your own answer.");
-            var waiting = pending is not null && questions.FindNative(session!, pending.ProjectId, client!.Value, reply.Id) is not null;
-            return waiting ? message + "\n\n" + secrets.Redact(pending!.Question.ToText()) : message;
+            var card = pending is not null ? questions.FindNative(session!, pending.ProjectId, client!.Value, reply.Id)?.Question.ToText()
+                : publish is not null ? publishApprovals.FindNative(session!, publish.ProjectId, client!.Value, reply.Id)?.Request.ToText() : null;
+            return card is null ? message : message + "\n\n" + secrets.Redact(card);
         }
 
         var choiceTool = NativeCliChoices.OfferedTool(body, client);
         Task<ThreadResult?> Run(IThreadObserver observer, CancellationToken ct)
         {
-            if (pending is null || reply.Answer is not { } answer) return Task.FromResult<ThreadResult?>(null);
+            if (picker is null || reply.Answer is not { } answer) return Task.FromResult<ThreadResult?>(null);
+            // The exact command, options and order that the developer saw must match the pending prompt.
+            if (picker.IsApproval && (!approvals || choiceTool is null || !JsonNode.DeepEquals(reply.Input, NativeCliChoices.Tool(picker, choiceTool).Input)))
+                return Task.FromResult<ThreadResult?>(null);
             var request = new ThreadRequest(ThreadSource.ClaudeCode, string.Empty, null, null, info.WorkingDirectory,
-                pending.ProjectId, session, DashboardUrl: ProxyUrlResolver.Resolve(http))
-                { NativeChoiceClient = choiceTool is not null ? client : null };
+                project!.ProjectId, session, DashboardUrl: ProxyUrlResolver.Resolve(http))
+                { NativeChoiceClient = choiceTool is not null ? client : null, NativeApprovals = approvals };
             return orchestrator.RunNativeAnswerAsync(request, client!.Value, reply.Id, answer, observer, ct);
         }
 

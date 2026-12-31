@@ -13,6 +13,7 @@ public static class DependencyInjection
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
         builder.Services.AddScoped<AgentProxyHandler>();
+        builder.Services.AddSingleton<AdapterEvidence>();
 
         return builder
             .AddApplicationPart(typeof(DependencyInjection).Assembly)

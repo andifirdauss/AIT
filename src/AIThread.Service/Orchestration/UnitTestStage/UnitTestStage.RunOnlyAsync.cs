@@ -13,6 +13,7 @@ public sealed partial class UnitTestStage
         var selected = tests.Run.Contains(PlanTests.All, StringComparer.OrdinalIgnoreCase)
             ? session.Active.ToList()
             : tests.Run.Select(session.ByNumber).OfType<UnitTestCase>().Distinct().ToList();
+        if (session.Absent.Count > 0) selected.RemoveAll(t => session.Absent.Contains(t.Id));
         recorder.Activity(Lang.T("Menjalankan unit test", "Running unit tests"));
         if (selected.Count == 0 || !session.CanRun)
         {

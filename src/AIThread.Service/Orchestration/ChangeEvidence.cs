@@ -40,7 +40,7 @@ internal sealed record ChangeEvidence(int Tasks, int Succeeded, bool RolledBack,
                 : HasPassingCheck(report) ? VerificationReport.Passed : VerificationReport.Unverified,
             build?.Status switch { "passed" or "failed" or "locked" or "timeout" or "error" => build.Status, null => NotRun, _ => Unknown },
             review switch { null => NotRun, { Error: not null } => "error", { Approved: true } => "approved", _ => "rejected" },
-            units?.Outcome switch { "passed" or "failed" or "skipped" => units.Outcome, _ => Missing(unitTestJson, unitTestMs) },
+            units?.Outcome switch { "passed" or "failed" or "skipped" => units.Outcome, UnitTestReport.RestoreOnly => NotRun, _ => Missing(unitTestJson, unitTestMs) },
             app?.Outcome switch { "passed" or "failed" or "skipped" or "blocked" => app.Outcome, _ => Missing(testingJson, testingMs) },
             app?.Level switch { TestPlan.Api or TestPlan.Ui => app.Level, _ => TestPlan.None });
 

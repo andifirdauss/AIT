@@ -19,6 +19,7 @@ public sealed partial class PlannerAgent
         ClientProgress progress,
         CancellationToken cancellationToken)
     {
+        if (decision is { } proposed && !approval.Request.Offers(proposed)) decision = ApprovalDecision.Deny;
         if (approval.DatabaseChange is { } pending && decision is ApprovalDecision.Always &&
             input.Databases?.Any(d => d.Id == pending.DatabaseId && d.AllowWrites && !d.IsProd) != true)
             decision = ApprovalDecision.Deny;

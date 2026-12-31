@@ -11,7 +11,7 @@ public sealed partial class PlannerAgent
         const string blocked = "Do not guess or infer permission. Call submit_plan without dependent tasks and explain the unresolved question.";
         if (!input.CanAsk)
             return new PlannerToolOutcome("Error: the developer cannot be asked here. " + blocked, null, true);
-        if (run.Step >= run.MaxSteps)
+        if (!run.Unlimited && run.Step >= run.MaxSteps)
             return new PlannerToolOutcome("Error: no steps left for a question. " + blocked, null, true);
         if (run.QuestionsAsked >= MaxQuestions)
             return new PlannerToolOutcome($"Error: you already asked {run.QuestionsAsked} questions. " + blocked, null, true);

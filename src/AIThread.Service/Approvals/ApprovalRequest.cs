@@ -21,6 +21,10 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
     // "Always allow every command of the project" is offered: an item is a command (a long chain fits too, "*" is saved).
     public bool AllowAll => Items.Any(i => i.Kind == ApprovalKind.Command);
 
+    public static string AllWarning => Lang.T(
+        "Izinkan semua perintah di proyek ini, termasuk hapus, push, dan publish, tanpa bertanya lagi? File kredensial tetap dilindungi.",
+        "Allow all commands in this project, including deletion, push and publish, without asking again? Credential files remain protected.");
+
     // A Prod database change: "rehearse locally first" is offered (and suggested).
     public bool AllowRehearse { get; init; }
     public bool AllowIndependent { get; init; }
@@ -75,8 +79,8 @@ public sealed record ApprovalRequest(IReadOnlyList<ApprovalItem> Items, string R
                 $"- **4. Always allow the pattern** {patterns} — other commands starting with the same words are allowed too\n"));
         }
         if (AllowAll)
-            builder.Append(Lang.T("- **5. Izinkan semua perintah di project ini** — perintah apa pun tidak ditanya lagi, termasuk hapus/push/publish (file kredensial tetap ditolak)\n",
-                "- **5. Allow all commands in this project** — no command is asked again, deleting/pushing/publishing included (credential files stay refused)\n"));
+            builder.Append(Lang.T("- **5. Izinkan semua perintah di project ini** — perlu konfirmasi terpisah, termasuk hapus/push/publish (file kredensial tetap ditolak)\n",
+                "- **5. Allow all commands in this project** — requires separate confirmation, including delete/push/publish (credential files stay refused)\n"));
         builder.Append(Lang.T("\nBalas dengan nomor pilihan.", "\nReply with the option number."));
         return builder.ToString();
     }

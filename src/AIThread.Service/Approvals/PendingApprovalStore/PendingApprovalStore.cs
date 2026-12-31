@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using AIThread.Service.Git;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
 
 namespace AIThread.Service.Approvals;
 
@@ -10,6 +11,7 @@ public sealed record PendingPublish(Guid ThreadId, Guid ProjectId, string Sessio
     IReadOnlyList<Guid> SourceThreadIds, DateTime ExpiresAt)
 {
     public string Token { get; } = Guid.NewGuid().ToString("N");
+    public NativeChoicePrompt? NativeChoice { get; init; }
 }
 
 // Commit/push requests of finished threads, by session: the next "1", "2" or "3" of that chat answers it, as does a

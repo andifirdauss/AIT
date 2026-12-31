@@ -54,27 +54,31 @@ public sealed partial class ThreadOrchestrator
                           ?? throw new OrchestrationException(Lang.T("Belum ada node Planner aktif. Tambahkan di menu Node.", "No active Planner node yet. Add one in the Node menu."));
             var wrapper = (await nodeService.GetActiveAsync(NodeRole.Wrapper, cancellationToken)).FirstOrDefault();
             // A clarification is not a new instruction to perform changes. Keep the original read-only boundary.
-            var answerOnly = prepared.Resume?.Conversation.AnswerOnly ?? RequestText.AnswerOnly(request);
+            var gitOnly = prepared.Resume is { } resumed ? resumed.Conversation.GitOnly : RequestText.GitOnly(request);
+            var answerOnly = prepared.Resume?.Conversation.AnswerOnly ?? (gitOnly is null && RequestText.AnswerOnly(request));
+            // Git operations can ask for command approval but never accept executor work. Unlike an explicit test
+            // opt-out, this boundary must not suppress verification when retrying a plan with real tasks.
+            var noEdits = answerOnly || gitOnly is not null;
             var skipTests = ThreadTestPolicy.Skip(request.Prompt);
-            var tester = skipTests || answerOnly ? null : await AutoTesterAsync(planner, recorder, progress, cancellationToken);
+            var tester = skipTests || noEdits ? null : await AutoTesterAsync(planner, recorder, progress, cancellationToken);
 
             // 0. The project's unit tests: missing ones come back, and the related ones run while the planner plans.
             var resumedTests = prepared.Resume?.Conversation.UnitTests;
             if (prepared.Resume is { } continuation) recorder.Lessons = continuation.Conversation.Lessons;
             var resolvingTeam = prepared.Resume?.Question.Approval?.Team is not null;
             var earlier = prepared.Resume?.Conversation.Committed;
-            var unitTests = skipTests || answerOnly ? null : resolvingTeam ? resumedTests : resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
+            var unitTests = skipTests || noEdits ? null : resolvingTeam ? resumedTests : resumedTests ?? await unitTestStage.OpenAsync(project, settings, cancellationToken);
             // Every write is journaled, including tasks that run while the planner plans.
             var journal = new FileJournal(dbFactory, thread.Id, scope, artifacts) { Workflow = recorder.Workflow };
             if (unitTests is not null) unitTests.AttachJournal(journal, earlier is { Executed: true } && resumedTests is null);
-            var (codeMap, labelsFromSession, promptFiles, previousTurn, previousDocumentationFiles) = resolvingTeam
+            var (codeMap, labelsFromSession, promptFiles, previousTurn, previousDocumentationFiles) = resolvingTeam || gitOnly is not null
                 ? (Array.Empty<Memory.CodeMapHit>(), null, Array.Empty<string>(), null, Array.Empty<string>())
                 : await PromptCodeMapAsync(project, request, thread.Id, cancellationToken);
             if (previousDocumentationFiles.Count > 0 && DocumentationEdit.IsFollowUp(request.Prompt))
                 recorder.Workflow.SetRequest(request, documentationFollowUp: true);
             var context = new PlannerInput(request, project, planners, scope, settings, CodeMap: codeMap, LabelsFromSession: labelsFromSession,
-                Files: promptFiles, UnitTests: unitTests) { AnswerOnly = answerOnly };
-            if (prepared.Resume is null && !answerOnly && (ImpactAnalysis.Needed(context) || RequestText.HighRisk(request.Prompt)))
+                Files: promptFiles, UnitTests: unitTests) { AnswerOnly = answerOnly, GitOnly = gitOnly };
+            if (prepared.Resume is null && !noEdits && (ImpactAnalysis.Needed(context) || RequestText.HighRisk(request.Prompt)))
             {
                 var report = await ImpactReportAsync(context, cancellationToken);
                 recorder.Log(ActivityLevel.Info, report);
@@ -86,18 +90,19 @@ public sealed partial class ThreadOrchestrator
             if (path == WorkflowPath.Fast && promptFiles.Count == 1 && !recorder.Workflow.DocumentationOnly)
                 context = context with { FocusedMember = RequestText.FocusMember(request.Prompt) };
             var direct = prepared.Resume is { Question.Approval.Team: not null, Question.Approval.Plan: { Direct: true } accepted } ? accepted
-                : prepared.Resume is null && !answerOnly && (path != WorkflowPath.Deep || recorder.Workflow.DocumentationOnly) ? DirectEdit.TryPlan(context with { AutoTesting = tester is not null },
+                : prepared.Resume is null && !noEdits && (path != WorkflowPath.Deep || recorder.Workflow.DocumentationOnly) ? DirectEdit.TryPlan(context with { AutoTesting = tester is not null },
                     recorder.Workflow.DocumentationOnly, previousDocumentationFiles) : null;
             if (direct is not null && DocumentationEdit.IsFollowUp(request.Prompt))
                 recorder.Workflow.SetRequest(request, documentationFollowUp: true);
             // Drive a cohesive edit with the planning model, not one unrelated cheap model per file. Preserve regular
             // executor routing for all other work; coordinated documentation prefers the planner as well.
-            IReadOnlyList<AiNode> executors = answerOnly ? [] : direct is not null || recorder.Workflow.DocumentationOnly
+            IReadOnlyList<AiNode> executors = noEdits ? [] : direct is not null || recorder.Workflow.DocumentationOnly
                 ? [planner] : await nodeService.GetActiveAsync(NodeRole.Executor, cancellationToken);
             if (prepared.Resume is null) benchmark.Configure(planner, executors, wrapper, tester, settings);
-            var sessionChanges = resolvingTeam || direct is not null ? null : await SessionChangesAsync(project, request.Session, thread.Id, cancellationToken);
+            var skipChanges = resolvingTeam || direct is not null || gitOnly is not null;
+            var sessionChanges = skipChanges ? null : await SessionChangesAsync(project, request.Session, thread.Id, cancellationToken);
             // What the working tree holds that no AIT thread wrote (another CLI, an IDE): memory does not know it yet.
-            var outsideChanges = resolvingTeam || direct is not null ? null : await gitChanges.OutsideChangesAsync(project.ProjectId, cancellationToken);
+            var outsideChanges = skipChanges ? null : await gitChanges.OutsideChangesAsync(project.ProjectId, cancellationToken);
             // Without a test project there is nothing to restore into or to run before the change.
             if (!resolvingTeam && resumedTests is null && unitTests is { Suites.Count: > 0, BaselineClosed: false })
             {
@@ -143,12 +148,12 @@ public sealed partial class ThreadOrchestrator
             {
                 CanAsk = canAsk, AutoTesting = tester is not null, PreviousTurn = previousTurn, SessionChanges = sessionChanges,
                 CanApprove = !answerOnly && canApprove,
-                Databases = answerOnly || resolvingTeam || direct is not null ? null : await DatabasesAsync(project.ProjectId, cancellationToken),
+                Databases = answerOnly || skipChanges ? null : await DatabasesAsync(project.ProjectId, cancellationToken),
                 OutsideChanges = outsideChanges, Stream = stream
             };
             recorder.Workflow.SetPath(direct is null ? path : WorkflowPath.Direct);
             // Keep the real stream for team checks and final dispatch, not in the tool set of a focused turn.
-            var turn = answerOnly || context.FocusedMember is not null && earlier is null ? plannerInput with { Stream = null } : plannerInput;
+            var turn = noEdits || context.FocusedMember is not null && earlier is null ? plannerInput with { Stream = null } : plannerInput;
             var planClock = Stopwatch.StartNew();
             PlanningResult planning;
             try
@@ -163,6 +168,7 @@ public sealed partial class ThreadOrchestrator
                 else if (prepared.Resume is { Question.Approval: { } approval } waiting)
                 {
                     var decision = ApprovalReply.Parse(prepared.Reply);
+                    if (decision is { } proposed && !approval.Request.Offers(proposed)) decision = ApprovalDecision.Deny;
                     await progress.NoticeAsync(decision is ApprovalDecision.Once or ApprovalDecision.Always or ApprovalDecision.AlwaysPattern or ApprovalDecision.AlwaysAll
                         ? Lang.T("Izin diberikan", "Permission granted")
                         : decision is ApprovalDecision.Rehearse && approval.Request.AllowRehearse
@@ -267,9 +273,9 @@ public sealed partial class ThreadOrchestrator
                 var memory = await ExtractMemoryAsync(wrapper ?? planner, thread, plan, null, answer, cancellationToken);
                 await ReportNoticesAsync(progress, recorder, memory, cancellationToken);
                 // "commit and push this change": the plan has no tasks, only a publish section.
-                await PublishAsync(request, project, thread, plan, settings, progress, cancellationToken);
+                var publishChoice = await PublishAsync(request, project, thread, plan, settings, progress, cancellationToken);
                 ScheduleContextKeeping(thread, request);
-                return new ThreadResult(thread.Id, ThreadStatus.Completed, progress.Transcript, TotalTokens(thread));
+                return new ThreadResult(thread.Id, ThreadStatus.Completed, progress.Transcript, TotalTokens(thread)) { NativeChoice = publishChoice };
             }
 
             if (executors.Count == 0) throw new OrchestrationException(Lang.T("Belum ada node Executor aktif. Tambahkan di menu Node.", "No active Executor node yet. Add one in the Node menu."));

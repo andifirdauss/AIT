@@ -115,6 +115,7 @@ public sealed record PlannerConversation(
     internal UnitTestSession? UnitTests { get; init; }
     internal bool InteractiveWorkspace { get; init; }
     internal bool AnswerOnly { get; init; }
+    internal GitOperation? GitOnly { get; init; }
     internal bool DeferEarly { get; init; }
     internal TechnicalPrompt? Technical { get; init; }
     internal SessionContext? Session { get; init; }
@@ -129,7 +130,8 @@ public sealed record PendingQuestion(
     PlannerConversation Conversation,
     DateTime ExpiresAt)
 {
-    public string Token { get; } = Guid.NewGuid().ToString("N");
+    public string Token { get; init; } = Guid.NewGuid().ToString("N");
+    internal string? AllConfirmation { get; init; }
     public NativeChoicePrompt? NativeChoice { get; init; }
 }
 

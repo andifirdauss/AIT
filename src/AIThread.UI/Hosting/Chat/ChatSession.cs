@@ -43,7 +43,7 @@ public sealed class ChatSession
 
     // What the developer answered to a permission request: a decision, Leave (answer later on the thread page), or
     // Elsewhere (the thread page answered first; Next is the thread that goes on, when known).
-    private sealed record ApprovalAnswer(ApprovalDecision? Decision, bool Leave, bool Elsewhere, Guid? Next = null);
+    private sealed record ApprovalAnswer(ApprovalDecision? Decision, bool Leave, bool Elsewhere, Guid? Next = null, string? Confirmation = null);
 
     // Tujuan: menjalankan loop chat interaktif sampai pengguna keluar atau pembatalan terjadi.
     // Proses: baca perintah/prompt, kelola proyek dan sesi, mulai thread, lalu ikuti status dan approval.
@@ -286,7 +286,7 @@ public sealed class ChatSession
 
             // A paused planner's answer is the request itself; a finished thread shows its result first.
             if (approval.AfterThread) _renderer.Summary(detail, url);
-            _renderer.Approval(approval, url);
+            _renderer.Approval(approval, url, detail);
 
             var answer = await AskAsync(id, approval, command, cancellationToken);
             Guid? next;
@@ -302,7 +302,7 @@ public sealed class ChatSession
             }
             else
             {
-                next = await _api.ApproveAsync(id, answer.Decision!.Value, cancellationToken);
+                next = await _api.ApproveAsync(id, answer.Decision!.Value, cancellationToken, approval.Token, answer.Confirmation);
                 _renderer.Info(answer.Decision == ApprovalDecision.Deny ? Lang.T("Izin ditolak.", "Permission denied.") : Lang.T("Izin diberikan.", "Permission given."));
             }
 
@@ -330,6 +330,7 @@ public sealed class ChatSession
     private async Task<ApprovalAnswer> AskAsync(Guid threadId, PendingApprovalDto approval, ChatThreadState command, CancellationToken cancellationToken)
     {
         var options = ChatRenderer.ApprovalOptions(approval);
+        string? confirmation = null;
         var later = Lang.T("Nanti — biarkan menunggu, jawab di halaman thread", "Later — leave it waiting, answer on the thread page");
         var menu = new ChoiceMenu(
             [.. options.Select(o => $"{o.Key}  {ChatRenderer.Inline(o.Text, markup: false)}"), $"⎋  {later}"],
@@ -347,6 +348,16 @@ public sealed class ChatSession
                 while (Console.KeyAvailable)
                 {
                     var key = Console.ReadKey(intercept: true);
+                    if (confirmation is not null)
+                    {
+                        if (key.Key == ConsoleKey.Y) return answer = new(ApprovalDecision.AlwaysAll, false, false, Confirmation: confirmation);
+                        if (key.Key is ConsoleKey.Escape or ConsoleKey.Enter or ConsoleKey.N || key.Key == ConsoleKey.C && key.Modifiers.HasFlag(ConsoleModifiers.Control))
+                        {
+                            confirmation = null;
+                            menu.Draw();
+                        }
+                        continue;
+                    }
                     if (command.HandleKey(key))
                     {
                         if (command.Overlay)
@@ -380,6 +391,15 @@ public sealed class ChatSession
                     var chosen = key.Key == ConsoleKey.Enter
                         ? options.ElementAtOrDefault(menu.Index)
                         : options.FirstOrDefault(o => char.ToLowerInvariant(key.KeyChar) == o.Key || key.KeyChar == o.Number);
+                    if (chosen?.Decision == ApprovalDecision.AlwaysAll)
+                    {
+                        if (approval.Token is null) return answer = new(null, true, false);
+                        confirmation = await _api.ConfirmAllAsync(threadId, approval.Token, cancellationToken);
+                        menu.Show([Lang.T("Izinkan SEMUA perintah di proyek ini?", "Allow ALL commands in this project?"),
+                            Lang.T("Termasuk hapus, push, dan publish tanpa bertanya lagi.", "Includes delete, push and publish without asking again."),
+                            Lang.T("Y konfirmasi · Enter/N/Esc kembali", "Y confirm · Enter/N/Esc back")]);
+                        continue;
+                    }
                     if (chosen is not null) return answer = new ApprovalAnswer(chosen.Decision, Leave: false, Elsewhere: false);
                     if (key.Key == ConsoleKey.Enter) return answer = new ApprovalAnswer(null, Leave: true, Elsewhere: false);
                 }
@@ -387,7 +407,7 @@ public sealed class ChatSession
                 if (poll.Elapsed >= ApprovalPoll)
                 {
                     poll.Restart();
-                    if (await _api.GetApprovalAsync(threadId, cancellationToken) is null)
+                    if (await _api.GetApprovalAsync(threadId, cancellationToken) is not { } active || active.Token != approval.Token)
                         // Answered on the thread page: a commit/push and a resumed planner both go on in this thread.
                         return answer = new ApprovalAnswer(null, Leave: false, Elsewhere: true, threadId);
                 }

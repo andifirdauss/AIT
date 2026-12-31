@@ -306,14 +306,15 @@
     el('unitTestCard').classList.toggle('d-none', !report);
     if (!report) return;
 
-    const [color, label] = unitOutcomes[report.outcome] || ['secondary', report.outcome];
+    const [color, label] = report.outcome === 'restore' ? ['warning', t('Pemulihan', 'Restoration')]
+      : unitOutcomes[report.outcome] || ['secondary', report.outcome];
     el('unitTestOutcome').innerHTML = `<span class="badge text-bg-${color}">${label}</span>`;
     const head = [
-      report.testOnly ? t('Hanya pengujian (kode tidak diubah)', 'Testing only (code unchanged)') : `Mode ${escapeHtml(report.mode || '–')}`,
+      report.testOnly ? t('Hanya pengujian (kode tidak diubah)', 'Testing only (code unchanged)') : report.mode ? `Mode ${escapeHtml(report.mode)}` : null,
       report.baselineRan || report.baselineCached ? (isEn ? `baseline: ${report.baselineRan} run, ${report.baselineCached} from earlier results${report.baselineMs ? ` (${fmt.ms(report.baselineMs)})` : ''}` : `baseline: ${report.baselineRan} dijalankan, ${report.baselineCached} dari hasil sebelumnya${report.baselineMs ? ` (${fmt.ms(report.baselineMs)})` : ''}`) : null,
       report.testerModel ? `triase: <span class="mono">${escapeHtml(report.testerModel)}</span>` : null
     ].filter(Boolean).join(' · ');
-    const parts = [`<div class="small text-secondary">${head}</div>`];
+    const parts = head ? [`<div class="small text-secondary">${head}</div>`] : [];
     if (report.suites?.length) parts.push(`<div class="small text-secondary">Runner: ${report.suites.map(s => `<span class="chip mono">${escapeHtml(s)}</span>`).join('')}</div>`);
     (report.problems || []).forEach(p => parts.push(`<div class="small text-warning">⚠️ ${escapeHtml(p)}</div>`));
     if (report.summary) parts.push(`<div class="small mt-2">${escapeHtml(report.summary)}</div>`);
@@ -350,6 +351,18 @@
           </tr>`;
         }).join('')}
         </tbody></table></div>`));
+    }
+    if (report.restoreWarning) {
+      const { uncommitted, withoutSource } = report.restoreWarning;
+      const warn = (numbers, reason) => {
+        if (!numbers?.length) return;
+        const ids = numbers.map(n => `UT-${String(n).padStart(4, '0')}`).join(', ');
+        parts.push(`<div class="small mt-2 text-warning">${escapeHtml(ids)} — ${reason}</div>`);
+      };
+      warn(uncommitted, t('Tidak dipulihkan: tidak ada commit lokal yang memuatnya. Periksa salinan asal dan riwayat Git. Tandai usang hanya jika test sengaja dibuang.',
+        'Not restored: no locally known commit contains these tests. Check the original working copy and Git history. Mark tests obsolete only if intentionally removed.'));
+      warn(withoutSource, t('Tidak dipulihkan: tidak ada snapshot yang bisa dipakai. Periksa sumber asli atau lengkapi skenario di katalog unit test.',
+        'Not restored: no usable snapshot. Check the original source or complete the scenario in the unit test catalog.'));
     }
     if (report.restored?.length) {
       parts.push(t(`<div class="small mt-2 fw-semibold">Dipulihkan otomatis</div>`, `<div class="small mt-2 fw-semibold">Restored automatically</div>`) + list(report.restored.map(r =>
@@ -557,6 +570,7 @@
     }
     el('approvalCard').classList.toggle('d-none', !approval);
     if (!approval) return;
+    el('approvalCard').dataset.token = approval.token;
     el('approvalReason').innerHTML = md(approval.reason || '');
     el('approvalItems').innerHTML = approval.items.map(i =>
       `<li><strong>${escapeHtml((approvalKinds[i.kind] || (() => i.kind))())}</strong> <code>${escapeHtml(i.target)}</code>${i.detail ? ` — ${escapeHtml(i.detail)}` : ''}</li>`).join('');
@@ -580,7 +594,15 @@
     if (!button) return;
     el('approvalCard').querySelectorAll('button').forEach(b => b.disabled = true);
     try {
-      await api.post(`/api/threads/${threadId}/approval`, { decision: button.dataset.approval });
+      const decision = button.dataset.approval;
+      const token = el('approvalCard').dataset.token;
+      const path = `/api/threads/${threadId}/approval`;
+      let confirmation;
+      if (decision === 'AlwaysAll') {
+        confirmation = await api.post(`${path}/confirm-all`, { token });
+        if (!await window.AIThread.ui.confirmAction(t('Jalankan semua perintah di proyek ini tanpa bertanya lagi, termasuk hapus, push, dan publish?', 'Run all commands in this project without asking again, including delete, push and publish?'), t('Izinkan semua perintah', 'Allow all commands'), true)) return;
+      }
+      await api.post(path, { decision, token, confirmation });
       toast(button.dataset.approval === 'Deny' ? t('Izin ditolak.', 'Permission denied.')
         : button.dataset.approval === 'Rehearse' ? t('Latihan lokal dimulai.', 'Local rehearsal started.')
         : t('Izin diberikan.', 'Permission given.'), 'success');

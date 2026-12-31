@@ -36,7 +36,7 @@ public static class ThreadProgress
     internal static ThreadProgressDto Create(Guid id, string? project, ThreadStatus status, DateTime created, DateTime? completed,
         long? total, long? planning, long? execution, long? verification, long? testing, long? wrapping,
         IReadOnlyList<ProgressTaskDto> tasks, string? verificationJson, string? unitJson, string? testingJson, ProgressState? state, bool enabled,
-        int? changed, ProgressMeasurements? measurements = null)
+        int? changed, ProgressMeasurements? measurements = null, bool history = false)
     {
         if (status == ThreadStatus.Executing && tasks.Any(t => t.Fix && t.Status == ThreadTaskStatus.Running)) status = ThreadStatus.Verifying;
         // An approval/retry can attach to the previous id before its first status write commits.
@@ -72,7 +72,11 @@ public static class ThreadProgress
         int? count = planned == 0 || status is ThreadStatus.Pending or ThreadStatus.Planning or ThreadStatus.AwaitingInput ? null : planned;
         var progress = new ThreadProgressDto(id, SingleLine(project ?? string.Empty), status, DateTime.SpecifyKind(created, DateTimeKind.Utc),
             finished ? Utc(completed) : null, finished ? total : null, planning, execution, verification, testing, wrapping,
-            count, tasks, results, rounds, summary, state?.Snapshot(status), enabled) { Testing = testingLabel };
+            count, tasks, results, rounds, summary, state?.Snapshot(status), enabled)
+        {
+            Testing = testingLabel,
+            RestoreWarnings = history && finished ? tests?.RestoreWarning?.History() : null
+        };
         return measurements is null ? progress : progress with { Performance = measurements.Describe(progress, checks, tests) };
     }
 

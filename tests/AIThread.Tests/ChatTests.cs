@@ -216,6 +216,29 @@ public class ChatTests
         Assert.DoesNotContain("Last activity", text);
     }
 
+    [Theory]
+    [InlineData(ThreadStatus.AwaitingInput)]
+    [InlineData(ThreadStatus.Completed)]
+    public void Restore_details_wrap_only_in_explicit_history(ThreadStatus status)
+    {
+        using var language = Lang.Use("en");
+        var p = Progress(status) with
+        {
+            Enabled = false, Activity = null,
+            RestoreWarnings = ["4 unit tests not restored", "UT-0001, UT-0002, UT-0003, UT-0004", "Check the original working copy."]
+        };
+        var history = new ChatThreadState(p.ThreadId, history: true);
+        history.Apply(p, Start);
+        var text = Frame(history, Start, width: 22);
+        Assert.Contains("4 unit tests not restored", string.Join(' ', text.Split('\n', StringSplitOptions.TrimEntries)));
+        Assert.Contains("UT-0001", text);
+        Assert.Contains("UT-0004", text);
+        Assert.Contains("copy.", text);
+        var live = new ChatThreadState(p.ThreadId);
+        live.Apply(p, Start);
+        Assert.DoesNotContain("UT-0001", Frame(live, Start));
+    }
+
     [Fact]
     public void Active_progress_and_escape_reuse_the_monitor_and_never_detach_or_reset_time()
     {

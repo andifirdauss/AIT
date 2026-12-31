@@ -26,6 +26,7 @@ public sealed record ThreadRequest(
     string? DashboardUrl = null)
 {
     public NativeChoiceClient? NativeChoiceClient { get; init; }
+    public bool NativeApprovals { get; init; }
     public bool InteractiveWorkspace { get; init; }
     public string? ReplyFiles { get; init; }
 }
@@ -41,7 +42,21 @@ public sealed record ThreadResult(Guid ThreadId, ThreadStatus Status, string Fin
 
 public enum NativeChoiceClient { OhMyPi, OpenCode }
 
-public sealed record NativeChoicePrompt(string ToolUseId, NativeChoiceClient Client, string Language, string Question, IReadOnlyList<QuestionOption> Options);
+public sealed record NativeChoicePrompt(string ToolUseId, NativeChoiceClient Client, string Language, string Question, IReadOnlyList<QuestionOption> Options)
+{
+    public bool IsApproval => Decisions is not null;
+    internal IReadOnlyList<ApprovalDecision?>? Decisions { get; init; }
+    internal string? Project { get; init; }
+
+    internal bool TryDecision(Approvals.ApprovalRequest request, NativeChoiceAnswer answer, out ApprovalDecision? decision)
+    {
+        decision = null;
+        if (Decisions is null || answer.Text is not null || answer.Option is not { } index || index < 1 || index > Decisions.Count)
+            return false;
+        decision = Decisions[index - 1];
+        return decision is { } value ? request.Offers(value) : request.AllowAll;
+    }
+}
 
 public sealed record NativeChoiceAnswer(int? Option, string? Text);
 

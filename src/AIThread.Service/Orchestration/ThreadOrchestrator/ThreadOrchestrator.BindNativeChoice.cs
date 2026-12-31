@@ -1,16 +1,19 @@
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
+using AIThread.Service.Approvals;
 using AIThread.Service.Models;
 
 namespace AIThread.Service.Orchestration;
 
 public sealed partial class ThreadOrchestrator
 {
-    private NativeChoicePrompt? BindNativeChoice(ThreadRequest request, PlannerQuestion question)
+    private NativeChoicePrompt? BindNativeChoice(ThreadRequest request, PlannerQuestion question, string project)
     {
         if (request.Source != ThreadSource.ClaudeCode || request.NativeChoiceClient is not { } client ||
-            string.IsNullOrWhiteSpace(request.SessionId) || question.Approval is not null || question.Options.Count is < 2 or > 4)
-            return null;
+            string.IsNullOrWhiteSpace(request.SessionId)) return null;
+        if (question.Approval is { } approval)
+            return request.NativeApprovals ? NativeApproval.Create(approval.Request, client, project, MaskApproval) : null;
+        if (question.Options.Count is < 2 or > 4) return null;
 
         var prompt = question.Question.Trim();
         if (prompt.Length is 0 or > 4096) return null;

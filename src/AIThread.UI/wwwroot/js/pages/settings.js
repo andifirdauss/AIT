@@ -165,6 +165,9 @@
       });
     },
     extraMessage(field) {
+      if (field.id === 'plannerMaxSteps' && field.valueAsNumber > 0 && field.valueAsNumber < 3) {
+        return t('Isi 0 (tanpa batas) atau 3–100.', 'Enter 0 (unlimited) or 3–100.');
+      }
       if (field.id === 'routerUrl' && !/^https?:\/\//i.test(field.value)) {
         return t('Gunakan URL 9router yang dimulai dengan http:// atau https://.', 'Use a 9router URL that starts with http:// or https://.');
       }

@@ -309,6 +309,8 @@ If legacy files are unrecognized or modified, review the differences first. Run 
 
 Compatible interactive adapters display the panel and handle `/progress` locally in that session. This applies to threads started through the AIT proxy or delegated by another provider through the skill. Regular conversations without an AIT thread and passthrough requests do not open a panel. Without an adapter, use the static summary and thread page.
 
+After reopening the CLI, run `aithread doctor`. Load evidence means the adapter checked in, not that it received progress. Start an AIT thread and check again. Connection evidence requires a progress event from the local server and becomes stale after five minutes. Compatible omp and OpenCode v2 clients can show an interactive permission picker. **Always allow** covers only the displayed targets. Allowing all project commands requires separate confirmation under **Advanced options**.
+
 The panel requires local AIT. The adapter follows the proxy address or the thread URL returned by the delegation command, not the most recent thread in the folder. Compatibility targets: omp 19.8.14 and OpenCode 2.4.6. OpenCode v1 and clients without interactive panel support still receive static text. Press `Esc` to close history without stopping the work.
 
 ## Terminal chat (`aithread chat`)

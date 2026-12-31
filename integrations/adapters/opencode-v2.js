@@ -10,7 +10,7 @@ function choiceMarker(input, answers) {
   const options = questions?.[0]?.options;
   const raw = answers?.[0]?.[0];
   let choice = { cancelled: true };
-  if (questions?.length === 1 && options?.length >= 2 && options.length <= 4 &&
+  if (questions?.length === 1 && options?.length >= 2 && options.length <= 5 &&
       answers?.length === 1 && answers[0]?.length === 1 && typeof raw === "string") {
     const index = options.findIndex(option => option.label === raw);
     const text = raw.trim();
@@ -46,11 +46,12 @@ export default {
       if (turn) turns.delete(event.sessionID);
       const session = await ctx.session.get({ sessionID: event.sessionID }).catch(() => undefined);
       setAitHeaders(event.headers, event.sessionID, session?.location.directory);
-      if (session && turn?.choice) event.headers["X-AIThread-Choice"] = "opencode-v1";
       const origin = localOrigin(event.baseURL);
-      if (!progress || !turn || !session || !origin) return;
-      const id = await progress.request(event.sessionID, turn.inboxID, origin).catch(() => undefined);
+      if (!turn || !session || !origin) return;
+      const id = await progress?.request(event.sessionID, turn.inboxID, origin).catch(() => undefined);
       if (id) event.headers["X-AIThread-Progress"] = id;
+      // The native composer can bypass the SDK marker. An acknowledgement covers this exact turn.
+      if (id || turn.choice) event.headers["X-AIThread-Choice"] = "opencode-v2";
     }, { providerID: PROVIDER });
 
     await ctx.tool.hook("execute.before", async event => {

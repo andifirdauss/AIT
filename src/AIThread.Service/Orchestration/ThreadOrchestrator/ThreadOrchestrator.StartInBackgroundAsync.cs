@@ -39,6 +39,8 @@ public sealed partial class ThreadOrchestrator
                 if (action != RecoveryAction.Retry) throw new AppValidationException(RetryReply.Unavailable);
             }
 
+            if (await ConfirmAllFromChatAsync(request, NullThreadObserver.Instance, cancellationToken) is { } confirmation)
+                return confirmation.ThreadId;
             prepared = await PrepareOrResumeAsync(Redacted(request), cancellationToken);
         }
         _ = Task.Run(() => ExecuteAsync(prepared, NullThreadObserver.Instance, lifetime.ApplicationStopping), CancellationToken.None);

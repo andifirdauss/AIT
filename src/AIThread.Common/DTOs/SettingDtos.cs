@@ -37,7 +37,7 @@ public record UpdateSystemSettingRequest(
     string? PassthroughModel,
     bool OrchestrationEnabled,
     bool StreamProgressToClient,
-    int PlannerMaxSteps,
+    [property: System.Text.Json.Serialization.JsonRequired] int PlannerMaxSteps,
     int ExecutorMaxRetries,
     int MaxParallelTasks,
     int RequestTimeoutSeconds,

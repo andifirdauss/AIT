@@ -73,7 +73,7 @@ max parallel tasks, and the request timeout. **Command timeout** remains under *
 | Planner may ask | on | — | The planner may stop the thread with one numbered question when the request is truly ambiguous, the change is risky and was not asked for, or a fact cannot be found in the code/memory. It is not a confirmation of every prompt. See [Questions from the planner](07-cara-kerja.md#questions-from-the-planner). |
 | Passthrough model | automatic | — | The model for supporting requests (session title, `/compact`, quota check). *Automatic* = the model of the active Wrapper node, then the Executor. |
 | Proxy API key | empty | — | When filled in, the CLI must send it as a bearer token (Claude Code: `ANTHROPIC_AUTH_TOKEN`); the CLI menu writes it automatically. The *Generate* button creates a random key. |
-| Planner steps | 24 | 3–100 | The maximum number of planner tool rounds. At the last step the planner is forced to send its plan. |
+| Planner steps | 24 | 0 or 3–100 | `0` removes the round limit, including after a question or permission reply. Token usage can keep growing. You can still cancel the thread, and individual requests still time out. |
 | Executor retries | 1 | 0–5 | How many times an executor may try again when its edit fails to apply. |
 | Max parallel | 8 | 1–64 | The limit of tasks running at the same time **within one thread**. |
 | Request timeout (seconds) | 600 | 30–3600 | The time limit of one model call to 9router. |

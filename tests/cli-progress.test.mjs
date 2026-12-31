@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { delegatedThread, localOrigin, progressRows, ProgressMonitor } from '../integrations/adapters/aithread-progress.mjs';
+import { delegatedThread, localOrigin, progressRows, ProgressMonitor, reportAdapter } from '../integrations/adapters/aithread-progress.mjs';
 
 const id = 'dd0d9bab-82ee-4e01-a6e3-d829a1d9bc97';
 const other = '2dacf7e1-f9c2-4a72-bfbc-763a2020b28e';
@@ -133,6 +133,79 @@ test('an open overlay reads measurements once at completion; a dismissed one nev
     monitor.stop();
   }
   assert.deepEqual(reads, [id]);
+});
+
+test('permission history loads restore details both on transition and when opened while waiting', { timeout: 5000 }, async t => {
+  const reads = [];
+  const waiting = { ...start, status: 'AwaitingInput', planningMs: 4000, activity: null };
+  const restoreWarnings = ['12 unit tests not restored', 'UT-0001, UT-0002, UT-0003, UT-0004', 'Check the original working copy.'];
+  let stream;
+  const server = createServer((req, res) => {
+    if (req.url.endsWith('/stream')) {
+      stream = res;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(`event: progress\ndata: ${JSON.stringify(start)}\n\n`);
+      return;
+    }
+    reads.push(req.url);
+    res.end(JSON.stringify({ success: true, data: { ...waiting, restoreWarnings } }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  let ready, loaded, render;
+  const started = new Promise(resolve => { ready = resolve; });
+  const details = new Promise(resolve => { loaded = resolve; });
+  const monitor = new ProgressMonitor({ settings: { english: true }, remember() {}, changed() {
+    if (monitor.snapshot?.status === 'Planning') ready();
+    if (render?.(30).some(row => row.text.includes('UT-0004'))) loaded();
+  } });
+  t.after(() => monitor.stop());
+  monitor.follow({ threadId: id, origin });
+  await started;
+  const overlay = new AbortController();
+  render = await monitor.history(undefined, overlay.signal);
+  assert.deepEqual(reads, []);
+  stream.end(`event: progress\ndata: ${JSON.stringify(waiting)}\n\n`);
+  await details;
+  assert.match(render(80).map(r => r.text).join('\n'), /Check the original working copy/);
+  overlay.abort();
+  const reopened = await monitor.history(undefined, new AbortController().signal);
+  assert.equal(reopened(22).filter(row => row.tone === 'warning').slice(0, 2).map(row => row.text.trim()).join(' '), '!  12 unit tests not restored');
+  assert.ok(reopened(30).some(row => row.text.includes('UT-0004')));
+  assert.doesNotMatch(text({ ...waiting, restoreWarnings }, 5000), /UT-0001|not restored/);
+  assert.deepEqual(reads, Array(2).fill(`/api/threads/${id}/progress?history=true&language=en`));
+});
+
+test('adapter load and connection evidence are distinct; only a matching progress frame carries proof', { timeout: 5000 }, async t => {
+  const reports = [];
+  let loaded, connected;
+  const first = new Promise(resolve => { loaded = resolve; });
+  const second = new Promise(resolve => { connected = resolve; });
+  const server = createServer(async (req, res) => {
+    if (req.url === '/api/progress/adapters') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      reports.push(JSON.parse(body));
+      res.end('{}');
+      if (reports.length === 1) loaded(); else connected();
+      return;
+    }
+    assert.equal(req.headers['x-aithread-adapter'], 'omp');
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(`id: ${id}\nevent: ping\ndata: {}\n\n`);
+    res.end(`event: progress\r\ndata: ${JSON.stringify({ ...start, status: 'Completed' })}\r\nid: ${other}\r\n\r\n`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  reportAdapter('omp', origin);
+  await first;
+  const monitor = new ProgressMonitor({ cli: 'omp', settings: { english: true }, changed() {}, remember() {} });
+  t.after(() => monitor.stop());
+  monitor.follow({ threadId: id, origin });
+  await second;
+  assert.deepEqual(reports, [{ cli: 'omp', pid: process.pid }, { cli: 'omp', pid: process.pid, threadId: id, receipt: other }]);
 });
 
 test('concurrent sessions, reconnect, active and resumed history use the exact request and one subscription', { timeout: 7000 }, async t => {

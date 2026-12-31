@@ -25,8 +25,10 @@ public sealed partial class ThreadOrchestrator
         var thread = recorder.Thread;
         // The user can answer immediately. Do not let cleanup of this lease delete a resumed run's new lease.
         if (recorder.Team is not null) await recorder.Team.DisposeAsync();
-        var nativeChoice = BindNativeChoice(request, pause.Question);
-        var question = nativeChoice is null ? pause.Question : new PlannerQuestion(nativeChoice.Question, nativeChoice.Options);
+        var nativeChoice = BindNativeChoice(request, pause.Question, project.Name);
+        // The approval must keep its exact pending action. A masked picker is a presentation, not a replacement plan.
+        var question = nativeChoice is null || nativeChoice.IsApproval ? pause.Question
+            : pause.Question with { Question = nativeChoice.Question, Options = nativeChoice.Options };
         var text = question.ToText() + FinalReport.BusinessMemory(recorder.Investigation);
         if (nativeChoice is null) await progress.FinalAsync(text, cancellationToken);
         else await progress.CloseAsync();

@@ -1,5 +1,6 @@
 using AIThread.Common.DTOs;
 using AIThread.Common.Localization;
+using AIThread.Service.Models;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace AIThread.Service.Implementations;
@@ -10,7 +11,9 @@ public sealed partial class SettingService
     {
         var baseUrl = ValidateRouterUrl(request.NineRouterBaseUrl);
 
-        EnsureRange(request.PlannerMaxSteps, 3, 100, "Planner max steps");
+        if (request.PlannerMaxSteps != 0 && request.PlannerMaxSteps is < 3 or > 100)
+            throw new AppValidationException(Lang.T("Isi langkah planner dengan 0 (tanpa batas) atau 3–100.",
+                "Set planner steps to 0 (unlimited) or 3–100."));
         EnsureRange(request.ExecutorMaxRetries, 0, 5, "Executor max retries");
         EnsureRange(request.MaxParallelTasks, 1, 64, "Max parallel tasks");
         EnsureRange(request.RequestTimeoutSeconds, 30, 3600, "Request timeout");

@@ -132,7 +132,6 @@ public sealed class ThreadFollower(ChatApiClient api, ChatRenderer renderer)
     // Fetch once at the end of an explicit /progress, never on live updates. Keep the safe snapshot offline.
     private async Task<ThreadProgressDto> HistorySnapshotAsync(ThreadProgressDto snapshot, CancellationToken token)
     {
-        if (snapshot.Status == ThreadStatus.AwaitingInput) return snapshot;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try

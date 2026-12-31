@@ -1,3 +1,4 @@
+using AIThread.API.Infrastructure;
 using AIThread.Common.Chat;
 using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
@@ -23,15 +24,28 @@ public class ThreadsController(IThreadService threadService, IThreadOrchestrator
     [HttpGet("{id:guid}/approval")]
     public ActionResult<ApiResponse<PendingApprovalDto?>> GetApproval(Guid id)
     {
-        var request = questions.Find(id)?.Question.Approval?.Request.ToDto(afterThread: false)
-                      ?? publishApprovals.Find(id)?.Request.ToDto(afterThread: true);
+        var request = questions.Find(id) is { Question.Approval: { } approval } pending
+            ? approval.Request.ToDto(afterThread: false) with { Token = pending.Token }
+            : publishApprovals.Find(id) is { } publish ? publish.Request.ToDto(afterThread: true) with { Token = publish.Token } : null;
         return ApiResponse<PendingApprovalDto?>.Ok(request);
+    }
+
+    [HttpPost("{id:guid}/approval/confirm-all"), CliDelegationLocal]
+    public ApiResponse<string> ConfirmAll(Guid id, ConfirmCommandsRequest request)
+    {
+        if (questions.Find(id) is not { } pending || pending.Token != request.Token ||
+            questions.BeginAllConfirmation(pending) is not { } confirmation)
+            throw new AppValidationException(Lang.T("Izin semua perintah tidak tersedia. Muat ulang thread.",
+                "All-commands permission is unavailable. Reload the thread."));
+        return ApiResponse<string>.Ok(confirmation);
     }
 
     // The developer's answer from the thread page: once, always or deny. The thread goes on in the background.
     [HttpPost("{id:guid}/approval")]
     public async Task<ActionResult<ApiResponse<Guid>>> Approve(Guid id, ApproveRequest request, CancellationToken cancellationToken) =>
-        ApiResponse<Guid>.Ok(await orchestrator.ApproveInBackgroundAsync(id, request.Decision, cancellationToken),
+        ApiResponse<Guid>.Ok(request.Token is not null || request.Decision == ApprovalDecision.AlwaysAll
+            ? await orchestrator.ReplyInBackgroundAsync(id, new(request.Token, Decision: request.Decision, Confirmation: request.Confirmation), cancellationToken)
+            : await orchestrator.ApproveInBackgroundAsync(id, request.Decision, cancellationToken),
             request.Decision == ApprovalDecision.Deny ? Lang.T("Izin ditolak.", "Permission denied.") : Lang.T("Izin diberikan.", "Permission given."));
 
     [HttpGet]

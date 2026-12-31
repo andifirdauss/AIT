@@ -14,6 +14,10 @@ public sealed record ThreadProgressDto(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProgressPerformanceDto? Performance { get; init; }
+
+    // Explicit history only, including while waiting for permission. The first line is the aggregate.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RestoreWarnings { get; init; }
 }
 
 // Only explicit history. Labels and notes are localized summaries; no raw node names or tool arguments.

@@ -28,6 +28,7 @@ public class ApprovalsController(IApprovalService approvals) : ControllerBase
         var target = request.Target?.Trim() ?? string.Empty;
         if (target.Length == 0 || target.Length > MaxTargetChars)
             throw new AppValidationException(Lang.T($"Tulis perintah atau pola (maks {MaxTargetChars} karakter).", $"Write a command or a pattern (at most {MaxTargetChars} characters)."));
+        if (target == ApprovalTargets.AllCommands && !request.ConfirmAll) throw new AppValidationException(ApprovalRequest.AllWarning);
         if (ApprovalTargets.IsPattern(target) && ApprovalTargets.PatternError(target) is { } error) throw new AppValidationException(error);
 
         await approvals.GrantAsync(projectId, request.Kind, target, cancellationToken: cancellationToken);

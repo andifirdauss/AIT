@@ -3,6 +3,7 @@ using AIThread.Common.DTOs;
 using AIThread.Common.Enums;
 using AIThread.Common.Localization;
 using AIThread.Service.Approvals;
+using AIThread.Service.Orchestration;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
@@ -116,9 +117,20 @@ public sealed partial class ChatRenderer(bool rich)
         else Console.Out.WriteLine(Clean(message));
     }
 
+    // Native chat receives the thread detail rather than the proxy transcript. Do not repeat the notice after approval.
+    private Guid? _restoreNoticeThread;
+
+    private void RestoreNotice(ThreadDetailDto detail)
+    {
+        if (_restoreNoticeThread == detail.Summary.Id || UnitTestReport.FromJson(detail.UnitTestJson)?.RestoreWarning is not { } warning) return;
+        _restoreNoticeThread = detail.Summary.Id;
+        Warning($"{warning.Summary()} · /progress");
+    }
+
     // Permanent output contains no live frame. The JSON agent uses Checks directly, not these display lines.
     public void Summary(ThreadDetailDto detail, string url)
     {
+        RestoreNotice(detail);
         var status = detail.Summary.Status;
         var progress = ChatThreadState.Snapshot(detail);
         var answer = Clean(detail.FinalResponse?.Trim() ?? string.Empty);
@@ -174,8 +186,9 @@ public sealed partial class ChatRenderer(bool rich)
     // The permission card: what is asked, built from the request's parts. approval.Text is the reply written for a chat
     // (its own title, numbered options to reply with), which would repeat the card; the choices are the list of
     // ApprovalOptions the session draws below it.
-    public void Approval(PendingApprovalDto approval, string url)
+    public void Approval(PendingApprovalDto approval, string url, ThreadDetailDto thread)
     {
+        RestoreNotice(thread);
         var title = Lang.T("AIT minta izin", "AIT asks for permission");
 
         if (!Rich)
@@ -296,7 +309,7 @@ public sealed partial class ChatRenderer(bool rich)
             }
         }
 
-        if (Report(detail.UnitTestJson) is { } unit && Outcome(unit) is { } unitOutcome)
+        if (Report(detail.UnitTestJson) is { } unit && Outcome(unit) is { } unitOutcome && unitOutcome != UnitTestReport.RestoreOnly)
         {
             string? counts = null;
             if (unit.TryGetProperty("tests", out var tests) && tests.ValueKind == JsonValueKind.Array && tests.GetArrayLength() > 0)

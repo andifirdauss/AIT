@@ -13,7 +13,8 @@ namespace AIThread.API.Controllers;
 
 [ApiController, ProgressLocal, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/threads/{id:guid}/progress")]
-public sealed class ThreadProgressController(IThreadService threads, IThreadRegistry registry, IEventBus events) : ControllerBase
+public sealed class ThreadProgressController(IThreadService threads, IThreadRegistry registry, IEventBus events,
+    AdapterEvidence evidence) : ControllerBase
 {
     [HttpGet("/api/progress/requests/{requestId:guid}")]
     public ApiResponse<Guid?> Resolve(Guid requestId) => ApiResponse<Guid?>.Ok(registry.ResolveRequest(requestId));
@@ -29,17 +30,17 @@ public sealed class ThreadProgressController(IThreadService threads, IThreadRegi
     }
 
     [HttpGet("stream")]
-    public IResult Stream(Guid id, CancellationToken cancellationToken) =>
-        TypedResults.ServerSentEvents(Updates(id, cancellationToken));
+    public IResult Stream(Guid id, CancellationToken cancellationToken, [FromHeader(Name = "X-AIThread-Adapter")] string? adapter = null) =>
+        TypedResults.ServerSentEvents(Updates(id, adapter, cancellationToken));
 
     // Subscribe before the first snapshot. A reconnect is a fresh read, not a replay of terminal text.
-    internal async IAsyncEnumerable<SseItem<object>> Updates(Guid id, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<SseItem<object>> Updates(Guid id, string? adapter, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         using var subscription = events.Subscribe(e => e.ThreadId == id && e.Type is
             AppEventTypes.ThreadUpdated or AppEventTypes.TaskUpdated or AppEventTypes.ThreadProgress or AppEventTypes.ApprovalRequested);
         var snapshot = await threads.GetProgressAsync(id, cancellationToken);
         if (snapshot is null) yield break;
-        yield return new(snapshot, "progress");
+        yield return new(snapshot, "progress") { EventId = evidence.Issue(adapter, id) };
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
         Task<bool>? pending = null;
         Task<bool>? tick = null;

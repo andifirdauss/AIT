@@ -23,6 +23,9 @@ public sealed partial class PlannerToolRunner
             return new PlannerToolOutcome("Error: this tool is not available in a read-only investigation.", null, true);
         var real = (JsonObject)args.DeepClone();
         if (!PlannerTools.DatabaseReads.Contains(tool)) secrets.RestoreJson(real);
+        if (input.GitOnly is not null && tool == PlannerTools.GitStatus && Str(real, "path") is { } target
+            && !input.Scope.TryResolve(target, out _, out var error))
+            return new PlannerToolOutcome($"Error: {secrets.Redact(error!)}", null, true);
         if (tool == PlannerTools.ReadFile)
         {
             var path = Str(real, "path") ?? string.Empty;

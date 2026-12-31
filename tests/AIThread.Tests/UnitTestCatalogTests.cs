@@ -252,9 +252,11 @@ public class UnitTestCatalogTests
 
         var restored = await harness.Service<IUnitTestRestorer>().RestoreAsync(project, tests, TestCommandResolver.Suites(project.RootPath, project.Modules), CancellationToken.None);
 
-        Assert.Equal([order.Id], restored.Uncommitted);
+        Assert.Equal([order.Id], restored.Absent);
         Assert.False(File.Exists(Path.Combine(root, orderFile)));
-        Assert.Contains(restored.Notes, n => n.Contains(order.DisplayNumber) && n.Contains("not restored"));
+        Assert.Equal([order.Number], restored.Warning!.Uncommitted);
+        Assert.Equal("1 unit test not restored", restored.Warning.Summary());
+        Assert.DoesNotContain(restored.Notes, n => n.Contains(order.DisplayNumber));
         Assert.Equal([UnitTestRestoreItem.Snapshot, UnitTestRestoreItem.Snapshot], restored.Items.Select(i => i.How));
         Assert.All(restored.Items, i => Assert.Equal(TestFile, i.File));
         Assert.Equal(Tests.ReplaceLineEndings("\n"), harness.ReadFile(TestFile));
@@ -308,7 +310,9 @@ public class UnitTestCatalogTests
         Assert.Contains("Member_GetsTenPercent", task.Instruction);
         Assert.Contains("given price 100", task.Instruction);
         Assert.Equal(TestFile, Assert.Single(task.Context!).File);
-        Assert.Equal([UnitTestRestoreItem.Regenerate, UnitTestRestoreItem.Missing], restored.Items.Select(i => i.How).Order(StringComparer.Ordinal).Reverse());
+        Assert.Equal(UnitTestRestoreItem.Regenerate, Assert.Single(restored.Items).How);
+        Assert.Equal([added[1].Number], restored.Warning!.WithoutSource);
+        Assert.Equal([added[1].Id], restored.Absent);
         Assert.Equal(UnitTestOrigin.Regenerated, (await catalog.GetAsync(added[0].Id, CancellationToken.None))!.Origin);
     }
 

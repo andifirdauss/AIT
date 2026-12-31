@@ -40,6 +40,6 @@ public sealed partial class ThreadService
         }
         return ThreadProgress.Create(id, row.Project, row.Status, row.CreatedAt, row.CompletedAt, row.TotalMs, row.PlanningMs,
             row.ExecutionWallMs, row.VerificationMs, row.TestingMs, row.WrappingMs, tasks, row.VerificationJson,
-            row.UnitTestJson, row.TestingJson, state, enabled, row.Changed, measurements);
+            row.UnitTestJson, row.TestingJson, state, enabled, row.Changed, measurements, history);
     }
 }

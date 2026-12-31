@@ -28,6 +28,10 @@ public sealed partial class PlannerToolRunner
             workingDirectory = full;
         }
 
+        if (input.GitOnly is { } operation && (input.Scope.ToRelative(workingDirectory) != "." || args["output_files"] is not null
+            || !RequestText.MatchesGitOperation(operation, command)))
+            return new PlannerToolOutcome("Error: use a single plain Git status check or the requested Git operation in the project root only.", null, true);
+
         var check = CommandPolicy.Classify(command, input.Scope, workingDirectory);
         List<string>? outputs = null;
         if (args["output_files"] != null)

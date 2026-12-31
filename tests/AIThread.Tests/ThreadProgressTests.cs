@@ -124,6 +124,11 @@ public sealed class ThreadProgressTests
             t.VerificationMs = 4000;
             t.TotalMs = 7000;
             t.CompletedAt = at.AddSeconds(7);
+            t.UnitTestJson = new UnitTestReport
+            {
+                RestoreWarning = new([3], [7]), Notes = ["private token"], Problems = ["private command"],
+                Restored = [new("private number", "private file", "snapshot", "private note")]
+            }.ToJson();
             t.VerificationJson = new VerificationReport
             {
                 Outcome = VerificationReport.Passed,
@@ -147,11 +152,27 @@ public sealed class ThreadProgressTests
         using var output = new MemoryStream();
         http.Response.Body = output;
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var controller = new ThreadProgressController(threads, registry, bus);
-        await controller.Stream(thread.Id, stop.Token).ExecuteAsync(http);
+        using var evidence = new AdapterEvidence(TimeProvider.System);
+        var controller = new ThreadProgressController(threads, registry, bus, evidence);
+        await controller.Stream(thread.Id, stop.Token, "omp").ExecuteAsync(http);
         var wire = Encoding.UTF8.GetString(output.ToArray());
+        var eventId = Assert.Single(wire.Split('\n'), line => line.StartsWith("id:"));
+        var receipt = Guid.Parse(eventId[3..]);
+        Assert.Equal(AdapterObservation.Unknown, evidence.Snapshot()["omp"].Connected);
+        var adapters = new AdapterEvidenceController(evidence, registry);
+        Assert.True(adapters.Report(new("omp", ThreadId: thread.Id, Receipt: receipt)).Value!.Success);
+        Assert.Equal(AdapterObservation.Recent, adapters.Get().Data!["omp"].Connected);
         Assert.DoesNotContain("private", wire);
         Assert.Contains("event: progress", wire);
+        Assert.DoesNotContain("restoreWarnings", wire);
+        Assert.DoesNotContain("UT-0003", wire);
+        var history = (await threads.GetProgressAsync(thread.Id, history: true))!;
+        Assert.DoesNotContain("private", JsonSerializer.Serialize(history));
+        var warnings = string.Join("\n", history.RestoreWarnings!);
+        Assert.Contains("UT-0003", warnings);
+        Assert.Contains("UT-0007", warnings);
+        Assert.Contains("No usable snapshot or scenario", warnings);
+        Assert.Contains("unit test catalog", warnings);
         var frame = Assert.Single(wire.Split('\n'), l => l.StartsWith("data:"));
         using var json = JsonDocument.Parse(frame[5..]);
         Assert.Equal("Completed", json.RootElement.GetProperty("status").GetString());

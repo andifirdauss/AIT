@@ -138,8 +138,8 @@ can be reused between steps and between threads, and the request comes after all
 
 When a part exceeds its limit, its middle is dropped; the start and the end of the text stay.
 
-Then the planner works in tool rounds (at most *Planner steps*); each round is written to the thread's activity log
-(*Planner step N/M*: tools, model/queue/tool time, tokens). Every tool is **read-only**, except `run_build`, which
+Each round appears in the thread's activity log as *Planner step N/M* or *Planner step N* when *Planner steps* is `0`
+(unlimited). The log includes tools, model/queue/tool time and tokens. Every tool is **read-only**, except `run_build`, which
 runs the project's build (it does not change code; only offered when *Automatic build & verification* is on and the
 project has a build command) and `run_tests`, which runs the catalog's unit tests (also without changing code). Relative
 paths are counted from the project root; the read tools (`list_directory`, `find_files`, `search_text`, `find_symbol`,
@@ -187,7 +187,7 @@ push are still up to you. Git output is at most 24,000 characters; when it is cu
 (`path`, `stat`).
 
 Several tools in one round run in parallel. The tool list does not change during a thread (changing it would invalidate
-the prompt cache). At the last step the planner is asked to call `submit_plan`; only when it ignores that, one extra step
+the prompt cache). With a limit, the planner is asked to call `submit_plan` at the last step; only when it ignores that, one extra step
 runs with `submit_plan` as the only tool.
 
 AIT keeps up to two trusted Roslyn solutions in a cache shared by `find_calls` and `find_references`.

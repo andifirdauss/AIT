@@ -19,7 +19,7 @@ public sealed partial class UnitTestStage
             else if (item.Message is not null && item.Verdict != UnitTestReportItem.Ok) builder.Append($" — {OneLine(item.Message)}");
             builder.Append('\n');
         }
-        foreach (var note in report.Notes) builder.Append($"Note: {note}\n");
+        foreach (var note in report.Notes.Skip(report.AnnouncedNotes)) builder.Append($"Note: {note}\n");
         return builder.ToString();
     }
 }

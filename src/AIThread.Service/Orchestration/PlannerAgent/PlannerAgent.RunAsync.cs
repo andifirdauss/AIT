@@ -23,20 +23,21 @@ public sealed partial class PlannerAgent
 
         // The same tool list on every step: changing it invalidates the provider's prompt cache for the whole
         // conversation. Only a planner that ignored the "submit now" message gets a submit-only extra step.
-        var canPublish = !input.AnswerOnly && CanPublish(input, run, recorder.Thread.Prompt);
-        var allTools = input.AnswerOnly ? PlannerTools.ForAnswer(input.CanAsk, run.CanGit, run.Groups, run.DirectRead)
+        var canPublish = !input.NoEdits && CanPublish(input, run, recorder.Thread.Prompt);
+        var allTools = input.GitOnly is not null ? PlannerTools.ForGit(input.CanAsk, run.CanGit, input.Settings.CommandToolEnabled)
+            : input.AnswerOnly ? PlannerTools.ForAnswer(input.CanAsk, run.CanGit, run.Groups, run.DirectRead)
             : PlannerTools.All(run.CanBuild, input.CanAsk, run.Groups, input.AutoTesting, run.CanGit, input.UnitTests is not null,
             canRunTests: input.UnitTests is { Suites.Count: > 0 }, canCommand: input.Settings.CommandToolEnabled, canPublish: canPublish, canFetch: input.Settings.WebFetchEnabled,
             databases: input.Databases is { Count: > 0 }, canChangeDatabase: input.Databases?.Any(d => d.AllowWrites) == true, directRead: run.DirectRead,
             canCommit: input.Stream is not null, earlyExecution: input.Stream?.ExecutesEarly == true);
-        var permitted = input.AnswerOnly ? allTools.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal) : null;
+        var permitted = input.NoEdits ? allTools.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal) : null;
 
-        while (run.Step < run.MaxSteps + 1)
+        while (run.Unlimited || run.Step <= run.MaxSteps)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var step = ++run.Step;
-            var forcedStep = step > run.MaxSteps;
-            if (step == run.MaxSteps)
+            var forcedStep = !run.Unlimited && step > run.MaxSteps;
+            if (!run.Unlimited && step == run.MaxSteps)
                 messages.Add(ChatMessages.User("You have reached the investigation limit. Call submit_plan now with the best plan you can make from what you already know."));
             // How the committed tasks ended since the last turn (early execution).
             if (input.Stream?.TakeFinished() is { Count: > 0 } finished)
@@ -61,7 +62,7 @@ public sealed partial class PlannerAgent
                         {
                             Model = candidate.Model,
                             Messages = messages,
-                            Tools = !forcedStep ? allTools : input.AnswerOnly ? [PlannerTools.AnswerDefinition()]
+                            Tools = !forcedStep ? allTools : input.NoEdits ? [PlannerTools.AnswerDefinition()]
                                 : PlannerTools.SubmitOnly(input.AutoTesting, input.UnitTests is not null, canPublish, input.Stream is not null),
                             Temperature = candidate.Temperature ?? 0.2,
                             MaxTokens = candidate.MaxTokens,
@@ -100,8 +101,9 @@ public sealed partial class PlannerAgent
                     continue;
                 }
 
-                if (input.AnswerOnly && result.FinishReason is "stop" or "end_turn" && !string.IsNullOrWhiteSpace(result.Content))
-                    return Finished(new ThreadPlan { Summary = Lang.T("Jawaban dari penyelidikan kode.", "Code investigation answer."), Answer = result.Content }, run, node);
+                if (input.NoEdits && result.FinishReason is "stop" or "end_turn" && !string.IsNullOrWhiteSpace(result.Content))
+                    return Finished(new ThreadPlan { Summary = input.GitOnly is not null ? Lang.T("Hasil operasi Git.", "Git operation result.")
+                        : Lang.T("Jawaban dari penyelidikan kode.", "Code investigation answer."), Answer = result.Content }, run, node);
                 if (++textReplies > MaxTextNudges)
                     return DirectAnswer(result.Content, run, node, recorder, input.Stream);
 
@@ -115,7 +117,7 @@ public sealed partial class PlannerAgent
             var toolClock = Stopwatch.StartNew();
             // Some providers return tool calls even when the schema was not offered. Reject before any dispatch.
             var outcomes = await Task.WhenAll(result.ToolCalls.Select(call => permitted is not null && !permitted.Contains(call.Name)
-                ? Task.FromResult(new PlannerToolOutcome("Error: only the offered read tools and a final answer are allowed for this question.", null, true))
+                ? Task.FromResult(new PlannerToolOutcome("Error: only the offered tools and a final answer are allowed for this request.", null, true))
                 : RunToolAsync(call, input, run, canPublish, tools, recorder, progress, cancellationToken)));
             run.ToolTime += toolClock.Elapsed;
             LogStep(recorder, run, step, reply, result.ToolCalls, toolClock.Elapsed);
@@ -150,6 +152,7 @@ public sealed partial class PlannerAgent
                 {
                     Technical = pause.Question.Technical,
                     AnswerOnly = input.AnswerOnly,
+                    GitOnly = input.GitOnly,
                     DeferEarly = input.Stream is { ExecutesEarly: false }
                 };
                 return new PlanningResult(null, run.Step, run.Tokens, run.CachedTokens, node, new PlannerPause(pause.Question, conversation), run.MemoriesRead.Count, run.ToolsNodeTokens,

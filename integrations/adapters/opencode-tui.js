@@ -2,7 +2,7 @@
 import { createSignal } from "solid-js";
 import { useTerminalDimensions } from "@opentui/solid";
 import { jsx } from "@opentui/solid/jsx-runtime";
-import { cliSettings, ProgressMonitor } from "./aithread-progress.mjs";
+import { cliSettings, ProgressMonitor, reportAdapter } from "./aithread-progress.mjs";
 import { progressRpc } from "./opencode-progress.mjs";
 
 async function taskNotice() {
@@ -59,7 +59,7 @@ function installProgress(ctx) {
   const on = (type, listener) => stops.push(ctx.data.on(type, listener));
   const current = () => ctx.ui.router.current().sessionID;
   const newMonitor = sessionID => new ProgressMonitor({
-    settings,
+    cli: "opencode", settings,
     changed: refresh,
     remember(threadId, origin) {
       void save(draft => { draft[sessionID] = { threadId, origin }; }).catch(() => {});
@@ -199,6 +199,7 @@ export default {
       return forms.reply({ sessionID: input.sessionID, formID: input.formID, answer: {} }, options);
     };
     forms.cancel = cancelAitQuestion;
+    reportAdapter("opencode", cliSettings().origin);
 
     return () => {
       active = false;

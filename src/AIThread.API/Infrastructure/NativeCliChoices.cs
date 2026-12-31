@@ -18,7 +18,7 @@ internal static class NativeCliChoices
     private const string OmpTool = "ait_select";
     private const string OpenCodeTool = "question";
 
-    internal sealed record Result(string Id, NativeChoiceClient? Client, NativeChoiceAnswer? Answer);
+    internal sealed record Result(string Id, NativeChoiceClient? Client, NativeChoiceAnswer? Answer, JsonObject? Input = null);
 
     private static bool MatchesTool(string? name, NativeChoiceClient client) =>
         name == ToolName(client) || (client == NativeChoiceClient.OhMyPi && name == "_ait_select");
@@ -26,15 +26,22 @@ internal static class NativeCliChoices
     public static NativeChoiceClient? Client(HttpRequest request, JsonObject body, string? sessionId)
     {
         if (sessionId is not { Length: > 0 and <= 100 }) return null;
-        if (Header(request, "X-AIThread-Choice") == "opencode-v1"
+        if (Header(request, "X-AIThread-Choice") is "opencode-v1" or "opencode-v2"
             && Header(request, ClaudeRequestInspector.SessionHeader) == sessionId) return NativeChoiceClient.OpenCode;
         // OMP's generic routing header may carry a cache-affinity key. Prefer the conversation identity.
-        if (Text((body["metadata"] as JsonObject)?["aithread_choice"]) == "omp-v1"
+        if (Text((body["metadata"] as JsonObject)?["aithread_choice"]) is "omp-v1" or "omp-v2"
             && !sessionId.Contains(":side:", StringComparison.Ordinal)
             && (Header(request, "x-claude-code-session-id") ?? Header(request, "x-session-id")) == sessionId)
             return NativeChoiceClient.OhMyPi;
         return null;
     }
+
+    public static bool SupportsApproval(HttpRequest request, JsonObject body, NativeChoiceClient? client) => client switch
+    {
+        NativeChoiceClient.OhMyPi => Text((body["metadata"] as JsonObject)?["aithread_choice"]) == "omp-v2",
+        NativeChoiceClient.OpenCode => Header(request, "X-AIThread-Choice") == "opencode-v2",
+        _ => false
+    };
 
     public static string? OfferedTool(JsonObject body, NativeChoiceClient? client)
     {
@@ -96,10 +103,12 @@ internal static class NativeCliChoices
             if (role == "system") continue;
             if (role != "assistant" || message["content"] is not JsonArray preceding) break;
             NativeChoiceClient? client = null;
+            JsonObject? input = null;
             foreach (var call in preceding.OfType<JsonObject>())
             {
                 if (Text(call["type"]) != "tool_use") continue;
                 if (client is not null || Text(call["id"]) != id) return new(id, null, null);
+                input = call["input"] as JsonObject;
                 client = Text(call["name"]) switch
                 {
                     OmpTool or "_ait_select" => NativeChoiceClient.OhMyPi,
@@ -108,7 +117,7 @@ internal static class NativeCliChoices
                 };
                 if (client is null) return new(id, null, null);
             }
-            return new(id, client, client is null ? null : ReadAnswer(result!));
+            return new(id, client, client is null ? null : ReadAnswer(result!), input);
         }
         return new(id, null, null);
     }
@@ -129,7 +138,7 @@ internal static class NativeCliChoices
             var property = properties.Current;
             if (properties.MoveNext()) return null;
             if (property.NameEquals("option") && property.Value.ValueKind == JsonValueKind.Number
-                && property.Value.TryGetInt32(out var option) && option is >= 1 and <= 4) return new(option, null);
+                && property.Value.TryGetInt32(out var option) && option is >= 1 and <= 5) return new(option, null);
             if (property.NameEquals("text") && property.Value.ValueKind == JsonValueKind.String
                 && property.Value.GetString()?.Trim() is { Length: > 0 and <= 4096 } text) return new(null, text);
         }
@@ -157,6 +166,7 @@ internal static class NativeCliChoices
                     ["header"] = "AIT", ["question"] = prompt.Question, ["options"] = options, ["multiple"] = false
                 })
             };
+        if (prompt.IsApproval && prompt.Client == NativeChoiceClient.OhMyPi) input["approval"] = true;
         return new(prompt.ToolUseId, name, input);
     }
 

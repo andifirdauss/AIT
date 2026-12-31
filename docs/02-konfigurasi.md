@@ -70,7 +70,7 @@ maks paralel, dan timeout permintaan. **Batas waktu perintah** tetap di bagian *
 | Planner boleh bertanya | aktif | — | Planner boleh menghentikan thread dengan satu pertanyaan bernomor bila permintaan benar-benar ambigu, perubahannya berisiko dan tidak diminta, atau ada fakta yang tidak bisa ditemukan di kode/memory. Bukan konfirmasi tiap prompt. Lihat [Pertanyaan dari planner](07-cara-kerja.md#pertanyaan-dari-planner). |
 | Model passthrough | otomatis | — | Model untuk request pendukung (judul sesi, `/compact`, cek kuota). *Otomatis* = model node Wrapper aktif, lalu Executor. |
 | Proxy API key | kosong | — | Jika diisi, CLI wajib mengirimnya sebagai bearer token (Claude Code: `ANTHROPIC_AUTH_TOKEN`); menu CLI menuliskannya otomatis. Tombol *Generate* membuat key acak. |
-| Langkah planner | 24 | 3–100 | Maksimal putaran tool planner. Di langkah terakhir planner dipaksa mengirim rencana. |
+| Langkah planner | 24 | 0 atau 3–100 | `0` meniadakan batas putaran, termasuk setelah menjawab pertanyaan atau izin. Pemakaian token bisa terus bertambah. Thread tetap bisa dibatalkan dan timeout tiap permintaan tetap berlaku. |
 | Retry executor | 1 | 0–5 | Berapa kali executor boleh mencoba ulang bila editnya gagal diterapkan. |
 | Maks paralel | 8 | 1–64 | Batas tugas yang berjalan bersamaan **dalam satu thread**. |
 | Timeout permintaan (detik) | 600 | 30–3600 | Batas waktu satu panggilan model ke 9router. |

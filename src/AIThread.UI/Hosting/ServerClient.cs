@@ -34,6 +34,19 @@ public sealed class ServerClient(int port) : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { return null; }
     }
 
+    // Optional and local: an older server or an unavailable diagnostics route must not block setup.
+    internal async Task<IReadOnlyDictionary<string, AdapterRuntimeDto>?> GetAdapterRuntimeAsync()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, AdapterRuntimeDto>>>(
+                $"{BaseUrl}/api/progress/adapters", Json, deadline.Token);
+            return response is { Success: true } ? response.Data : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException) { return null; }
+    }
+
     // Graceful stop: running threads are cancelled and recorded before the process exits.
     public async Task<bool> ShutdownAsync()
     {

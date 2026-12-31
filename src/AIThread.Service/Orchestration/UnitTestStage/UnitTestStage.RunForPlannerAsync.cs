@@ -17,6 +17,7 @@ public sealed partial class UnitTestStage
         var selected = all ? session.Active.ToList()
             : normalized is not null ? session.Active.Where(t => string.Equals(t.TestFile, normalized, StringComparison.OrdinalIgnoreCase)).ToList()
             : numbers.Select(n => UnitTestText.ParseNumber(n) is { } number ? session.ByNumber(number) : null).OfType<UnitTestCase>().Distinct().ToList();
+        if (session.Absent.Count > 0) selected.RemoveAll(t => session.Absent.Contains(t.Id));
         if (selected.Count == 0)
             return ("Error: no active test of the catalog matches. Give numbers from \"# Unit tests\" (e.g. \"UT-0012\"), a registered test file, or all.",
                 Lang.T("🟡 tidak ada test katalog yang cocok", "🟡 no matching catalog test"));

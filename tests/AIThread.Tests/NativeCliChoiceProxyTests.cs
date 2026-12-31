@@ -102,6 +102,38 @@ public sealed class NativeCliChoiceProxyTests
         Assert.EndsWith("\n" + input, PlannerAnswer(harness));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Command_picker_requires_an_unchanged_card_and_a_second_decision_for_all_commands(bool omp)
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync(s => s.CommandToolEnabled = true);
+        await harness.AddNodeAsync(NodeRole.Planner, "planner");
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.RunCommand, new { command = "git pull --ff-only", reason = "Sync Git" }))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan { Summary = "Stopped", Answer = "Not pulled." }));
+        Task<(string Text, ThreadStatus Status)> Send(JsonArray messages) =>
+            SendAsync(harness, omp, false, messages, "permission-session", approvals: true);
+        var first = Call((await Send(Ask())).Text, false);
+        var input = first["input"]!;
+        if (omp) Assert.True(input["approval"]!.GetValue<bool>());
+        var prompt = omp ? input : input["questions"]![0]!;
+        Assert.Contains("git pull --ff-only", prompt["question"]!.GetValue<string>());
+        var advanced = prompt["options"]!.AsArray().Count;
+        var altered = first.DeepClone().AsObject();
+        altered["input"] = new JsonObject();
+        Assert.Contains("choice was not applied", (await Send(Answer(altered, "AIT_CHOICE_V1:{\"option\":1}"))).Text, StringComparison.OrdinalIgnoreCase);
+        var (wire, waiting) = await Send(Answer(first, $"AIT_CHOICE_V1:{{\"option\":{advanced}}}"));
+        Assert.Equal(ThreadStatus.AwaitingInput, waiting);
+        var second = Call(wire, false);
+        Assert.NotEqual(first["id"]!.ToString(), second["id"]!.ToString());
+        Assert.Contains("allow all commands", second["input"]!.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Single(router.CallsTo(ScriptedAgent.Planner));
+        var (_, status) = await Send(Answer(second, "AIT_CHOICE_V1:{\"option\":1}"));
+        Assert.Equal(ThreadStatus.Completed, status);
+        Assert.Contains("did not allow this command", PlannerAnswer(harness));
+    }
+
     private static async Task<OrchestrationHarness> CreateAsync()
     {
         var harness = await OrchestrationHarness.CreateAsync(s => s.PlannerCanAsk = true);
@@ -157,7 +189,7 @@ public sealed class NativeCliChoiceProxyTests
     }
 
     private static async Task<(string Text, ThreadStatus Status)> SendAsync(OrchestrationHarness harness, bool omp, bool stream,
-        JsonArray messages, string session, bool advertise = true, string mode = "auto")
+        JsonArray messages, string session, bool advertise = true, string mode = "auto", bool approvals = false)
     {
         using var language = Lang.Use("en");
         var body = new JsonObject
@@ -184,8 +216,14 @@ public sealed class NativeCliChoiceProxyTests
         else http.Request.Headers[ClaudeRequestInspector.SessionHeader] = session;
         if (advertise)
         {
-            if (omp) body["metadata"] = new JsonObject { ["aithread_choice"] = "omp-v1" };
-            else http.Request.Headers["X-AIThread-Choice"] = "opencode-v1";
+            if (approvals)
+            {
+                http.Request.Scheme = "http";
+                http.Request.Host = new HostString("127.0.0.1");
+                http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            }
+            if (omp) body["metadata"] = new JsonObject { ["aithread_choice"] = approvals ? "omp-v2" : "omp-v1" };
+            else http.Request.Headers["X-AIThread-Choice"] = approvals ? "opencode-v2" : "opencode-v1";
         }
         using var request = new MemoryStream(Encoding.UTF8.GetBytes(body.ToJsonString()));
         using var response = new MemoryStream();

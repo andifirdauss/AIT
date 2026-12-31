@@ -9,8 +9,8 @@ public sealed partial class PlannerAgent
         ThreadPlan submitted, PlannerInput input, CancellationToken cancellationToken)
     {
         // Both tool responses and text-encoded plans pass here, including after a clarification.
-        if (input.AnswerOnly && (submitted.Tasks.Count != 0 || submitted.Test is not null || submitted.Tests is not null || submitted.Publish is not null))
-            return (submitted, ["This is a read-only question. Return only the answer, without tasks, testing or publication."], []);
+        if (input.NoEdits && (submitted.Tasks.Count != 0 || submitted.Test is not null || submitted.Tests is not null || submitted.Publish is not null))
+            return (submitted, ["Return only the answer, without tasks, testing or publication."], []);
         if (input.Stream is not { HasCommitted: true } stream)
         {
             var errors = PlanValidator.Validate(submitted, input.Scope, input.AutoTesting, input.UnitTests?.Rules, Actors(input));

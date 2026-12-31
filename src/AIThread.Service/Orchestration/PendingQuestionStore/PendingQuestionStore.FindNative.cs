@@ -8,8 +8,8 @@ public sealed partial class PendingQuestionStore
     {
         if (!_bySession.TryGetValue(sessionId, out var pending) ||
             !string.Equals(pending.SessionId, sessionId, StringComparison.Ordinal) ||
-            pending.ProjectId != projectId || pending.Question.Approval is not null ||
-            pending.NativeChoice is not { } choice || choice.Client != client ||
+            pending.ProjectId != projectId || pending.NativeChoice is not { } choice || choice.Client != client ||
+            choice.IsApproval != (pending.Question.Approval is not null) ||
             !string.Equals(choice.ToolUseId, toolUseId, StringComparison.Ordinal) ||
             pending.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime)
             return null;

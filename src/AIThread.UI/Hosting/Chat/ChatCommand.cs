@@ -254,7 +254,7 @@ public static class ChatCommand
             }
 
             if (approval.AfterThread) renderer.Summary(detail, url);
-            renderer.Approval(approval, url);
+            renderer.Approval(approval, url, detail);
             if (approval.Items.Any(i => i.Kind == ApprovalKind.TeamOverlap))
             {
                 renderer.Error(Lang.T($"Benturan tim perlu keputusan langsung di {url}; -y tidak berlaku.",
@@ -268,7 +268,7 @@ public static class ChatCommand
             }
 
             renderer.Info(Lang.T("-y: izin diberikan sekali.", "-y: permission given once."));
-            var next = await api.ApproveAsync(threadId, ApprovalDecision.Once, cancellationToken);
+            var next = await api.ApproveAsync(threadId, ApprovalDecision.Once, cancellationToken, approval.Token);
             if (approval.AfterThread)
             {
                 var after = await api.GetThreadAsync(threadId, cancellationToken);

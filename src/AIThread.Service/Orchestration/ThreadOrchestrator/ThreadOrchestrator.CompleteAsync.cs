@@ -124,9 +124,9 @@ public sealed partial class ThreadOrchestrator
         await ReportNoticesAsync(progress, recorder, memory, cancellationToken);
 
         // Last, so the permission request is what the developer reads at the end.
-        await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, progress, cancellationToken);
+        var publishChoice = await PublishAsync(request, pipeline.Project, thread, plan, pipeline.Settings, progress, cancellationToken);
 
         if (pipeline.KeepContext) ScheduleContextKeeping(thread, request);
-        return new ThreadResult(thread.Id, status, progress.Transcript, TotalTokens(thread));
+        return new ThreadResult(thread.Id, status, progress.Transcript, TotalTokens(thread)) { NativeChoice = publishChoice };
     }
 }

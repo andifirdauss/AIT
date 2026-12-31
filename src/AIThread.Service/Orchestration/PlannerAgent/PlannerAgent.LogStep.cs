@@ -16,8 +16,9 @@ public sealed partial class PlannerAgent
         var queued = reply.Queued >= TimeSpan.FromSeconds(1) ? Lang.T($", antre {FinalReport.Duration(reply.Queued)}", $", queued {FinalReport.Duration(reply.Queued)}") : string.Empty;
         var toolPart = calls.Count == 0 ? string.Empty : $" · tool {FinalReport.Duration(toolTime)}";
         var tokens = FinalReport.Tokens(reply.Result.TotalTokens);
+        var position = run.Unlimited ? step.ToString() : $"{step}/{run.MaxSteps}";
         recorder.Log(ActivityLevel.Info, Lang.T(
-            $"Planner langkah {step}/{run.MaxSteps} (`{reply.Node.Model}`): {tools} · model {FinalReport.Duration(reply.Elapsed)}{queued}{toolPart} · {tokens} token",
-            $"Planner step {step}/{run.MaxSteps} (`{reply.Node.Model}`): {tools} · model {FinalReport.Duration(reply.Elapsed)}{queued}{toolPart} · {tokens} tokens"));
+            $"Planner langkah {position} (`{reply.Node.Model}`): {tools} · model {FinalReport.Duration(reply.Elapsed)}{queued}{toolPart} · {tokens} token",
+            $"Planner step {position} (`{reply.Node.Model}`): {tools} · model {FinalReport.Duration(reply.Elapsed)}{queued}{toolPart} · {tokens} tokens"));
     }
 }

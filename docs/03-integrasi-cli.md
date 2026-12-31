@@ -473,6 +473,8 @@ Jika file lama tidak dikenali atau telah diedit, periksa dulu perbedaannya. Jala
 
 Adapter interaktif yang kompatibel menampilkan panel dan menyediakan `/progress` di sesi itu. Ini berlaku untuk thread yang dimulai melalui proxy AIT atau didelegasikan lewat skill dari provider lain. Percakapan tanpa thread AIT dan permintaan *passthrough* tidak memunculkan panel. Tanpa adapter, gunakan ringkasan teks dan halaman thread.
 
+Setelah membuka ulang CLI, jalankan `aithread doctor`. Bukti termuat berarti adapter sudah melapor, bukan berarti panel sudah menerima progres. Mulai satu thread AIT, lalu cek lagi. Bukti koneksi memerlukan peristiwa progres dari server lokal; setelah lima menit bukti menjadi kedaluwarsa. Di omp dan OpenCode v2 yang kompatibel, permintaan izin bisa muncul sebagai pilihan interaktif. **Izinkan selalu** hanya untuk target yang ditampilkan. Izin semua perintah proyek memerlukan konfirmasi terpisah di **Opsi lanjutan**.
+
 Panel memerlukan AIT lokal. Adapter mengikuti alamat proxy atau URL thread yang dikembalikan oleh perintah delegasi, bukan thread terbaru di folder itu. Acuan kompatibilitas: omp 19.8.14 dan OpenCode 2.4.6. OpenCode v1 dan klien tanpa dukungan panel interaktif tetap menerima teks statis. Tekan `Esc` untuk menutup riwayat tanpa menghentikan pekerjaan.
 
 #### Pertanyaan planner dengan pemilih bawaan

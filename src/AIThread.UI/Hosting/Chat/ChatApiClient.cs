@@ -85,8 +85,12 @@ public sealed class ChatApiClient(int port) : IDisposable
 
     // The thread that goes on: this one (a commit/push, or the paused planner resumed), a new one only when the planner
     // could not be resumed.
-    public Task<Guid> ApproveAsync(Guid threadId, ApprovalDecision decision, CancellationToken cancellationToken) =>
-        SendAsync<Guid>(HttpMethod.Post, $"/api/threads/{threadId}/approval", new ApproveRequest(decision), cancellationToken);
+    public Task<Guid> ApproveAsync(Guid threadId, ApprovalDecision decision, CancellationToken cancellationToken,
+        string? token = null, string? confirmation = null) =>
+        SendAsync<Guid>(HttpMethod.Post, $"/api/threads/{threadId}/approval", new ApproveRequest(decision, token, confirmation), cancellationToken);
+
+    internal Task<string> ConfirmAllAsync(Guid threadId, string token, CancellationToken cancellationToken) =>
+        SendAsync<string>(HttpMethod.Post, $"/api/threads/{threadId}/approval/confirm-all", new ConfirmCommandsRequest(token), cancellationToken);
 
     public Task<SetupStatusDto> GetSetupStatusAsync(CancellationToken cancellationToken) =>
         SendAsync<SetupStatusDto>(HttpMethod.Get, "/api/setup/status", null, cancellationToken);

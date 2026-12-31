@@ -52,8 +52,7 @@ public sealed class UnitTestSession
     public HashSet<Guid> Relevant { get; } = [];
     internal TestImpact? Impact { get; set; }
 
-    // Catalog tests this repository lacks and that were not restored (no commit here holds them). They stay in Tests so
-    // a new test of the same name is not added twice, but are never run.
+    // Unrestored catalog tests stay in Tests to avoid duplicate registration, but cannot run until their file changes.
     public HashSet<Guid> Absent { get; } = [];
     public IEnumerable<UnitTestCase> Present => Tests.Where(t => !Absent.Contains(t.Id));
 
@@ -92,13 +91,17 @@ public sealed class UnitTestReport
     public const string Passed = "passed";
     public const string Failed = "failed";
     public const string Skipped = "skipped";
+    public const string RestoreOnly = "restore";
 
     public string Outcome { get; set; } = Skipped;
     public string Mode { get; set; } = string.Empty;
     public List<string> Suites { get; set; } = [];
     public List<string> Problems { get; set; } = [];
     public List<UnitTestRestoreItem> Restored { get; set; } = [];
+    public UnitTestRestoreWarning? RestoreWarning { get; set; }
     public List<string> Notes { get; set; } = [];
+    // Already sent before planning. Keep the notes on the thread page, not a second time in the final answer.
+    internal int AnnouncedNotes { get; set; }
     public int BaselineRan { get; set; }
     public int BaselineCached { get; set; }
     public long BaselineMs { get; set; }
@@ -208,6 +211,7 @@ public sealed partial class UnitTestStage(
     IUnitTestCatalog catalog,
     IUnitTestExecutor executor,
     IUnitTestRestorer restorer,
+    ISecretGuard secrets,
     IUnitTestScanner scanner,
     ITesterAgent testerAgent,
     ICodeMapper codeMapper,

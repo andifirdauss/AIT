@@ -1,6 +1,6 @@
 // AIT for oh-my-pi: retains the prompt/edit gate and answers AIT questions in the TUI.
 import { spawn } from "node:child_process";
-import { cliSettings, delegatedThread, localOrigin, ProgressMonitor } from "./aithread-progress.mjs";
+import { cliSettings, delegatedThread, localOrigin, ProgressMonitor, reportAdapter } from "./aithread-progress.mjs";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -10,7 +10,8 @@ const SELECT_TOOL = "ait_select";
 const AIT_TOOL_ID = /^toolu_ait_[a-f0-9]{32}$/i;
 const parameters = Type.Object({
 	question: Type.String(),
-	options: Type.Array(Type.Object({ label: Type.String(), description: Type.Optional(Type.String()) }), { minItems: 2, maxItems: 4 }),
+	options: Type.Array(Type.Object({ label: Type.String(), description: Type.Optional(Type.String()) }), { minItems: 2, maxItems: 5 }),
+	approval: Type.Optional(Type.Boolean()),
 	language: Type.String()
 });
 
@@ -54,7 +55,7 @@ function progressSession(pi: ExtensionAPI, ctx: ExtensionContext): ProgressSessi
 	let overlay: (() => void) | undefined;
 	let dialog: AbortController | undefined;
 	const monitor = new ProgressMonitor({
-		settings,
+		cli: "omp", settings,
 		remember(threadId: string, origin: string) {
 			if (ctx.sessionManager.getSessionId() === sessionId) pi.appendEntry(PROGRESS, { sessionId, threadId, origin });
 		},
@@ -186,6 +187,9 @@ export default function (pi: ExtensionAPI): void {
 		if (session && session.sessionId !== ctx.sessionManager.getSessionId()) reset();
 		return session ??= progressSession(pi, ctx);
 	};
+	pi.on("session_start", (_event, ctx) => {
+		if (interactive(ctx)) reportAdapter("omp", cliSettings().origin);
+	});
 	pi.on("session_switch", reset);
 	pi.on("session_clear", reset);
 	pi.on("session_shutdown", reset);
@@ -229,10 +233,10 @@ export default function (pi: ExtensionAPI): void {
 			const english = args.language === "en";
 			const other = english ? "Other (type an answer)" : "Lainnya (ketik jawaban)";
 			const options = args.options.map((option, index) => ({ ...option, label: `${index + 1}. ${option.label}` }));
-			options.push({ label: other });
+			if (!args.approval) options.push({ label: other });
 			const selected = await ctx.ui.select(args.question, options, { signal });
 			if (signal?.aborted) return choiceResult(cancelled);
-			if (selected === other) {
+			if (!args.approval && selected === other) {
 				const text = (await ctx.ui.input(english ? "Your answer" : "Jawaban Anda", undefined, { signal }))?.trim();
 				return choiceResult(text && !signal?.aborted ? { text } : cancelled);
 			}
@@ -244,7 +248,7 @@ export default function (pi: ExtensionAPI): void {
 	pi.on("before_provider_request", ({ payload }, ctx) => {
 		if (!isInteractiveAit(ctx) || !payload || typeof payload !== "object" || !("messages" in payload)) return;
 		const metadata = "metadata" in payload && payload.metadata && typeof payload.metadata === "object" ? payload.metadata : {};
-		const next = { ...metadata, aithread_choice: "omp-v1" };
+		const next = { ...metadata, aithread_choice: "omp-v2" };
 		if (!running || !interactive(ctx) || !session || session.sessionId !== ctx.sessionManager.getSessionId() ||
 			!localOrigin(ctx.model!.baseUrl))
 			return { ...payload, metadata: next };

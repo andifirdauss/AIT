@@ -114,7 +114,7 @@ public static class ThreadCommand
         if (await api.GetApprovalAsync(threadId, CancellationToken.None) is not { } approval)
             return Refuse(Lang.T("Thread ini tidak sedang menunggu izin.", "This thread is not waiting for permission."), ChatCommand.Failed);
 
-        var next = await api.ApproveAsync(threadId, decision, CancellationToken.None);
+        var next = await api.ApproveAsync(threadId, decision, CancellationToken.None, approval.Token);
         if (!approval.AfterThread)
         {
             if (json) AgentOutput.Write(new { threadId = next, continues = true, url = api.ThreadUrl(next) });
@@ -132,7 +132,7 @@ public static class ThreadCommand
         var url = api.ThreadUrl(detail.Summary.Id);
         if (json) AgentOutput.Write(ReportOf(detail, url, timedOut, approval, question));
         else if (timedOut) Console.WriteLine(Lang.T($"Thread masih berjalan ({detail.Summary.Status}). {url}", $"The thread is still running ({detail.Summary.Status}). {url}"));
-        else if (approval is not null) renderer.Approval(approval, url);
+        else if (approval is not null) renderer.Approval(approval, url, detail);
         else renderer.Summary(detail, url);
         return ExitCodeOf(detail.Summary.Status, approval is not null || question, timedOut);
     }

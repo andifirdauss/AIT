@@ -144,15 +144,17 @@ export function progressRows(p, width, { english = false, now = Date.now(), hist
   const rows = [];
   const add = (text, tone = "dim") => rows.push({ text: fit(clean(text), width), tone });
   const performance = history && done ? p.performance : undefined;
-  const detailRow = text => {
+  const detailRow = (text, tone = "dim") => {
     const space = Math.max(1, width - 3);
+    let prefix = tone === "warning" ? "!  " : "   ";
     while (text.length > space) {
       const split = text.lastIndexOf(" ", space);
       if (split <= 0) break;
-      add("   " + text.slice(0, split));
+      add(prefix + text.slice(0, split), tone);
+      prefix = "   ";
       text = text.slice(split + 1);
     }
-    add("   " + text);
+    add(prefix + text, tone);
   };
   const project = clean(p.project);
   if (history || !proxy) add(["AIT", project && fit(project, Math.max(1, width - 17)), p.threadId.slice(0, 8)].filter(Boolean).join(" · "), "normal");
@@ -218,6 +220,10 @@ export function progressRows(p, width, { english = false, now = Date.now(), hist
     const status = { Completed: t("Selesai", "Completed"), Failed: t("Gagal", "Failed"), Cancelled: t("Dibatalkan", "Cancelled"),
       RolledBack: t("Dikembalikan", "Rolled back"), AwaitingInput: activity?.text || t("Menunggu jawaban", "Waiting for input") }[p.status];
     if (performance) for (const note of performance.notes) detailRow(note);
+    if (history && p.restoreWarnings?.length) {
+      detailRow(p.restoreWarnings[0], "warning");
+      for (let i = 1; i < p.restoreWarnings.length; i++) detailRow(p.restoreWarnings[i]);
+    }
     const total = p.completedAt && p.createdAt ? Date.parse(p.completedAt) - Date.parse(p.createdAt) : p.totalMs;
     if (performance && p.totalMs != null && duration(p.totalMs) !== duration(total))
       detailRow(`${t("Waktu aktif", "Active time")} · ${duration(p.totalMs)}`);
@@ -243,7 +249,17 @@ async function json(url, signal) {
   return result.data;
 }
 
-async function stream(url, signal, accept) {
+// Diagnostik bersifat opsional. Hanya tanda terima dari aliran lokal yang membuktikan koneksi.
+export function reportAdapter(cli, origin, evidence) {
+  if (!origin || localOrigin(origin) !== origin) return;
+  void fetch(`${origin}/api/progress/adapters`, {
+    method: "POST", proxy: false, redirect: "error", signal: AbortSignal.timeout(2000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cli, pid: globalThis.process?.pid, ...evidence })
+  }).then(response => response.body?.cancel()).catch(() => {});
+}
+
+async function stream(url, signal, accept, cli) {
   const timeout = new AbortController();
   let watchdog;
   const arm = () => {
@@ -252,7 +268,9 @@ async function stream(url, signal, accept) {
   };
   arm();
   try {
-    const response = await fetch(url, { proxy: false, redirect: "error", headers: { Accept: "text/event-stream" },
+    const headers = { Accept: "text/event-stream" };
+    if (cli) headers["X-AIThread-Adapter"] = cli;
+    const response = await fetch(url, { proxy: false, redirect: "error", headers,
       signal: AbortSignal.any([signal, timeout.signal]) });
     if (!response.ok || !response.body) throw new Error("Progress stream unavailable");
     const decoder = new TextDecoder();
@@ -265,7 +283,8 @@ async function stream(url, signal, accept) {
       for (const frame of frames) {
         if (!/^event: *progress\r?$/m.test(frame)) continue;
         const data = frame.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5)).join("\n");
-        if (!accept(JSON.parse(data))) return;
+        const receipt = cli && /^id: *([a-f\d-]{36})\r?$/im.exec(frame)?.[1];
+        if (!accept(JSON.parse(data), receipt)) return;
       }
     }
   } finally {
@@ -288,8 +307,9 @@ function pause(ms, signal) {
 // One controller per CLI session. The request lookup and stream share the same lifetime. A turn
 // replacement aborts both and invalidates any late promise, even when the server resumes the same id.
 export class ProgressMonitor {
-  constructor({ settings = cliSettings(), remember, changed }) {
+  constructor({ settings = cliSettings(), remember, changed, cli }) {
     this.settings = settings;
+    this.cli = cli;
     this.remember = remember;
     this.changed = changed;
   }
@@ -384,8 +404,9 @@ export class ProgressMonitor {
     this.threadId = id;
     this.remember(id, this.origin);
     const url = `${api}/threads/${id}/progress`;
-    const accept = p => {
+    const accept = (p, receipt) => {
       if (signal.aborted || p?.threadId !== id || !Array.isArray(p.tasks)) return false;
+      if (this.cli && validId(receipt)) reportAdapter(this.cli, this.origin, { threadId: id, requestId, receipt });
       const changedStage = this.snapshot?.status !== p.status;
       if (changedStage) this.observedAt = Date.now();
       const force = this.offlineAt || changedStage || p.activity?.urgent || this.snapshot?.enabled !== p.enabled;
@@ -398,7 +419,7 @@ export class ProgressMonitor {
     delay = 500;
     while (!signal.aborted) {
       try {
-        await stream(`${url}/stream`, signal, accept);
+        await stream(`${url}/stream`, signal, accept, this.cli);
       } catch {
         // A broken SSE connection is not a failed thread. Resync with an independent snapshot.
       }
@@ -428,7 +449,6 @@ export class ProgressMonitor {
     const current = () => this.snapshot?.threadId === id && this.origin === origin;
     let p = current() ? this.snapshot : undefined;
     const url = `${origin}/api/threads/${id}/progress?history=true&language=${en ? "en" : "id"}`;
-    const closed = snapshot => terminal.has(snapshot.status) && snapshot.status !== "AwaitingInput";
     const valid = snapshot => snapshot?.threadId === id && Array.isArray(snapshot.tasks);
     const sameRun = (a, b) => a.status === b.status && a.completedAt === b.completedAt && a.createdAt === b.createdAt;
     const load = async () => {
@@ -440,14 +460,14 @@ export class ProgressMonitor {
         if (!p && current()) p = this.snapshot;
       }
     };
-    if (!p || closed(p)) await load();
+    if (!p || terminal.has(p.status)) await load();
     if (!valid(p)) return message(en ? "AIT progress unavailable." : "Progres AIT tidak tersedia.");
     if (current() && !terminal.has(this.snapshot.status) && !signal.aborted) {
       // The open overlay shares this stream's terminal event. Rendering/resizing never starts a request.
       const finish = snapshot => {
         this.historyEnd = undefined;
         p = snapshot;
-        if (closed(p)) void load().then(() => { if (!signal.aborted) this.changed(); });
+        void load().then(() => { if (!signal.aborted) this.changed(); });
       };
       this.historyEnd = finish;
       signal.addEventListener("abort", () => { if (this.historyEnd === finish) this.historyEnd = undefined; }, { once: true });

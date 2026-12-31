@@ -12,6 +12,9 @@ namespace AIThread.UI.Hosting.Agent;
 
 public sealed record DoctorFix(string Id, string Message, string? Command = null);
 
+public sealed record DoctorAdapter(string Cli, string State, string Message, string? InstalledVersion, string? Variant,
+    string? Backup, string? RollbackCommand, AdapterRuntimeDto Runtime, string? Check);
+
 public sealed record DoctorFacts(bool LocalDbNeeded, bool LocalDbFound, bool ServerRunning, bool SystemReady, bool NodesReady, bool RouterReady, bool EngineInstalled, bool ProjectRegistered);
 
 // aithread doctor: what this computer still needs before AIT can take a prompt, for a person or an AI agent. The next
@@ -54,7 +57,9 @@ public static class DoctorCommand
         bool Done(string id) => setup?.Steps.FirstOrDefault(s => s.Id == id)?.Done == true;
         var fixes = FixesFor(new DoctorFacts(localDbNeeded, localDbFound, running, Done("system"), Done("nodes"), Done("router"), engines.Any(e => e.Installed), project is not null));
         var settings = SkillSettings.Load();
-        var adapters = SkillInstaller.CurrentUser().InspectAdapters();
+        var installations = SkillInstaller.CurrentUser().InspectAdapters();
+        var runtime = running ? await client.GetAdapterRuntimeAsync() : null;
+        var adapters = installations.Select(a => DescribeAdapter(a, running, runtime?.GetValueOrDefault(a.Cli)));
 
         if (json)
         {
@@ -87,12 +92,49 @@ public static class DoctorCommand
         {
             var version = adapter.InstalledVersion is null ? "" : $" (AIT {adapter.InstalledVersion}, {adapter.Variant})";
             Console.WriteLine($"  {adapter.Cli}{version}: {adapter.Message}");
+            var observed = adapter.Runtime;
+            Console.WriteLine($"    {Lang.T("Bukti termuat", "Load evidence")}: {Observation(observed.Loaded, observed.LastLoadedAt)}");
+            Console.WriteLine($"    {Lang.T("Koneksi thread (SSE)", "Thread connection (SSE)")}: {Observation(observed.Connected, observed.LastConnectedAt)}");
+            if (adapter.Check is not null) Console.WriteLine($"    {Lang.T("Cara cek", "Check")}: {adapter.Check}");
             if (adapter.Backup is not null) Console.WriteLine($"    {Lang.T("Cadangan", "Backup")}: {adapter.Backup}");
             if (adapter.RollbackCommand is not null) Console.WriteLine($"    {Lang.T("Pulihkan", "Restore")}: {adapter.RollbackCommand}");
         }
         if (fixes.Count == 0) Console.WriteLine(Lang.T("Siap dipakai.", "Ready."));
         foreach (var fix in fixes) Console.WriteLine($"{Lang.T("Langkah berikutnya", "Next step")}: {fix.Message}{(fix.Command is null ? string.Empty : $" ({fix.Command})")}");
         return 0;
+    }
+
+    public static DoctorAdapter DescribeAdapter(AdapterStatus installation, bool running, AdapterRuntimeDto? observation)
+    {
+        var runtime = running && observation is not null ? observation : AdapterRuntimeDto.Unknown;
+        var cli = installation.Cli;
+        string? check = installation switch
+        {
+            { State: "absent" } => Lang.T($"Untuk memasang, jalankan `aithread skill install {cli}`.",
+                $"To install, run `aithread skill install {cli}`."),
+            { Variant: "v1" } => Lang.T("OpenCode v1 hanya mendukung progres teks.", "OpenCode v1 supports text progress only."),
+            { State: not "current" } => null, // The installation message already gives the next step.
+            _ when !running => Lang.T("Jalankan server AIT, lalu buka ulang CLI.", "Start the AIT server, then reopen the CLI."),
+            _ when observation is null => Lang.T("Diagnostik adapter tidak tersedia. Periksa versi server AIT.",
+                "Adapter diagnostics unavailable. Check the AIT server version."),
+            _ when runtime.Connected != AdapterObservation.Recent => Lang.T(
+                $"Buka ulang {cli}, mulai thread AIT, lalu jalankan `aithread doctor` lagi.",
+                $"Reopen {cli}, start an AIT thread, then run `aithread doctor` again."),
+            _ => null
+        };
+        return new(cli, installation.State, installation.Message, installation.InstalledVersion, installation.Variant,
+            installation.Backup, installation.RollbackCommand, runtime, check);
+    }
+
+    private static string Observation(AdapterObservation state, DateTimeOffset? at)
+    {
+        var label = state switch
+        {
+            AdapterObservation.Recent => Lang.T("baru teramati", "recently observed"),
+            AdapterObservation.Stale => Lang.T("usang", "stale"),
+            _ => Lang.T("belum diketahui", "unknown")
+        };
+        return at.HasValue ? $"{label} · {at.Value.UtcDateTime:u}" : label;
     }
 
     public static IReadOnlyList<DoctorFix> FixesFor(DoctorFacts facts)

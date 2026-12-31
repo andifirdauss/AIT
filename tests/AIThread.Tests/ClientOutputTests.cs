@@ -161,6 +161,20 @@ public class ClientOutputTests
         Assert.Contains("No database", FinalReport.UnitTests(tests));
     }
 
+    [Fact]
+    public void Restore_notices_do_not_repeat_in_the_answer_or_hide_later_warnings()
+    {
+        var report = new UnitTestReport { RestoreWarning = new([1], []), Notes = ["Already announced"], AnnouncedNotes = 1 };
+        Assert.Empty(FinalReport.UnitTests(report));
+        report.Notes.Add("New test was not found in its file.");
+        report.Tests.Add(new() { Number = "UT-0042", Verdict = UnitTestReportItem.Regression, Message = "Check failed" });
+        var answer = FinalReport.UnitTests(report);
+        Assert.DoesNotContain("Already announced", answer);
+        Assert.Contains("New test was not found", answer);
+        Assert.Contains("Check failed", answer);
+        Assert.DoesNotContain("Already announced", UnitTestStage.Describe(report));
+    }
+
     private sealed class LiveObserver : ILiveProgressObserver
     {
         public Guid Id { get; private set; }

@@ -21,6 +21,16 @@ public sealed partial class PlannerAgent
         builder.Append("# Project\n");
         builder.Append($"Name: {project.Name}\n");
         builder.Append($"Root: {project.RootPath}\n");
+        if (input.GitOnly is { } operation)
+        {
+            builder.Append($"Git-only request ({operation}). Check the current branch and working tree with git_status or git status -sb. ")
+                .Append("Use run_command if offered, one plain git command at a time from the project root, without output_files. ")
+                .Append("For a pull prefer git pull --ff-only. For a fetch use git fetch. Do not switch branches or discard changes. ")
+                .Append("Never edit, build, test, publish or resolve conflicts. If blocked or denied, report that; do not work around it. ")
+                .Append("Return only a concise answer in the developer's language based on actual tool results.\n\n# Developer request\n")
+                .AppendLine(request.Prompt);
+            return builder.ToString();
+        }
         if (project.Stacks.Count > 0) builder.Append($"Stack: {string.Join(", ", project.Stacks)}\n");
         if (project.Modules.Count > 0)
         {

@@ -81,6 +81,11 @@ public sealed partial class ChatRenderer
             {
                 if (performance is not null)
                     foreach (var note in performance.Notes) AddDetail(rows, note, width);
+                if (state.History && state.IsFinal && p.RestoreWarnings is { Count: > 0 } warnings)
+                {
+                    AddDetail(rows, warnings[0], width, warning: true);
+                    for (var i = 1; i < warnings.Count; i++) AddDetail(rows, warnings[i], width);
+                }
                 var elapsed = p.CompletedAt is { } end && p.CreatedAt != default && end >= p.CreatedAt ? ChatThreadState.Elapsed(p.CreatedAt, end)
                     : p.TotalMs is { } total ? ThreadProgress.Duration(total)
                     : !state.IsFinal && p.CreatedAt != default ? ChatThreadState.Elapsed(p.CreatedAt, now) : null;
@@ -120,17 +125,20 @@ public sealed partial class ChatRenderer
     internal static string DisconnectedMessage => Lang.T("Pemantau terputus · status terakhir, menyambungkan ulang…",
         "Monitor disconnected · last known status, reconnecting…");
 
-    private static void AddDetail(List<Line> rows, string text, int width)
+    private static void AddDetail(List<Line> rows, string text, int width, bool warning = false)
     {
         var space = Math.Max(1, width - 3);
+        var prefix = warning ? "!  " : "   ";
+        var color = warning ? "yellow" : "grey";
         while (text.Length > space)
         {
             var split = text.LastIndexOf(' ', space);
             if (split <= 0) break;
-            rows.Add(new("   " + text[..split]));
+            rows.Add(new(prefix + text[..split], color));
+            prefix = "   ";
             text = text[(split + 1)..];
         }
-        rows.Add(new("   " + text));
+        rows.Add(new(prefix + text, color));
     }
 
     private static void AddTimeline(List<Line> rows, ThreadProgressDto p, int width, DateTime now)

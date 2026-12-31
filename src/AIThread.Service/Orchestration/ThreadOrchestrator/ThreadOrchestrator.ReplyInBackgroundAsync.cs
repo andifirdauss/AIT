@@ -34,7 +34,10 @@ public sealed partial class ThreadOrchestrator
                 answer = reply.Answer.Trim();
             }
 
-            var prepared = await ResumeAsync(pending, answer, cancellationToken) ?? throw Stale();
+            var all = reply.Decision == ApprovalDecision.AlwaysAll;
+            if (all && (pending.AllConfirmation is null || pending.AllConfirmation != reply.Confirmation))
+                throw new AppValidationException(ApprovalRequest.AllWarning);
+            var prepared = await ResumeAsync(pending, answer, cancellationToken, allConfirmed: all) ?? throw Stale();
             _ = Task.Run(() => ExecuteAsync(prepared, NullThreadObserver.Instance, lifetime.ApplicationStopping), CancellationToken.None);
             if (pending.Question.Approval is not null) ApprovalAnswered(threadId, pending.ProjectId, threadId);
             return threadId;

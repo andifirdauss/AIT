@@ -50,7 +50,7 @@ public record SetupProfileOrchestration(
     bool StreamProgressToClient,
     bool PlannerCanAsk,
     string? PassthroughModel,
-    int PlannerMaxSteps,
+    [property: System.Text.Json.Serialization.JsonRequired] int PlannerMaxSteps,
     int ExecutorMaxRetries,
     int MaxParallelTasks,
     int RequestTimeoutSeconds,

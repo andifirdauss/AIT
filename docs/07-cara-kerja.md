@@ -132,8 +132,8 @@ bisa dipakai ulang antar langkah dan antar thread, dan permintaan berada setelah
 
 Bila sebuah bagian melebihi batas, yang dibuang adalah bagian tengahnya; awal dan akhir teks tetap ada.
 
-Lalu planner bekerja dalam putaran tool (maks *Langkah planner*); setiap putaran tercatat di log aktivitas thread
-(*Planner langkah N/M*: tool, waktu model/antre/tool, token). Semua tool **read-only**, kecuali `run_build` yang
+Setiap putaran planner tercatat di log aktivitas thread sebagai *Planner langkah N/M* atau *Planner langkah N* bila
+*Langkah planner* bernilai `0` (tanpa batas). Log memuat tool, waktu model/antre/tool, dan token. Semua tool **read-only**, kecuali `run_build` yang
 menjalankan build project (tidak mengubah kode; hanya ditawarkan bila *Build & verifikasi otomatis* menyala dan project
 punya perintah build) dan `run_tests` yang menjalankan unit test katalog (juga tidak mengubah kode). Path relatif dihitung dari
 root project; tool baca (`list_directory`, `find_files`, `search_text`, `find_symbol`, `find_references`, `code_outline` untuk file, `read_file`) juga menerima **path absolut di luar
@@ -180,7 +180,7 @@ dan push tetap urusan Anda. Output git maks 24.000 karakter; bila terpotong, pla
 (`path`, `stat`).
 
 Beberapa tool dalam satu putaran dijalankan paralel. Daftar tool tidak berubah selama satu thread
-(mengubahnya membatalkan prompt cache). Di langkah terakhir planner diminta memanggil `submit_plan`; hanya bila ia
+(mengubahnya membatalkan prompt cache). Bila ada batas, di langkah terakhir planner diminta memanggil `submit_plan`; hanya bila ia
 mengabaikannya, satu langkah tambahan dijalankan dengan `submit_plan` sebagai satu-satunya tool.
 
 AIT menyimpan hingga dua solusi Roslyn tepercaya, dengan cache dipakai bersama oleh `find_calls` dan `find_references`.

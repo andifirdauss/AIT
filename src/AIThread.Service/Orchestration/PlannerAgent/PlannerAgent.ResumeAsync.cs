@@ -22,7 +22,7 @@ public sealed partial class PlannerAgent
         input = await WithAccountsAsync(input, recorder, cancellationToken);
         // The planner that asked, when it is still active; otherwise the preferred one takes the conversation over.
         var node = input.Nodes.FirstOrDefault(n => n.Id == conversation.NodeId) ?? input.Nodes[0];
-        var groups = await ToolsNodeGroupsAsync(node, conversation.CanBuild, conversation.CanGit,
+        IReadOnlyList<ToolsNodeGroup> groups = input.GitOnly is not null ? [] : await ToolsNodeGroupsAsync(node, conversation.CanBuild, conversation.CanGit,
             !input.AnswerOnly && input.Settings.CommandToolEnabled, !input.AnswerOnly && input.Settings.WebFetchEnabled, cancellationToken);
         var messages = conversation.Messages;
         var directRead = CanReadDirectly(node, groups);
@@ -46,7 +46,8 @@ public sealed partial class PlannerAgent
             QuestionsAsked = conversation.QuestionsAsked,
             CanBuild = conversation.CanBuild,
             CanGit = conversation.CanGit,
-            MaxSteps = Math.Max(input.Settings.PlannerMaxSteps, conversation.Step + StepsAfterAnswer),
+            MaxSteps = input.Settings.PlannerMaxSteps == 0 ? 0
+                : Math.Max(input.Settings.PlannerMaxSteps, conversation.Step + StepsAfterAnswer),
             Groups = groups
         };
         return await RunAsync(input, run, new WorkspaceTools(input.Scope, secrets), recorder, progress, cancellationToken);

@@ -45,6 +45,7 @@ public sealed partial class ThreadOrchestrator
                 return await RetryFromChatAsync(retry, action, Redacted(request), observer, cancellationToken);
         }
 
+        if (await ConfirmAllFromChatAsync(request, observer, cancellationToken) is { } confirmation) return confirmation;
         var prepared = await PrepareOrResumeAsync(Redacted(request), cancellationToken);
         return await ExecuteAsync(prepared, observer, cancellationToken);
     }

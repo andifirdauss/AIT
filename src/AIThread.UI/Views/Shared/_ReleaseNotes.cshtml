@@ -6,6 +6,25 @@
 @{
     var releases = new Release[]
     {
+        new("1.32.8",
+            Lang.T("Planner bisa bekerja tanpa batas langkah. Isi 0 di Pengaturan → Proxy & orkestrasi → Batas eksekusi → Langkah planner.",
+                "The planner can now run without a step limit. Set Planner steps to 0 under Settings → Proxy & orchestration → Execution limits."),
+            Lang.T("Pekerjaan panjang bisa terhenti sebelum Planner selesai menyusun rencana.",
+                "Long tasks could stop before the planner finished preparing a plan."),
+            Lang.T("Nilai 0 menghapus batas langkah, termasuk setelah Anda menjawab pertanyaan atau permintaan izin. Pengaturan lama tidak berubah otomatis.",
+                "A value of 0 removes the step limit, including after a question or permission request. Existing settings stay unchanged."),
+            Lang.T("Simpan 0 untuk bekerja tanpa batas langkah, atau pilih 3–100 untuk membatasi penggunaan. Pemakaian token bisa terus bertambah. Anda tetap bisa membatalkan thread dan batas waktu tiap permintaan tetap berlaku.",
+                "Save 0 for unlimited steps or choose 3–100 to set a limit. Token usage can keep growing. You can still cancel the thread, and each request still has a timeout."),
+            [
+                Lang.T("Permintaan khusus git status, fetch, atau pull tidak lagi memicu pemulihan unit test. Lihat rincian peringatan pemulihan di /progress.",
+                    "Requests limited to git status, fetch or pull no longer trigger unit test recovery. View recovery warning details in /progress."),
+                Lang.T("Buka ulang omp atau OpenCode v2 untuk menggunakan pemilih izin yang kompatibel. Mengizinkan semua perintah proyek perlu konfirmasi terpisah.",
+                    "Reopen omp or OpenCode v2 to use the compatible permission picker. Allowing all project commands requires separate confirmation."),
+                Lang.T("Jalankan aithread doctor untuk membedakan adapter yang terpasang, termuat, dan sudah menerima progres thread.",
+                    "Run aithread doctor to distinguish installed adapters from those that loaded and received thread progress.")
+            ],
+            [new(Lang.T("Buka pengaturan Planner", "Open planner settings"), "/Setting#proxy"),
+             new(Lang.T("Panduan integrasi CLI", "CLI integration guide"), "/Docs/03-integrasi-cli")]),
         new("1.32.7",
             Lang.T("Pantau pekerjaan tanpa memenuhi percakapan. Buka /progress untuk melihat linimasa dan waktu tiap tahap.",
                 "Follow work without cluttering the conversation. Open /progress to see the timeline and time spent at each stage."),

@@ -167,7 +167,8 @@
                     <div class="row g-2 mt-2">
                         <div class="col-6 col-md-3">
                             <label class="form-label small" for="plannerMaxSteps">@Lang.T("Langkah planner", "Planner steps")</label>
-                            <input type="number" class="form-control" id="plannerMaxSteps" min="3" max="100" required />
+                            <input type="number" class="form-control" id="plannerMaxSteps" min="0" max="100" aria-describedby="plannerStepsHelp" required />
+                            <div class="form-text" id="plannerStepsHelp">@Lang.T("0 = tanpa batas. Untuk membatasi, isi 3–100.", "0 = unlimited. Enter 3–100 to set a limit.")</div>
                         </div>
                         <div class="col-6 col-md-3">
                             <label class="form-label small" for="executorMaxRetries">@Lang.T("Retry executor", "Executor retries")</label>

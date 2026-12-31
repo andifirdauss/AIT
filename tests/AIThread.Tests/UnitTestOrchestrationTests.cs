@@ -8,8 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using AIThread.Common.Entities;
 using AIThread.Common.Enums;
 using AIThread.Service.Interfaces;
+using AIThread.Service.Models;
 using AIThread.Service.Orchestration;
 using AIThread.Service.Verification;
+using AIThread.Service.Workspace;
 using Microsoft.Extensions.DependencyInjection;
 using static AIThread.Tests.ThreadOrchestratorTests;
 using static AIThread.Tests.UnitTestCatalogTests;
@@ -330,6 +332,235 @@ public class UnitTestOrchestrationTests
         var report = UnitTestReport.FromJson((await harness.LoadThreadAsync(result.ThreadId)).UnitTestJson)!;
         Assert.Equal(UnitTestReport.Passed, report.Outcome);
         Assert.Equal(["tester-model", "reviewer-model"], report.Rounds.Where(r => r.Triage is not null).Select(r => r.TesterModel));
+    }
+
+    [Theory]
+    [InlineData("Bisa pull branchnya dulu?", "Pull")]
+    [InlineData("Tolong ambil pembaruan terbaru dari branch ini.", "Pull")]
+    [InlineData("Could you pull the current branch first?", "Pull")]
+    [InlineData("Please pull the latest changes.", "Pull")]
+    [InlineData("git pull --ff-only origin main", "Pull")]
+    [InlineData("Bisa git fetch dulu?", "Fetch")]
+    [InlineData("Please fetch from origin.", "Fetch")]
+    [InlineData("git fetch --all --prune", "Fetch")]
+    [InlineData("Cek status Git", "Status")]
+    [InlineData("What's the Git status?", "Status")]
+    [InlineData("git status -sb", "Status")]
+    [InlineData("git pull && npm test", null)]
+    [InlineData("Bisa pull branchnya dulu?\nLalu benahi login.", null)]
+    [InlineData("git pull origin main and fix the build", null)]
+    [InlineData("fetch the data", null)]
+    [InlineData("pull request", null)]
+    [InlineData("What does git pull do?", null)]
+    [InlineData("What is git status?", null)]
+    [InlineData("git status lalu jalankan tes", null)]
+    [InlineData("status", null)]
+    [InlineData("fetch", null)]
+    [InlineData("pull", null)]
+    public void Git_only_requires_an_unambiguous_whole_turn(string text, string? expected)
+    {
+        var request = new ThreadRequest(ThreadSource.ClaudeCode, text, null, "git pull", null, Guid.Empty, null);
+        Assert.Equal(expected, RequestText.GitOnly(request)?.ToString());
+        Assert.Null(RequestText.GitOnly(request with { Images = [new ImageAttachment("image/png", "AA==")] }));
+        Assert.Null(RequestText.GitOnly(request with { ReplyFiles = "changes.cs" }));
+    }
+
+    [Theory]
+    [InlineData("Bisa pull branchnya dulu?", "git pull --ff-only origin main", "1", true)]
+    [InlineData("Please fetch from origin.", "git fetch origin", "3", false)]
+    [InlineData("git pull --ff-only", "git pull --ff-only", "4", false)]
+    public async Task Git_only_preserves_command_approval_without_restoring_or_running_tests(string prompt, string command, string decision, bool approved)
+    {
+        var runner = new FakeTestRunner();
+        await using var harness = await OrchestrationHarness.CreateAsync(settings => settings.CommandToolEnabled = true,
+            services => services.AddSingleton<ITestRunner>(runner));
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model", autoTesting: true);
+        await harness.AddNodeAsync(NodeRole.Tester, "tester-model");
+        using var origin = new TempWorkspace();
+        static async Task Git(TempWorkspace repo, params string[] args)
+        {
+            var result = await GitProcess.RunAsync(repo.Root, args, default, localOnly: true);
+            Assert.True(result.Ok, result.Error);
+        }
+        await Git(origin, "init", "-q", "-b", "main");
+        origin.Write("upstream.txt", "from origin");
+        await Git(origin, "add", "upstream.txt");
+        await Git(origin, "-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "initial");
+        await Git(harness.Project, "init", "-q", "-b", "main");
+        await Git(harness.Project, "remote", "add", "origin", origin.Root.Replace('\\', '/'));
+        var project = await PrepareAsync(harness);
+        await harness.Service<IUnitTestScanner>().ScanAsync(project, label: false, "andi", CancellationToken.None);
+        var missing = Path.Combine(harness.Project.Root, TestFile);
+        File.Delete(missing);
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tools(10,
+                (PlannerTools.RunCommand, new { command = command + " && npm test" }),
+                (PlannerTools.RunCommand, new { command = "git pull --upload-pack=other" }),
+                (PlannerTools.RunCommand, new { command, cwd = origin.Root })))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.RunCommand, new { command, reason = "Sync Git" }))
+            .On(ScriptedAgent.Planner, call =>
+            {
+                var output = call.Messages.OfType<JsonObject>().Last(m => m["role"]?.ToString() == "tool")["content"]!.ToString();
+                Assert.Contains(approved ? "Exit code 0" : "did not allow this command", output);
+                return router.SubmitPlan(new ThreadPlan { Summary = "Git", Answer = approved ? "Updated." : "Denied." });
+            });
+
+        var (paused, observer) = await harness.RunAsync(prompt, ThreadSource.ClaudeCode, "git-only");
+        Assert.Equal(ThreadStatus.AwaitingInput, paused.Status);
+        Assert.Contains(command, observer.Final);
+        Assert.False(File.Exists(missing));
+        Assert.False(File.Exists(Path.Combine(harness.Project.Root, ".git", "FETCH_HEAD")));
+        var (result, _) = await harness.RunAsync(decision, ThreadSource.ClaudeCode, "git-only");
+        Assert.Equal(paused.ThreadId, result.ThreadId);
+        Assert.True(result.Status == ThreadStatus.Completed, result.FinalText);
+        Assert.Equal(approved, File.Exists(Path.Combine(harness.Project.Root, ".git", "FETCH_HEAD")));
+        if (approved) Assert.Equal("from origin", harness.ReadFile("upstream.txt"));
+        Assert.False(File.Exists(missing));
+        Assert.Empty(runner.Calls);
+        Assert.Empty(await harness.Service<IApprovalService>().ListAsync(harness.ProjectId));
+        Assert.All(router.CallsTo(ScriptedAgent.Planner), call =>
+        {
+            Assert.DoesNotContain(PlannerTools.RunTests, call.ToolNames!);
+            Assert.DoesNotContain(call.Tools!, tool => tool?["function"]?["parameters"]?["properties"]?["test"] is not null);
+        });
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        Assert.Null(thread.UnitTestJson);
+        Assert.Null(thread.TestingJson);
+        Assert.Empty(thread.Tasks);
+        await Assert.ThrowsAsync<AppValidationException>(() => harness.RetryAsync(thread.Id));
+    }
+
+    [Fact]
+    public async Task Git_only_status_cannot_escalate_after_clarification_or_via_early_or_text_plans()
+    {
+        var runner = new FakeTestRunner();
+        await using var harness = await OrchestrationHarness.CreateAsync(settings => settings.EarlyExecution = true,
+            services => services.AddSingleton<ITestRunner>(runner));
+        await harness.AddStandardNodesAsync();
+        await PrepareAsync(harness);
+        Assert.True((await GitProcess.RunAsync(harness.Project.Root, ["init", "-q"], default, localOnly: true)).Ok);
+        harness.Project.Write("untracked.txt", "marker");
+        var edit = new ThreadPlan { Summary = "Change validation", Tasks = [Step("T1", UserFile, "Accept all names.")], Publish = new PlanPublish { Push = true } };
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.AskUser, new { question = "Which repository?" }))
+            .On(ScriptedAgent.Planner, router.Tools(10,
+                (PlannerTools.RunCommand, new { command = "git pull --ff-only" }),
+                (PlannerTools.RunCommand, new { command = "git status && npm test" }),
+                (PlannerTools.RunTests, new { all = true }), (PlannerTools.CommitTasks, edit)))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(edit))
+            .On(ScriptedAgent.Planner, ScriptedRouter.Text(edit.ToJson()))
+            .On(ScriptedAgent.Planner, router.Tool(PlannerTools.GitStatus, new { }))
+            .On(ScriptedAgent.Planner, call =>
+            {
+                Assert.Contains("untracked.txt", call.Messages.Last()!["content"]!.ToString());
+                return ScriptedRouter.Text("untracked.txt is untracked.");
+            });
+        var (ask, _) = await harness.RunAsync("Cek status Git", ThreadSource.ClaudeCode, "status");
+        Assert.Equal(ThreadStatus.AwaitingInput, ask.Status);
+        var (result, _) = await harness.RunAsync("This one", ThreadSource.ClaudeCode, "status");
+        Assert.Equal(ask.ThreadId, result.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, result.Status);
+        Assert.Contains("untracked.txt is untracked.", result.FinalText);
+        Assert.Empty(router.CallsTo(ScriptedAgent.Executor));
+        Assert.Empty(runner.Calls);
+        Assert.Equal(UserLine, harness.ReadFile(UserFile));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        Assert.Empty(thread.Tasks);
+        Assert.Null(JsonNode.Parse(thread.PlanJson!)!["publish"]);
+    }
+
+    [Fact]
+    public async Task Git_with_an_edit_and_tests_keeps_recovery_baseline_and_verification()
+    {
+        var runner = new FakeTestRunner();
+        await using var harness = await OrchestrationHarness.CreateAsync(configureServices: services => services.AddSingleton<ITestRunner>(runner));
+        await harness.AddNodeAsync(NodeRole.Planner, "planner-model", autoTesting: true);
+        await harness.AddNodeAsync(NodeRole.Executor, "executor-model");
+        await harness.AddNodeAsync(NodeRole.Tester, "tester-model");
+        var project = await PrepareAsync(harness);
+        await harness.Service<IUnitTestScanner>().ScanAsync(project, label: false, "andi", CancellationToken.None);
+        var missing = Path.Combine(harness.Project.Root, TestFile);
+        File.Delete(missing);
+        var router = harness.Router;
+        const string replacement = "public static class User { public static bool IsValid(string name) => !string.IsNullOrEmpty(name); }";
+        router.On(ScriptedAgent.Planner, call =>
+        {
+            Assert.True(File.Exists(missing));
+            Assert.Contains(PlannerTools.RunTests, call.ToolNames!);
+            return router.SubmitPlan(new ThreadPlan { Summary = "Handle null names.", Tasks = [Step("T1", UserFile, "Reject null names.")],
+                Test = new TestPlan { Notes = "No HTTP surface." } });
+        }).OnExecutor(UserFile, ScriptedRouter.Edit(UserLine, replacement, "Handled null."));
+        var (result, _) = await harness.RunAsync($"Bisa pull branchnya dulu? Lalu ubah {UserFile} agar menolak null dan jalankan unit test.");
+        Assert.True(result.Status == ThreadStatus.Completed, result.FinalText);
+        Assert.Equal(replacement, harness.ReadFile(UserFile));
+        var thread = await harness.LoadThreadAsync(result.ThreadId);
+        var report = UnitTestReport.FromJson(thread.UnitTestJson)!;
+        Assert.Equal(UnitTestReport.Passed, report.Outcome);
+        Assert.NotEmpty(report.Restored);
+        Assert.True(report.BaselineRan > 0);
+        Assert.Contains(report.Tests, test => test.Baseline == "passed" && test.After == "passed");
+        Assert.NotNull(thread.TestingJson);
+    }
+
+    [Fact]
+    public async Task Unrestored_tests_are_announced_once_and_only_explicit_history_lists_them_before_and_after_permission()
+    {
+        await using var harness = await OrchestrationHarness.CreateAsync(settings =>
+        {
+            settings.CommandToolEnabled = true;
+            settings.StreamProgressToClient = false;
+        }, services => services.AddSingleton<ITestRunner>(new FakeTestRunner()));
+        await harness.AddStandardNodesAsync();
+        var project = await PrepareAsync(harness);
+        var init = await GitProcess.RunAsync(harness.Project.Root, ["init", "-q", "-b", "main"], default, localOnly: true);
+        Assert.True(init.Ok, init.Error);
+        var catalog = harness.Service<IUnitTestCatalog>();
+        await harness.Service<IUnitTestScanner>().ScanAsync(project, false, "andi", default);
+        var missing = await catalog.AddAsync(project.Key, Enumerable.Range(1, 12).Select(i => new UnitTestCase
+        {
+            Title = $"Private test {i}", TestProject = TestProject, TestFile = "tests/Shop.Tests/PrivateTests.cs",
+            MethodName = $"Case{i}", Selector = $"PrivateTests.Case{i}", Framework = TestSuite.XUnit,
+            SourceSnapshot = "private snapshot", Scenario = "private scenario"
+        }).ToList(), default);
+        var router = harness.Router;
+        router.On(ScriptedAgent.Planner, router.Tool(PlannerTools.RunCommand, new { command = "npm install", reason = "private reason" }))
+            .On(ScriptedAgent.Planner, router.SubmitPlan(new ThreadPlan
+            {
+                Summary = "Jalankan semua test.", Answer = "Test dijalankan.", Tests = new PlanTests { Run = ["all"] }
+            }))
+            .On(ScriptedAgent.Wrapper, ScriptedRouter.Text("Selesai."));
+
+        var (first, before) = await harness.RunAsync("Pasang paket lalu jalankan semua unit test", ThreadSource.ClaudeCode, "restore");
+        Assert.Equal(ThreadStatus.AwaitingInput, first.Status);
+        var output = string.Concat(before.Lines) + before.Final;
+        Assert.Single(output.Split('\n'), line => line.Contains("12 unit test tidak dipulihkan · /progress"));
+        Assert.DoesNotContain("UT-", output);
+        Assert.Contains("npm install", before.Final);
+        var service = harness.Service<IThreadService>();
+        using var language = AIThread.Common.Localization.Lang.Use("en");
+        var waiting = (await service.GetProgressAsync(first.ThreadId, history: true))!;
+        Assert.Null(waiting.Performance);
+        Assert.Null(waiting.Verification);
+        Assert.Null((await service.GetProgressAsync(first.ThreadId))!.RestoreWarnings);
+        var warning = string.Join("\n", waiting.RestoreWarnings!);
+        Assert.Contains("12 unit tests not restored", warning);
+        Assert.Contains("No locally known commit", warning);
+        Assert.Contains("Check the original working copy", warning);
+        foreach (var test in missing) Assert.Contains(test.DisplayNumber, warning);
+        Assert.DoesNotContain("private", warning, StringComparison.OrdinalIgnoreCase);
+
+        var (last, after) = await harness.RunAsync("tolak", ThreadSource.ClaudeCode, "restore");
+        Assert.Equal(first.ThreadId, last.ThreadId);
+        Assert.Equal(ThreadStatus.Completed, last.Status);
+        Assert.DoesNotContain("dipulihkan", string.Concat(after.Lines) + after.Final);
+        Assert.DoesNotContain(missing[0].DisplayNumber, after.Final);
+        Assert.Null((await service.GetProgressAsync(last.ThreadId))!.RestoreWarnings);
+        var completed = (await service.GetProgressAsync(last.ThreadId, history: true))!;
+        Assert.Equal(waiting.RestoreWarnings, completed.RestoreWarnings);
+        var report = UnitTestReport.FromJson((await harness.LoadThreadAsync(last.ThreadId)).UnitTestJson)!;
+        Assert.Equal(UnitTestReport.Passed, report.Outcome);
+        Assert.Equal(2, report.Tests.Count);
+        Assert.DoesNotContain(report.Tests, item => missing.Any(m => m.Id == item.Id));
     }
 
     [Fact]

@@ -16,6 +16,10 @@ public interface IPendingQuestionStore
 
     bool TryTake(PendingQuestion pending);
 
+    PendingQuestion? FindSession(string sessionId, Guid projectId);
+    bool Replace(PendingQuestion pending, PendingQuestion next);
+    string? BeginAllConfirmation(PendingQuestion pending);
+
     bool HasPending(string? sessionId);
 
     bool Remove(Guid threadId);
